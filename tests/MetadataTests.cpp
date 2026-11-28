@@ -97,6 +97,13 @@ TEST(ParamSfoReadsTitleAndVersion) {
     CHECK_EQ(metadata.source, std::string("param.sfo"));
 }
 
+// LIMBO (CUSA01369): APP_VER 01.00, VERSION 01.01, a later release of the game.
+TEST(ParamSfoTakesTheHigherOfAppAndMasterVersion) {
+    CHECK_EQ(ParseParamSfo(Sfo({{"APP_VER", "01.00"}, {"TITLE_ID", "CUSA01369"}, {"VERSION", "01.01"}})).contentVersion, std::string("01.01"));
+    CHECK_EQ(ParseParamSfo(Sfo({{"APP_VER", "01.09"}, {"TITLE_ID", "CUSA01369"}, {"VERSION", "01.00"}})).contentVersion, std::string("01.09"));
+    CHECK_EQ(ParseParamSfo(Sfo({{"TITLE_ID", "CUSA01369"}, {"VERSION", "01.02"}})).contentVersion, std::string("01.02"));
+}
+
 TEST(ParamSfoRejectsBadInput) {
     CHECK_THROWS(ParseParamSfo(fixture::Bytes("not an sfo file at all")));
     CHECK_THROWS(ParseParamSfo(Sfo({{"TITLE", "No Id"}})));
