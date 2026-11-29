@@ -56,8 +56,9 @@ struct ConsoleLanguage {
 std::span<const ConsoleLanguage> ConsoleLanguages();
 
 struct ProfileSettings {
-    // Empty: leave ANYPS5_LANGUAGE unset (English, United States). Otherwise "auto" or 0 to 30.
-    std::string language;
+    // Empty: leave ANYPS5_LANGUAGE unset (English, United States). Otherwise "auto",
+    // "launcher" (the launcher's language, the default) or 0 to 30.
+    std::string language = "launcher";
 };
 
 bool IsValidProfileName(std::string_view name);

@@ -580,6 +580,15 @@ std::vector<std::string> TrophyLanguages(std::string_view consoleLanguage) {
     return {};
 }
 
+std::string ConsoleLanguageFor(std::string_view launcherLanguage) {
+    const auto tags = TrophyLanguagesFor(launcherLanguage);
+    if (tags.empty()) return {};
+    for (std::size_t number = 0; number < TrophyLanguageTags.size(); ++number) {
+        if (TrophyLanguageTags[number] == tags.front()) return std::to_string(number);
+    }
+    return {};
+}
+
 std::vector<std::string> TrophyLanguagesFor(std::string_view launcherLanguage) {
     const auto lower = [](std::string_view text) {
         std::string out(text);

@@ -114,4 +114,8 @@ std::vector<std::string> TrophyLanguages(std::string_view consoleLanguage);
 // one first, then the others of the same language. Empty when there is none.
 std::vector<std::string> TrophyLanguagesFor(std::string_view launcherLanguage);
 
+// The console language number ("0".."30") closest to the launcher's language, for a
+// console language of "launcher" ("Same as launcher"); empty when none is close.
+std::string ConsoleLanguageFor(std::string_view launcherLanguage);
+
 }

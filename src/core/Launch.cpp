@@ -89,7 +89,8 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     env.emplace_back("ANYPS5_SCREENSHOTS", ToUtf8(layout.Screenshots(serial)));
     env.emplace_back("ANYPS5_LOG_FILE", ToUtf8(plan.logFile));
     env.emplace_back("ANYPS5_SHADER_CACHE_DIR", ToUtf8(layout.ShaderCache(serial)));
-    if (!profile.language.empty()) env.emplace_back("ANYPS5_LANGUAGE", profile.language);
+    // "launcher" is resolved by the launcher before this; left as is, AnyPS5 wouldn't know it.
+    if (!profile.language.empty() && profile.language != "launcher") env.emplace_back("ANYPS5_LANGUAGE", profile.language);
     if (const auto entitlements = data / "anyps5-entitlements.ini"; std::filesystem::is_regular_file(entitlements, error)) {
         env.emplace_back("ANYPS5_ENTITLEMENTS", ToUtf8(entitlements));
     }

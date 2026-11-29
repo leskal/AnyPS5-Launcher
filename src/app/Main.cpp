@@ -1017,6 +1017,14 @@ FolderPicker& Picker() {
 std::string LanguageLabel(const std::string& language) {
     if (language.empty()) return T("Not set (English, United States)");
     if (language == "auto" || language == "AUTO" || language == "Auto") return T("Same as Windows");
+    if (language == "launcher") {
+        std::string name = CurrentLanguage();
+        if (name == "en") name = "English";
+        for (const auto& item : AvailableLanguages()) {
+            if (item.code == CurrentLanguage()) name = item.name;
+        }
+        return Fmt(T("Same as launcher ({0})"), {name});
+    }
     for (const auto& item : ConsoleLanguages()) {
         if (std::to_string(item.number) == language) return std::to_string(item.number) + " " + item.name;
     }
@@ -1629,7 +1637,13 @@ private:
                     throw std::runtime_error(std::string(T("the saves of the last run are still beside the exe and can't be moved back: ")) + failure.what());
                 }
             }
-            auto plan = PrepareRun(game, layout_, profileSettings_, TitleFor(game.metadata.titleId), LoadGameSettings(layout_.GameSettingsFile(game.metadata.titleId)));
+            // "Same as launcher" becomes the console language closest to the launcher's.
+            auto profile = profileSettings_;
+            auto gameSettings = LoadGameSettings(layout_.GameSettingsFile(game.metadata.titleId));
+            for (auto* language : {&profile.language, &gameSettings.language}) {
+                if (*language == "launcher") *language = ConsoleLanguageFor(CurrentLanguage());
+            }
+            auto plan = PrepareRun(game, layout_, profile, TitleFor(game.metadata.titleId), gameSettings);
             session_ = std::make_unique<GameSession>(game.metadata.titleId, game.metadata.name, std::move(plan));
             sessionLocation_ = ToUtf8(game.location);
             sessionStartedAt_ = SDL_GetTicks();
@@ -4127,6 +4141,7 @@ private:
                 if (ImGui::BeginCombo("##language", shown.c_str())) {
                     if (ImGui::Selectable(T("Profile's"), g.language.empty())) g.language.clear();
                     if (ImGui::Selectable(LanguageLabel("auto").c_str(), g.language == "auto")) g.language = "auto";
+                    if (ImGui::Selectable(LanguageLabel("launcher").c_str(), g.language == "launcher")) g.language = "launcher";
                     for (const auto& item : ConsoleLanguages()) {
                         const auto value = std::to_string(item.number);
                         if (ImGui::Selectable(LanguageLabel(value).c_str(), g.language == value)) g.language = value;
@@ -6163,6 +6178,7 @@ private:
         if (ImGui::BeginCombo("##profile-language", LanguageLabel(editProfile_.language).c_str())) {
             if (ImGui::Selectable(LanguageLabel("").c_str(), editProfile_.language.empty())) editProfile_.language.clear();
             if (ImGui::Selectable(LanguageLabel("auto").c_str(), editProfile_.language == "auto")) editProfile_.language = "auto";
+            if (ImGui::Selectable(LanguageLabel("launcher").c_str(), editProfile_.language == "launcher")) editProfile_.language = "launcher";
             for (const auto& item : ConsoleLanguages()) {
                 const auto value = std::to_string(item.number);
                 if (ImGui::Selectable(LanguageLabel(value).c_str(), editProfile_.language == value)) editProfile_.language = value;

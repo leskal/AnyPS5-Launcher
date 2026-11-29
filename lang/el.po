@@ -37,6 +37,11 @@ msgstr "Δεν έχει οριστεί (Αγγλικά, Ηνωμένες Πολ�
 msgid "Same as Windows"
 msgstr "Όπως τα Windows"
 
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Same as launcher ({0})"
+msgstr "Όπως ο launcher ({0})"
+
 #: src/app/Main.cpp
 msgid "Can't look up AnyPS5 releases"
 msgstr "Δεν ήταν δυνατή η αναζήτηση εκδόσεων του AnyPS5"

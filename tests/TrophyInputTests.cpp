@@ -112,6 +112,12 @@ TEST(ParsesTrophyPackage) {
     CHECK(launcher::TrophyLanguagesFor("pt-br") == (std::vector<std::string>{"pt-BR", "pt-PT"}));
     CHECK(launcher::TrophyLanguagesFor("en") == (std::vector<std::string>{"en-US", "en-GB"}));
     CHECK(launcher::TrophyLanguagesFor("").empty());
+
+    // "Same as launcher" for the games: the closest console language number.
+    CHECK_EQ(launcher::ConsoleLanguageFor("el"), std::string("25"));
+    CHECK_EQ(launcher::ConsoleLanguageFor("en"), std::string("1"));
+    CHECK_EQ(launcher::ConsoleLanguageFor("pt-br"), std::string("17"));
+    CHECK(launcher::ConsoleLanguageFor("xx").empty());
 }
 
 TEST(AppliesTrophyRecords) {

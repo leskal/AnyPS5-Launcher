@@ -30,7 +30,7 @@ bool IsValidLanguage(const std::string& value) {
     if (value.empty()) return true;
     std::string lower = value;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (lower == "auto") return true;
+    if (lower == "auto" || lower == "launcher") return true;
     if (value.size() > 2 || !std::all_of(value.begin(), value.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) return false;
     const int number = std::stoi(value);
     return number >= 0 && number <= 30;
@@ -91,13 +91,13 @@ ProfileSettings LoadProfile(const Layout& layout) {
     if (document.is_discarded() || !document.is_object()) throw std::runtime_error(ToUtf8(layout.ProfileFile()) + " is not valid JSON");
     if (const auto language = document.find("language"); language != document.end() && language->is_string()) {
         settings.language = language->get<std::string>();
-        if (!IsValidLanguage(settings.language)) throw std::runtime_error(ToUtf8(layout.ProfileFile()) + ": language must be empty, auto or 0 to 30");
+        if (!IsValidLanguage(settings.language)) throw std::runtime_error(ToUtf8(layout.ProfileFile()) + ": language must be empty, auto, launcher or 0 to 30");
     }
     return settings;
 }
 
 void SaveProfile(const Layout& layout, const ProfileSettings& settings) {
-    if (!IsValidLanguage(settings.language)) throw std::runtime_error("language must be empty, auto or 0 to 30");
+    if (!IsValidLanguage(settings.language)) throw std::runtime_error("language must be empty, auto, launcher or 0 to 30");
     nlohmann::json document = nlohmann::json::object();
     std::error_code error;
     if (std::filesystem::exists(layout.ProfileFile(), error)) {

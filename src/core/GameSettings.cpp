@@ -33,7 +33,7 @@ std::string Text(const nlohmann::json& document, const char* key) {
 }
 
 bool ValidLanguage(const std::string& value) {
-    return value.empty() || value == "auto" || WholeNumber(value, 0, 30);
+    return value.empty() || value == "auto" || value == "launcher" || WholeNumber(value, 0, 30);
 }
 
 bool ValidResolution(const std::string& value) {
@@ -141,7 +141,7 @@ std::vector<std::pair<std::string, std::string>> GameSettingsEnvironment(const G
     put("APS5_OUTPUT_RESOLUTION", settings.outputResolution);
     put("ANYPS5_OVERLAY", settings.overlay);
     if (!settings.overlay.empty()) put("ANYPS5_OVERLAY_POS", settings.overlayPosition);
-    put("ANYPS5_LANGUAGE", settings.language);
+    if (settings.language != "launcher") put("ANYPS5_LANGUAGE", settings.language);  // resolved by the launcher
     if (settings.volume != "100") put("ANYPS5_VOLUME", settings.volume);
     if (settings.muteOnFocusLoss) env.emplace_back("ANYPS5_MUTE_ON_FOCUS_LOSS", "1");
     if (settings.rumble != "100") put("ANYPS5_RUMBLE", settings.rumble);

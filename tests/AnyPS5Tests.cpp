@@ -175,6 +175,7 @@ TEST(ProfilesAreCreatedListedAndKeepTheirLanguage) {
     fixture::TempDir temp;
     Layout layout{temp.Path(), temp.Path() / "library", "Player"};
     CreateProfile(layout);
+    CHECK_EQ(LoadProfile(layout).language, std::string("launcher"));  // games follow the launcher's language unless set
     layout.profile = "Δεύτερος";
     CreateProfile(layout);
     SaveProfile(layout, {"25"});
@@ -182,6 +183,8 @@ TEST(ProfilesAreCreatedListedAndKeepTheirLanguage) {
     CHECK_THROWS(SaveProfile(layout, {"31"}));
     CHECK_THROWS(SaveProfile(layout, {"english"}));
     SaveProfile(layout, {"AUTO"});
+    SaveProfile(layout, {"launcher"});  // Same as launcher
+    CHECK_EQ(LoadProfile(layout).language, std::string("launcher"));
     const auto names = ListProfiles(temp.Path());
     CHECK_EQ(names.size(), std::size_t{2});
     CHECK_EQ(names[0], std::string("Player"));
