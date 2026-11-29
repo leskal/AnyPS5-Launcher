@@ -266,7 +266,7 @@ bool Segmented(const char* id, const char* const* labels, int count, int& curren
     return changed;
 }
 
-enum class ChipIcon { Report, Issue, Log, Plus, Folder };
+enum class ChipIcon { Report, Issue, Log, Plus, Folder, Settings };
 
 // A pill button with a small icon drawn in code before its label: for actions
 // that sit in a row under some text, like the last run's Make a report.
@@ -318,6 +318,15 @@ bool ChipButton(const char* label, ChipIcon icon, ImVec4 tint) {
     case ChipIcon::Plus:
         draw->AddLine(ImVec2(g.x + u * 0.5f, g.y + u * 0.12f), ImVec2(g.x + u * 0.5f, g.y + u * 0.88f), ink, line);
         draw->AddLine(ImVec2(g.x + u * 0.12f, g.y + u * 0.5f), ImVec2(g.x + u * 0.88f, g.y + u * 0.5f), ink, line);
+        break;
+    case ChipIcon::Settings:
+        // Three sliders, like Game settings.
+        for (int i = 0; i < 3; ++i) {
+            const float y = g.y + u * (0.2f + 0.3f * static_cast<float>(i));
+            draw->AddLine(ImVec2(g.x + u * 0.04f, y), ImVec2(g.x + u * 0.96f, y), ink, line);
+            const float knob = g.x + u * (i == 0 ? 0.7f : i == 1 ? 0.3f : 0.55f);
+            draw->AddCircleFilled(ImVec2(knob, y), u * 0.12f, ink);
+        }
         break;
     case ChipIcon::Log:
         // Lines of text of different lengths.
@@ -4658,7 +4667,8 @@ private:
                            badKey ? T("The PS4 trophy key in Settings doesn't open this list. Check that it's your console's key (32 hex digits).")
                                   : T("This PS4 game's trophy list is encrypted. Add your console's PS4 trophy key in Settings > Games to see the names and grades."));
         ImGui::PopTextWrapPos();
-        if (ImGui::SmallButton(T("Open Settings"))) {
+        ImGui::Dummy(ImVec2(0, 2.0f * scale_));
+        if (ChipButton(T("Open Settings"), ChipIcon::Settings, Accent)) {
             ImGui::CloseCurrentPopup();
             settingsPage_ = SettingsPage::Games;
             OpenSettings();
