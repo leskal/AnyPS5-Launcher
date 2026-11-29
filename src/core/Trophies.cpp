@@ -568,15 +568,37 @@ std::optional<TrophySet> LoadTrophies(PackageReader& package, const std::vector<
     return result;
 }
 
-std::vector<std::string> TrophyLanguages(std::string_view consoleLanguage) {
-    // The console's language numbers 0 to 30, as AnyPS5 maps them to trophy text tags.
-    static constexpr std::array<std::string_view, 31> Tags{"ja-JP", "en-US", "fr-FR", "es-ES", "de-DE", "it-IT",  "nl-NL", "pt-PT",
+// The console's language numbers 0 to 30, as AnyPS5 maps them to trophy text tags.
+constexpr std::array<std::string_view, 31> TrophyLanguageTags{"ja-JP", "en-US", "fr-FR", "es-ES", "de-DE", "it-IT",  "nl-NL", "pt-PT",
                                                            "ru-RU", "ko-KR", "zh-Hant", "zh-Hans", "fi-FI", "sv-SE", "da-DK", "no-NO",
                                                            "pl-PL", "pt-BR", "en-GB", "tr-TR", "es-419", "ar-AE", "fr-CA", "cs-CZ",
                                                            "hu-HU", "el-GR", "ro-RO", "th-TH", "vi-VN", "id-ID", "uk-UA"};
+
+std::vector<std::string> TrophyLanguages(std::string_view consoleLanguage) {
     unsigned number = 0;
-    if (ParseNumber(consoleLanguage, number) && number < Tags.size()) return {std::string(Tags[number])};
+    if (ParseNumber(consoleLanguage, number) && number < TrophyLanguageTags.size()) return {std::string(TrophyLanguageTags[number])};
     return {};
+}
+
+std::vector<std::string> TrophyLanguagesFor(std::string_view launcherLanguage) {
+    const auto lower = [](std::string_view text) {
+        std::string out(text);
+        std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::replace(out.begin(), out.end(), '_', '-');
+        return out;
+    };
+    const auto wanted = lower(launcherLanguage);
+    const auto primary = wanted.substr(0, wanted.find('-'));
+    std::vector<std::string> tags;
+    if (primary.empty()) return tags;
+    for (const auto tag : TrophyLanguageTags) {
+        if (lower(tag) == wanted) tags.insert(tags.begin(), std::string(tag));
+    }
+    for (const auto tag : TrophyLanguageTags) {
+        const auto candidate = lower(tag);
+        if (candidate != wanted && candidate.substr(0, candidate.find('-')) == primary) tags.emplace_back(tag);
+    }
+    return tags;
 }
 
 }

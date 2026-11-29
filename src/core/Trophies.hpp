@@ -110,4 +110,8 @@ std::optional<TrophySet> LoadTrophies(PackageReader& package, const std::vector<
 // The trophy text language for a profile's console language ("", "auto" or "0".."30").
 std::vector<std::string> TrophyLanguages(std::string_view consoleLanguage);
 
+// The trophy text languages for the launcher's language ("el", "pt-br"): the exact
+// one first, then the others of the same language. Empty when there is none.
+std::vector<std::string> TrophyLanguagesFor(std::string_view launcherLanguage);
+
 }

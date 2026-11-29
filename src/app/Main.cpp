@@ -1414,6 +1414,13 @@ private:
 
     void ApplyLanguage() {
         SelectLanguage(languagePreview_ ? *languagePreview_ : settings_.language, PreferredLanguages(), launcherFolder_ / "lang");
+        // Trophy names follow the launcher's language (the profile's console language is
+        // only for the games): read the lists again in the new one.
+        if (CurrentLanguage() != trophyLanguage_) {
+            trophyLanguage_ = CurrentLanguage();
+            trophies_.clear();
+            trophyAsked_.clear();
+        }
     }
 
     // The launcher language list: "Same as Windows (...)" (empty), then each language
@@ -4472,7 +4479,7 @@ private:
                 if (game.home.empty() || game.home != home) continue;
                 try {
                     auto package = OpenGamePackage(game);
-                    runTrophies_ = LoadTrophies(*package, TrophyLanguages(profileSettings_.language), ParseTrophyKey(settings_.ps4TrophyKey));
+                    runTrophies_ = LoadTrophies(*package, TrophyLanguagesFor(CurrentLanguage()), ParseTrophyKey(settings_.ps4TrophyKey));
                 } catch (const std::exception&) {
                 }
                 break;
@@ -4537,7 +4544,7 @@ private:
         if (!trophyLoader_.Running() && trophyAsked_.insert(key).second) {
             auto copy = *game;
             const auto records = TrophyRecordsFor(*game);
-            const auto languages = TrophyLanguages(profileSettings_.language);
+            const auto languages = TrophyLanguagesFor(CurrentLanguage());
             const auto ps4Key = ParseTrophyKey(settings_.ps4TrophyKey);
             trophyLoader_.Start([copy, key, records, languages, ps4Key] {
                 TrophyLoad load{key, std::nullopt};
@@ -7466,6 +7473,7 @@ private:
     bool openLauncherUpdate_ = false;
     bool quitRequested_ = false;
     std::string systemLanguage_;  // see SystemLanguage()
+    std::string trophyLanguage_;  // the launcher language the trophy lists were read in
     bool languageWanted_ = false;  // Settings changed the language: switch before the next frame
     std::optional<std::string> languagePreview_;
     bool menuMore_ = false;  // the game menu shows its less used actions too

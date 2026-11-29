@@ -105,6 +105,13 @@ TEST(ParsesTrophyPackage) {
     const auto english = launcher::TrophyLanguages("1");
     CHECK_EQ(english.front(), std::string("en-US"));
     CHECK(launcher::TrophyLanguages("auto").empty());
+
+    // The launcher's language picks the trophy text, not the profile's console language.
+    CHECK(launcher::ParseTrophyPackage(TrophyFiles(), 0, launcher::TrophyLanguagesFor("fr"))->trophies[3].name == std::string("Debut"));
+    CHECK(launcher::TrophyLanguagesFor("el") == std::vector<std::string>{"el-GR"});
+    CHECK(launcher::TrophyLanguagesFor("pt-br") == (std::vector<std::string>{"pt-BR", "pt-PT"}));
+    CHECK(launcher::TrophyLanguagesFor("en") == (std::vector<std::string>{"en-US", "en-GB"}));
+    CHECK(launcher::TrophyLanguagesFor("").empty());
 }
 
 TEST(AppliesTrophyRecords) {
