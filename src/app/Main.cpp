@@ -2222,8 +2222,11 @@ private:
     }
 
     float FooterHeight() const {
-        return ImGui::GetFrameHeightWithSpacing() * static_cast<float>(FooterLines()) + ImGui::GetStyle().ItemSpacing.y;
+        const float extra = job_.Busy() ? JobRowHeight() - ImGui::GetFrameHeight() : 0.0f;
+        return ImGui::GetFrameHeightWithSpacing() * static_cast<float>(FooterLines()) + ImGui::GetStyle().ItemSpacing.y + extra;
     }
+
+    float JobRowHeight() const { return ImGui::GetFrameHeight() * 1.45f; }
 
     struct Badge {
         const char* text = nullptr;
@@ -5925,32 +5928,123 @@ private:
         if (pos.y + size.y > bottom) ImGui::SetWindowPos(ImVec2(pos.x, std::max(viewport->WorkPos.y + margin, bottom - size.y)));
     }
 
+    // The running task: a spinner and its name, a slim rounded bar that glides to the
+    // progress (a sliding light while the size isn't known), the amount done, and Cancel.
+    void DrawJobRow() {
+        const float s = scale_;
+        const auto& style = ImGui::GetStyle();
+        auto& control = job_.Control();
+        const auto total = control.Total();
+        const auto done = control.Done();
+        const float font = ImGui::GetFontSize();
+        const float height = JobRowHeight();
+        const float width = ImGui::GetContentRegionAvail().x;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        auto* draw = ImGui::GetWindowDrawList();
+        const float mid = at.y + height * 0.5f;
+        const float time = static_cast<float>(ImGui::GetTime());
+        const ImU32 accent = ImGui::GetColorU32(Accent);
+        const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
+        const ImU32 dim = ImGui::GetColorU32(Dim);
+
+        // The panel the row sits on.
+        draw->AddRectFilled(at, ImVec2(at.x + width, at.y + height), ImGui::GetColorU32(Card), height * 0.5f);
+
+        // The spinner: an arc going round.
+        const float r = font * 0.42f;
+        const ImVec2 spin(at.x + height * 0.5f, mid);
+        draw->AddCircle(spin, r, ImGui::GetColorU32(ImVec4(Accent.x, Accent.y, Accent.z, 0.22f)), 24, std::max(2.0f, 2.2f * s));
+        draw->PathArcTo(spin, r, time * 6.0f, time * 6.0f + 4.4f, 18);
+        draw->PathStroke(accent, 0, std::max(2.0f, 2.2f * s));
+
+        // Cancel, on the right.
+        float right = at.x + width - height * 0.2f;
+        if (job_.Cancellable()) {
+            const char* label = control.Cancelled() ? T("Cancelling...") : T("Cancel");
+            const float buttonWidth = ImGui::CalcTextSize(label).x + font * 1.6f;
+            const float buttonHeight = height - height * 0.3f;
+            const ImVec2 b(right - buttonWidth, mid - buttonHeight * 0.5f);
+            ImGui::SetCursorScreenPos(b);
+            ImGui::BeginDisabled(control.Cancelled());
+            if (ImGui::InvisibleButton("##cancel-job", ImVec2(buttonWidth, buttonHeight))) control.Cancel();
+            const bool hovered = ImGui::IsItemHovered();
+            ImGui::EndDisabled();
+            draw->AddRectFilled(b, ImVec2(b.x + buttonWidth, b.y + buttonHeight), ImGui::GetColorU32(hovered ? style.Colors[ImGuiCol_ButtonHovered] : style.Colors[ImGuiCol_Button]), buttonHeight * 0.5f);
+            const ImVec2 size = ImGui::CalcTextSize(label);
+            draw->AddText(ImVec2(b.x + (buttonWidth - size.x) * 0.5f, mid - size.y * 0.5f), control.Cancelled() ? dim : text, label);
+            right = b.x - font * 0.8f;
+        }
+
+        // What has been done, before Cancel.
+        std::string amount;
+        float fraction = -1.0f;
+        if (total > 0) {
+            fraction = static_cast<float>(static_cast<double>(std::min(done, total)) / static_cast<double>(total));
+            const std::string percent = std::to_string(static_cast<int>(fraction * 100.0f)) + "%";
+            amount = total != 1000 ? FormatBytes(done) + " / " + FormatBytes(total) + "  \xC2\xB7  " + percent : percent;
+        } else {
+            amount = T("Working...");
+        }
+        const ImVec2 amountSize = ImGui::CalcTextSize(amount.c_str());
+        draw->AddText(ImVec2(right - amountSize.x, mid - amountSize.y * 0.5f), dim, amount.c_str());
+        right -= amountSize.x + font * 0.9f;
+
+        // The task's name after the spinner, as much as fits beside a bar of a fair width.
+        const float left = at.x + height * 0.5f + r + font * 0.7f;
+        const float room = std::max(0.0f, right - left);
+        const std::string title = Elide(job_.Title(), std::min(ImGui::CalcTextSize(job_.Title().c_str()).x, room * 0.4f));
+        const ImVec2 titleSize = ImGui::CalcTextSize(title.c_str());
+        draw->AddText(ImVec2(left, mid - titleSize.y * 0.5f), text, title.c_str());
+
+        // The bar.
+        const float barLeft = left + titleSize.x + font * 0.9f;
+        const float barRight = right;
+        if (barRight - barLeft > font * 2.0f) {
+            const float thick = std::max(4.0f * s, font * 0.32f);
+            const ImVec2 a(barLeft, mid - thick * 0.5f), z(barRight, mid + thick * 0.5f);
+            draw->AddRectFilled(a, z, ImGui::GetColorU32(ImGuiCol_Text, 0.10f), thick * 0.5f);
+            const float span = barRight - barLeft;
+            if (fraction >= 0.0f) {
+                jobShown_ += (fraction - jobShown_) * std::min(1.0f, ImGui::GetIO().DeltaTime * 8.0f);
+                if (fraction < jobShown_) jobShown_ = fraction;
+                const float end = barLeft + span * jobShown_;
+                if (end - barLeft >= 1.0f) {
+                    draw->AddRectFilled(a, ImVec2(std::max(end, barLeft + thick), z.y), accent, thick * 0.5f);
+                    // A soft light running along the filled part.
+                    const float sweep = std::fmod(time * 0.6f, 1.6f) - 0.3f;
+                    const float glowX = barLeft + (end - barLeft) * sweep;
+                    const float glowW = std::min(span * 0.12f, end - barLeft);
+                    const float x0 = std::max(barLeft, glowX - glowW), x1 = std::min(end, glowX + glowW);
+                    if (x1 > x0) {
+                        const ImU32 clear = IM_COL32(255, 255, 255, 0), shine = IM_COL32(255, 255, 255, 70);
+                        const float c = std::clamp(glowX, x0, x1);
+                        draw->AddRectFilledMultiColor(ImVec2(x0, a.y), ImVec2(c, z.y), clear, shine, shine, clear);
+                        draw->AddRectFilledMultiColor(ImVec2(c, a.y), ImVec2(x1, z.y), shine, clear, clear, shine);
+                    }
+                }
+            } else {
+                // Not known yet: a short piece sliding back and forth.
+                const float piece = span * 0.25f;
+                const float t = 0.5f - 0.5f * std::cos(time * 2.2f);
+                const float x = barLeft + (span - piece) * t;
+                draw->AddRectFilled(ImVec2(x, a.y), ImVec2(x + piece, z.y), accent, thick * 0.5f);
+            }
+            if (ImGui::IsMouseHoveringRect(ImVec2(barLeft, at.y), ImVec2(barRight, at.y + height))) ImGui::SetTooltip("%s", job_.Title().c_str());
+        }
+
+        ImGui::SetCursorScreenPos(at);
+        ImGui::Dummy(ImVec2(width, height));
+    }
+
     void DrawFooter() {
         ImGui::Separator();
         const auto& style = ImGui::GetStyle();
         bool drew = false;
         if (job_.Busy()) {
             drew = true;
-            auto& control = job_.Control();
-            const auto total = control.Total();
-            const auto done = control.Done();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(job_.Title().c_str());
-            ImGui::SameLine();
-            const float cancelWidth = job_.Cancellable() ? ImGui::CalcTextSize(T("Cancel")).x + style.FramePadding.x * 2 + style.ItemSpacing.x : 0.0f;
-            if (total > 0) {
-                const bool bytes = total != 1000;
-                const std::string label = bytes ? FormatBytes(done) + " / " + FormatBytes(total) : std::to_string(done / 10) + "%";
-                ImGui::ProgressBar(static_cast<float>(static_cast<double>(done) / static_cast<double>(total)), ImVec2(-cancelWidth, 0), label.c_str());
-            } else {
-                ImGui::ProgressBar(-1.0f * static_cast<float>(ImGui::GetTime()), ImVec2(-cancelWidth, 0), T("Working..."));
-            }
-            if (job_.Cancellable()) {
-                ImGui::SameLine();
-                ImGui::BeginDisabled(control.Cancelled());
-                if (ImGui::Button(T("Cancel"))) control.Cancel();
-                ImGui::EndDisabled();
-            }
+            DrawJobRow();
+        } else {
+            jobShown_ = 0.0f;
         }
         if (session_) {
             drew = true;
@@ -7369,6 +7463,7 @@ private:
     bool languageWanted_ = false;  // Settings changed the language: switch before the next frame
     std::optional<std::string> languagePreview_;
     bool menuMore_ = false;  // the game menu shows its less used actions too
+    float jobShown_ = 0.0f;  // the bottom bar's drawn progress, gliding to the real one
     float menuMinWidth_ = 270.0f;  // the game menu's narrowest rows (unscaled); its groups' are narrower  // the setup's choice, shown before it is saved
     bool askClose_ = false;       // the window's X was pressed while a task runs
     bool closeAfterJob_ = false;  // close as soon as the running task has ended

@@ -2284,6 +2284,10 @@ msgstr ""
 msgid ". The folder is kept."
 msgstr ""
 
+#: src/app/Main.cpp
+msgid "Cancelling..."
+msgstr ""
+
 #, c-format
 #: src/app/Main.cpp
 msgid "Playing %s"

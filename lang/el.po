@@ -2321,6 +2321,10 @@ msgstr "Πακετάρει στο "
 msgid ". The folder is kept."
 msgstr ". Ο φάκελος διατηρείται."
 
+#: src/app/Main.cpp
+msgid "Cancelling..."
+msgstr "Γίνεται ακύρωση..."
+
 #, c-format
 #: src/app/Main.cpp
 msgid "Playing %s"
