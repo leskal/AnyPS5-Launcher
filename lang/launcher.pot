@@ -2194,22 +2194,6 @@ msgid "eboot.bin and the modules are already ELF"
 msgstr ""
 
 #: src/app/Main.cpp
-msgid " (eboot.bin and "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid " modules)"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid " module)"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid " (eboot.bin)"
-msgstr ""
-
-#: src/app/Main.cpp
 msgid "First stores the originals in "
 msgstr ""
 

@@ -5886,11 +5886,7 @@ private:
             std::string reason = busy;
             if (reason.empty() && game.format != PackageFormat::Folder) reason = T("The files are inside the archive; Install unwraps them while extracting");
             if (reason.empty() && game.executable.kind != ExecutableKind::Self && game.modules.self == 0) reason = T("eboot.bin and the modules are already ELF");
-            std::string label = T("Convert SELF to ELF");
-            if (game.executable.kind == ExecutableKind::Self && game.modules.self > 0) label += T(" (eboot.bin and ") + std::to_string(game.modules.self) + T(" modules)");
-            else if (game.modules.self > 0) label += " (" + std::to_string(game.modules.self) + (game.modules.self == 1 ? T(" module)") : T(" modules)"));
-            else if (game.executable.kind == ExecutableKind::Self) label += T(" (eboot.bin)");
-            if (MenuRow(label.c_str(), MenuGlyph::Convert, reason,
+            if (MenuRow(T("Convert SELF to ELF"), MenuGlyph::Convert, reason,
                            T("First stores the originals in ") + ToUtf8(OriginalsZipFor(game, layout_.library)) + T(", with their MD5, and checks the zip.\n"
                            "Then replaces eboot.bin, the SELF modules (sce_module, sce_modules, prx, the title's module folders) and extra executables with their ELF.\n"
                            "Same conversion as AnyPS5's unwrap_self.py. Install needs this done first."))) {
