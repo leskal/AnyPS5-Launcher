@@ -2016,8 +2016,32 @@ msgid "Game settings..."
 msgstr "Ρυθμίσεις παιχνιδιού..."
 
 #: src/app/Main.cpp
+msgid "Copy link to play"
+msgstr "Αντιγραφή συνδέσμου εκκίνησης"
+
+#: src/app/Main.cpp
+msgid "A link that starts the game: "
+msgstr "Σύνδεσμος που ξεκινά το παιχνίδι: "
+
+#: src/app/Main.cpp
+msgid "Link to show"
+msgstr "Σύνδεσμος εμφάνισης"
+
+#: src/app/Main.cpp
+msgid "Copy link to show"
+msgstr "Αντιγραφή συνδέσμου εμφάνισης"
+
+#: src/app/Main.cpp
+msgid "A link that opens the launcher on the game: "
+msgstr "Σύνδεσμος που ανοίγει τον launcher στο παιχνίδι: "
+
+#: src/app/Main.cpp
 msgid "Copy link"
 msgstr "Αντιγραφή συνδέσμου"
+
+#: src/app/Main.cpp
+msgid "Link to play"
+msgstr "Σύνδεσμος εκκίνησης"
 
 #: src/app/Main.cpp
 msgid "Play: "
@@ -2068,6 +2092,14 @@ msgid "One text file for a GitHub issue: system, versions, settings, the last ru
 msgstr "Ένα αρχείο κειμένου για αναφορά στο GitHub: σύστημα, εκδόσεις, ρυθμίσεις, η αιτία της τελευταίας εκτέλεσης και το τέλος του log της, χωρίς το όνομα χρήστη και τον προσωπικό σας φάκελο"
 
 #: src/app/Main.cpp
+msgid "Fewer options"
+msgstr "Λιγότερες επιλογές"
+
+#: src/app/Main.cpp
+msgid "More options"
+msgstr "Περισσότερες επιλογές"
+
+#: src/app/Main.cpp
 msgid "Not while the game runs"
 msgstr "Όχι όσο εκτελείται το παιχνίδι"
 
@@ -2082,6 +2114,18 @@ msgstr "Διαγράφει το "
 #: src/app/Main.cpp
 msgid "; AnyPS5 builds it again (the next start is slower)"
 msgstr "· το AnyPS5 τη φτιάχνει ξανά (η επόμενη εκκίνηση αργεί περισσότερο)"
+
+#: src/app/Main.cpp
+msgid "Game folder"
+msgstr "Φάκελος παιχνιδιού"
+
+#: src/app/Main.cpp
+msgid "Saves folder"
+msgstr "Φάκελος αποθηκεύσεων"
+
+#: src/app/Main.cpp
+msgid "Logs folder"
+msgstr "Φάκελος logs"
 
 #: src/app/Main.cpp
 msgid "Relinks the game again in "

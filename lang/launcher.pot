@@ -2002,79 +2002,15 @@ msgid "Trophies..."
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "Screenshots..."
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "Controls..."
 msgstr ""
 
 #: src/app/Main.cpp
 msgid "Game settings..."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Copy link"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Play: "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Show: "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Screenshots..."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Not while a game runs"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "No saves or trophies of this game in profile "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid " yet"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Zips the saves and trophies of profile "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid " into "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Open last log"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "No logs yet"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Run the game once first"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "One text file for a GitHub issue: system, versions, settings, the last run's reason and the end of its log, with your user name and home folder removed"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Not while the game runs"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "No shader cache"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Deletes "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "; AnyPS5 builds it again (the next start is slower)"
 msgstr ""
 
 #: src/app/Main.cpp
@@ -2126,18 +2062,6 @@ msgid "; the relinker writes <module>.guest.prx beside each module. Nothing is l
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Open saves folder"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Open logs folder"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Open game folder"
-msgstr ""
-
-#: src/app/Main.cpp
 msgid "Not set up for AnyPS5"
 msgstr ""
 
@@ -2167,6 +2091,98 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid ". Saves stay in the profile."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Not while a game runs"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "No saves or trophies of this game in profile "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid " yet"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Zips the saves and trophies of profile "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid " into "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Open last log"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "No logs yet"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Run the game once first"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "One text file for a GitHub issue: system, versions, settings, the last run's reason and the end of its log, with your user name and home folder removed"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Fewer options"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "More options"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Copy link"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Link to play"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "A link that starts the game: "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Link to show"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "A link that opens the launcher on the game: "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Not while the game runs"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "No shader cache"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Deletes "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "; AnyPS5 builds it again (the next start is slower)"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Game folder"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Saves folder"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Logs folder"
 msgstr ""
 
 #: src/app/Main.cpp

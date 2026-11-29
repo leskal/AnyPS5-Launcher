@@ -337,6 +337,9 @@ enum class TopIcon { Versions, Rescan, Settings, Grid, Home };
 // The small icons of the details panel and the home view's cards.
 enum class DetailGlyph { Trophy, Picture, Pad, Sliders };
 
+// The icons of the game menu's rows.
+enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore };
+
 // A round icon button for the top bar, the icon drawn in code. Returns true when pressed.
 // surface: the colour under the button when it sits in a group (no circle of its own until hovered).
 bool IconButton(const char* id, TopIcon icon, const char* tooltip, bool disabled, bool spinning = false, const ImVec4* surface = nullptr) {
@@ -1000,15 +1003,6 @@ std::string SystemDescription() {
 FolderPicker& Picker() {
     static FolderPicker picker;
     return picker;
-}
-
-bool MenuAction(const char* label, const std::string& disabledReason, const std::string& tooltip) {
-    const bool enabled = disabledReason.empty();
-    const bool chosen = ImGui::MenuItem(label, nullptr, false, enabled);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
-        ImGui::SetTooltip("%s", enabled ? tooltip.c_str() : disabledReason.c_str());
-    }
-    return chosen;
 }
 
 std::string LanguageLabel(const std::string& language) {
@@ -2346,7 +2340,7 @@ private:
             }
             if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ActivateGame(game);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip(T("%s\nDouble-click to play, right-click for all actions"), key.c_str());
-            if (ImGui::BeginPopupContextItem("actions")) {
+            if (BeginGameMenu("actions", true)) {
                 DrawActionItems(game);
                 ImGui::EndPopup();
             }
@@ -3280,7 +3274,7 @@ private:
                 }
             }
             // No right-click menu here: the "..." button beside Play has every action (and so does triangle on a pad).
-            if (ImGui::BeginPopup("actions")) {
+            if (BeginGameMenu("actions")) {
                 DrawActionItems(game);
                 ImGui::EndPopup();
             }
@@ -3356,7 +3350,7 @@ private:
             ImGui::SameLine(0, 12.0f * s);
             if (RoundButton("##home-more", button)) ImGui::OpenPopup("home-actions");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("All actions"));
-            if (ImGui::BeginPopup("home-actions")) {
+            if (BeginGameMenu("home-actions")) {
                 DrawActionItems(*selected);
                 ImGui::EndPopup();
             }
@@ -5344,7 +5338,7 @@ private:
             }
         }
         ImGui::PopStyleVar();
-        if (ImGui::BeginPopup("details-actions")) {
+        if (BeginGameMenu("details-actions")) {
             DrawActionItems(game);
             ImGui::EndPopup();
         }
@@ -5568,42 +5562,252 @@ private:
         else OpenFolder(layout_.Logs(serial));
     }
 
+    // The game menu, drawn like the console's options menu: a rounded panel with the
+    // game on top, and rows with an icon whose focus is a solid pill in the text colour.
+    bool BeginGameMenu(const char* id, bool contextItem = false) {
+        const float s = scale_;
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * s, 8.0f * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 18.0f * s);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+        // Never taller than the window: past that it scrolls.
+        const auto* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, viewport->WorkSize.y - 16.0f * s));
+        const bool open = contextItem ? ImGui::BeginPopupContextItem(id) : ImGui::BeginPopup(id);
+        ImGui::PopStyleVar(3);
+        return open;
+    }
+
+    void DrawMenuGlyph(ImDrawList* draw, MenuGlyph glyph, ImVec2 c, float u, ImU32 ink) const {
+        const float line = std::max(1.4f * scale_, u * 0.15f);
+        switch (glyph) {
+        case MenuGlyph::More:
+        case MenuGlyph::Less: {
+            // A chevron, down to open the rest, up to close it.
+            const float flip = glyph == MenuGlyph::More ? 1.0f : -1.0f;
+            draw->AddLine(ImVec2(c.x - u * 0.6f, c.y - flip * u * 0.28f), ImVec2(c.x, c.y + flip * u * 0.32f), ink, line);
+            draw->AddLine(ImVec2(c.x, c.y + flip * u * 0.32f), ImVec2(c.x + u * 0.6f, c.y - flip * u * 0.28f), ink, line);
+            break;
+        }
+        case MenuGlyph::Play:
+            draw->AddTriangleFilled(ImVec2(c.x - u * 0.55f, c.y - u * 0.8f), ImVec2(c.x + u * 0.8f, c.y), ImVec2(c.x - u * 0.55f, c.y + u * 0.8f), ink);
+            break;
+        case MenuGlyph::Stop:
+            draw->AddRectFilled(ImVec2(c.x - u * 0.62f, c.y - u * 0.62f), ImVec2(c.x + u * 0.62f, c.y + u * 0.62f), ink, u * 0.15f);
+            break;
+        case MenuGlyph::Trophy: DrawDetailGlyph(draw, DetailGlyph::Trophy, c, u * 0.95f, ink); break;
+        case MenuGlyph::Pad: DrawDetailGlyph(draw, DetailGlyph::Pad, c, u, ink); break;
+        case MenuGlyph::Sliders: DrawDetailGlyph(draw, DetailGlyph::Sliders, c, u, ink); break;
+        case MenuGlyph::Picture: DrawDetailGlyph(draw, DetailGlyph::Picture, c, u, ink); break;
+        case MenuGlyph::Link:
+            // Two links of a chain, on a slant.
+            for (const float side : {-1.0f, 1.0f}) {
+                const ImVec2 m(c.x + side * u * 0.32f, c.y - side * u * 0.32f);
+                const ImVec2 d(u * 0.38f, -u * 0.38f);
+                const ImVec2 n(u * 0.2f, u * 0.2f);
+                const ImVec2 pts[] = {{m.x - d.x - n.x, m.y - d.y - n.y}, {m.x + d.x - n.x, m.y + d.y - n.y}, {m.x + d.x + n.x, m.y + d.y + n.y}, {m.x - d.x + n.x, m.y - d.y + n.y}};
+                draw->AddPolyline(pts, 4, ink, ImDrawFlags_Closed, line);
+            }
+            break;
+        case MenuGlyph::Save:
+            // An arrow down into a tray.
+            draw->AddLine(ImVec2(c.x, c.y - u * 0.85f), ImVec2(c.x, c.y + u * 0.25f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.42f, c.y - u * 0.15f), ImVec2(c.x, c.y + u * 0.27f), ink, line);
+            draw->AddLine(ImVec2(c.x + u * 0.42f, c.y - u * 0.15f), ImVec2(c.x, c.y + u * 0.27f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.85f, c.y + u * 0.35f), ImVec2(c.x - u * 0.85f, c.y + u * 0.8f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.85f, c.y + u * 0.8f), ImVec2(c.x + u * 0.85f, c.y + u * 0.8f), ink, line);
+            draw->AddLine(ImVec2(c.x + u * 0.85f, c.y + u * 0.8f), ImVec2(c.x + u * 0.85f, c.y + u * 0.35f), ink, line);
+            break;
+        case MenuGlyph::Install:
+            // A box with an arrow going in.
+            draw->AddRect(ImVec2(c.x - u * 0.8f, c.y - u * 0.1f), ImVec2(c.x + u * 0.8f, c.y + u * 0.85f), ink, u * 0.15f, 0, line);
+            draw->AddLine(ImVec2(c.x, c.y - u * 0.9f), ImVec2(c.x, c.y + u * 0.45f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.35f, c.y + u * 0.08f), ImVec2(c.x, c.y + u * 0.45f), ink, line);
+            draw->AddLine(ImVec2(c.x + u * 0.35f, c.y + u * 0.08f), ImVec2(c.x, c.y + u * 0.45f), ink, line);
+            break;
+        case MenuGlyph::Log:
+            for (int i = 0; i < 4; ++i) {
+                const float y = c.y + u * (-0.66f + 0.44f * static_cast<float>(i));
+                draw->AddLine(ImVec2(c.x - u * 0.8f, y), ImVec2(c.x + u * (i % 2 == 0 ? 0.8f : 0.25f), y), ink, line);
+            }
+            break;
+        case MenuGlyph::Report: {
+            const ImVec2 pts[] = {{c.x - u * 0.62f, c.y - u * 0.9f}, {c.x + u * 0.25f, c.y - u * 0.9f}, {c.x + u * 0.65f, c.y - u * 0.5f}, {c.x + u * 0.65f, c.y + u * 0.9f}, {c.x - u * 0.62f, c.y + u * 0.9f}};
+            draw->AddPolyline(pts, 5, ink, ImDrawFlags_Closed, line);
+            draw->AddLine(ImVec2(c.x - u * 0.3f, c.y), ImVec2(c.x + u * 0.33f, c.y), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.3f, c.y + u * 0.42f), ImVec2(c.x + u * 0.33f, c.y + u * 0.42f), ink, line);
+            break;
+        }
+        case MenuGlyph::Clear:
+            // A ring with a slash: emptied.
+            draw->AddCircle(c, u * 0.82f, ink, 0, line);
+            draw->AddLine(ImVec2(c.x - u * 0.56f, c.y + u * 0.56f), ImVec2(c.x + u * 0.56f, c.y - u * 0.56f), ink, line);
+            break;
+        case MenuGlyph::Folder:
+            draw->AddRect(ImVec2(c.x - u * 0.9f, c.y - u * 0.4f), ImVec2(c.x + u * 0.9f, c.y + u * 0.75f), ink, u * 0.12f, 0, line);
+            draw->AddLine(ImVec2(c.x - u * 0.9f, c.y - u * 0.4f), ImVec2(c.x - u * 0.75f, c.y - u * 0.75f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.75f, c.y - u * 0.75f), ImVec2(c.x - u * 0.15f, c.y - u * 0.75f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.15f, c.y - u * 0.75f), ImVec2(c.x, c.y - u * 0.4f), ink, line);
+            break;
+        case MenuGlyph::Remove:
+            // A bin with its lid.
+            draw->AddLine(ImVec2(c.x - u * 0.85f, c.y - u * 0.55f), ImVec2(c.x + u * 0.85f, c.y - u * 0.55f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.25f, c.y - u * 0.85f), ImVec2(c.x + u * 0.25f, c.y - u * 0.85f), ink, line);
+            draw->AddRect(ImVec2(c.x - u * 0.6f, c.y - u * 0.55f), ImVec2(c.x + u * 0.6f, c.y + u * 0.9f), ink, u * 0.12f, ImDrawFlags_RoundCornersBottom, line);
+            draw->AddLine(ImVec2(c.x - u * 0.2f, c.y - u * 0.2f), ImVec2(c.x - u * 0.2f, c.y + u * 0.55f), ink, line);
+            draw->AddLine(ImVec2(c.x + u * 0.2f, c.y - u * 0.2f), ImVec2(c.x + u * 0.2f, c.y + u * 0.55f), ink, line);
+            break;
+        case MenuGlyph::Convert:
+            // Two arrows, one each way.
+            draw->AddLine(ImVec2(c.x - u * 0.85f, c.y - u * 0.4f), ImVec2(c.x + u * 0.8f, c.y - u * 0.4f), ink, line);
+            draw->AddLine(ImVec2(c.x + u * 0.42f, c.y - u * 0.78f), ImVec2(c.x + u * 0.82f, c.y - u * 0.4f), ink, line);
+            draw->AddLine(ImVec2(c.x + u * 0.85f, c.y + u * 0.4f), ImVec2(c.x - u * 0.8f, c.y + u * 0.4f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.42f, c.y + u * 0.78f), ImVec2(c.x - u * 0.82f, c.y + u * 0.4f), ink, line);
+            break;
+        case MenuGlyph::Restore:
+            // A circular arrow, turning back.
+            draw->PathArcTo(c, u * 0.75f, 3.14159f * 0.85f, 3.14159f * 2.55f, 20);
+            draw->PathStroke(ink, 0, line);
+            draw->AddTriangleFilled(ImVec2(c.x - u * 1.05f, c.y - u * 0.05f), ImVec2(c.x - u * 0.35f, c.y - u * 0.05f), ImVec2(c.x - u * 0.72f, c.y + u * 0.45f), ink);
+            break;
+        }
+    }
+
+    // The game's name at the top of its menu.
+    void MenuHeader(const GameEntry& game) {
+        const float s = scale_;
+        const float width = std::max(ImGui::GetContentRegionAvail().x, menuMinWidth_ * s);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.08f);
+        const float height = ImGui::GetFontSize() + 12.0f * s;
+        ImGui::Dummy(ImVec2(width, height));
+        const std::string name = Elide(game.metadata.name, width - 24.0f * s);
+        ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + 12.0f * s, at.y + 6.0f * s), ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+        ImGui::PopFont();
+        MenuDivider();
+    }
+
+    void MenuDivider() {
+        const float s = scale_;
+        const float width = std::max(ImGui::GetContentRegionAvail().x, menuMinWidth_ * s);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(width, 7.0f * s));
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(at.x + 10.0f * s, at.y + 3.5f * s), ImVec2(at.x + width - 10.0f * s, at.y + 3.5f * s), ImGui::GetColorU32(ImGuiCol_Separator, 0.6f), 1.0f);
+    }
+
+    // A row of the game menu that opens a few more rows beside it, like Open folder.
+    // ImGui's own menu does the opening and closing; the row is drawn like the others.
+    // Between BeginMenuGroup returning true and EndMenuGroup, the rows go into the group.
+    bool BeginMenuGroup(const char* label, MenuGlyph glyph) {
+        const float s = scale_;
+        const auto& style = ImGui::GetStyle();
+        const float font = ImGui::GetFontSize();
+        const float height = font * 1.7f;
+        const float iconBox = font * 2.1f;
+        const float width = std::max({ImGui::GetContentRegionAvail().x, menuMinWidth_ * s, iconBox + ImGui::CalcTextSize(label).x + 40.0f * s});
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const bool windowHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
+        const ImVec4 text = style.Colors[ImGuiCol_Text];
+        const ImVec4 panel = style.Colors[ImGuiCol_PopupBg];
+        const ImVec2 spacing = style.ItemSpacing;
+        // ImGui's item, invisible and as tall as a row: centred in it, with the rest as spacing.
+        const float pad = (height - font) * 0.5f;
+        ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + pad));
+        const ImGuiCol hidden[] = {ImGuiCol_Text, ImGuiCol_Header, ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive, ImGuiCol_NavCursor};
+        for (const auto col : hidden) ImGui::PushStyleColor(col, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, pad + spacing.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * s, 8.0f * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 18.0f * s);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+        const std::string id = std::string("##group-") + label;
+        const bool open = ImGui::BeginMenu(id.c_str());
+        // When open this runs in the group's window, whose style stack must stay as it began:
+        // the same number of entries go back, with the normal values.
+        ImGui::PopStyleVar(4);
+        ImGui::PopStyleColor(5);
+        if (open) {
+            for (const auto col : hidden) ImGui::PushStyleColor(col, style.Colors[col]);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, spacing);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, style.WindowPadding);
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, style.PopupRounding);
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, style.PopupBorderSize);
+        }
+        const bool focused = open || (windowHovered && ImGui::IsMouseHoveringRect(at, ImVec2(at.x + width, at.y + height)));
+        if (focused) draw->AddRectFilled(at, ImVec2(at.x + width, at.y + height), ImGui::GetColorU32(ImVec4(text.x, text.y, text.z, 0.94f)), 10.0f * s);
+        const ImU32 ink = focused ? ImGui::GetColorU32(ImVec4(panel.x, panel.y, panel.z, 1.0f)) : ImGui::GetColorU32(text);
+        DrawMenuGlyph(draw, glyph, ImVec2(at.x + iconBox * 0.5f + 2.0f * s, at.y + height * 0.5f), font * 0.46f, ink);
+        draw->AddText(ImVec2(at.x + iconBox + 4.0f * s, at.y + (height - font) * 0.5f), ink, label);
+        // A chevron to the right: there's more beside it.
+        const ImVec2 c(at.x + width - 16.0f * s, at.y + height * 0.5f);
+        const float u = font * 0.22f;
+        const float line = std::max(1.4f * s, font * 0.08f);
+        draw->AddLine(ImVec2(c.x - u * 0.5f, c.y - u), ImVec2(c.x + u * 0.5f, c.y), ink, line);
+        draw->AddLine(ImVec2(c.x + u * 0.5f, c.y), ImVec2(c.x - u * 0.5f, c.y + u), ink, line);
+        if (open) menuMinWidth_ = 190.0f;
+        return open;
+    }
+
+    void EndMenuGroup() {
+        menuMinWidth_ = 270.0f;
+        ImGui::PopStyleVar(4);
+        ImGui::PopStyleColor(5);
+        ImGui::EndMenu();
+    }
+
+    // A row of the game menu. Disabled rows stay readable and say why on hover.
+    bool MenuRow(const char* label, MenuGlyph glyph, const std::string& disabledReason = "", const std::string& tooltip = "", bool keepOpen = false) {
+        const float s = scale_;
+        const float font = ImGui::GetFontSize();
+        const float height = font * 1.7f;
+        const float iconBox = font * 2.1f;
+        const float textWidth = ImGui::CalcTextSize(label, nullptr, true).x;
+        const float width = std::max({ImGui::GetContentRegionAvail().x, menuMinWidth_ * s, iconBox + textWidth + 24.0f * s});
+        const bool enabled = disabledReason.empty();
+        ImGui::PushID(label);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
+        ImGuiSelectableFlags flags = enabled ? 0 : ImGuiSelectableFlags_Disabled;
+        if (keepOpen) flags |= ImGuiSelectableFlags_NoAutoClosePopups;
+        const bool chosen = ImGui::Selectable("##row", false, flags, ImVec2(width, height));
+        ImGui::PopStyleColor(3);
+        const bool focused = enabled && (ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible));
+        const bool held = enabled && ImGui::IsItemActive();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec4 text = ImGui::GetStyle().Colors[ImGuiCol_Text];
+        const ImVec4 panel = ImGui::GetStyle().Colors[ImGuiCol_PopupBg];
+        if (focused) {
+            // The console's focus: a solid light pill with dark text (dark with light in the light theme).
+            draw->AddRectFilled(at, ImVec2(at.x + width, at.y + height), ImGui::GetColorU32(ImVec4(text.x, text.y, text.z, held ? 0.82f : 0.94f)), 10.0f * s);
+        }
+        const ImU32 ink = focused ? ImGui::GetColorU32(ImVec4(panel.x, panel.y, panel.z, 1.0f)) : ImGui::GetColorU32(enabled ? text : ImVec4(text.x, text.y, text.z, 0.38f));
+        DrawMenuGlyph(draw, glyph, ImVec2(at.x + iconBox * 0.5f + 2.0f * s, at.y + height * 0.5f), font * 0.46f, ink);
+        draw->AddText(ImVec2(at.x + iconBox + 4.0f * s, at.y + (height - font) * 0.5f), ink, label);
+        const std::string& tip = enabled ? tooltip : disabledReason;
+        if (!tip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tip.c_str());
+        ImGui::PopID();
+        return chosen;
+    }
+
     void DrawActionItems(const GameEntry& game) {
-        ImGui::TextColored(Dim, "%s", game.metadata.name.c_str());
-        ImGui::Separator();
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 1.0f * scale_));
+        // The less used actions wait behind "More options", so the menu stays short.
+        if (ImGui::IsWindowAppearing()) menuMore_ = false;
+        MenuHeader(game);
         const auto& serial = game.metadata.titleId;
         const auto* manifest = InstallFor(game);
 
         if (IsRunning(game)) {
-            if (ImGui::MenuItem(T("Stop"))) session_->Stop();
-        } else if (MenuAction(T("Play"), PlayBlocker(game), T("Runs the converted game with profile ") + layout_.profile)) {
+            if (MenuRow(T("Stop"), MenuGlyph::Stop)) session_->Stop();
+        } else if (MenuRow(T("Play"), MenuGlyph::Play, PlayBlocker(game), T("Runs the converted game with profile ") + layout_.profile)) {
             Play(game);
         }
-        if (ImGui::MenuItem(T("Trophies..."))) OpenTrophies();
-        if (ImGui::MenuItem(T("Controls..."))) OpenControls(game);
-        if (ImGui::MenuItem(T("Game settings..."))) OpenGameSettings(game);
-        if (ImGui::BeginMenu(T("Copy link"))) {
-            if (ImGui::MenuItem((T("Play: ") + LinkFor({LaunchRequest::Kind::Play, serial})).c_str())) CopyLink(game, LaunchRequest::Kind::Play);
-            if (ImGui::MenuItem((T("Show: ") + LinkFor({LaunchRequest::Kind::Select, serial})).c_str())) CopyLink(game, LaunchRequest::Kind::Select);
-            ImGui::EndMenu();
-        }
-        if (ImGui::MenuItem(T("Screenshots..."))) OpenScreenshots(game);
-        {
-            const bool hasSaves = HasSaves(layout_, serial);
-            if (MenuAction(T("Back up saves"), hasSaves ? (session_ ? T("Not while a game runs") : "") : T("No saves or trophies of this game in profile ") + layout_.profile + T(" yet"),
-                           T("Zips the saves and trophies of profile ") + layout_.profile + T(" into ") + ToUtf8(SaveBackupFolder(layout_, serial)))) {
-                StartBackUpSaves(serial);
-            }
-        }
-        if (MenuAction(T("Open last log"), PathExists(layout_.Logs(serial)) ? "" : T("No logs yet"), ToUtf8(layout_.Logs(serial)))) OpenLatestLog(serial);
-        if (MenuAction(T("Make a report"), PathExists(layout_.Logs(serial)) ? "" : T("Run the game once first"),
-                       T("One text file for a GitHub issue: system, versions, settings, the last run's reason and the end of its log, with your user name and home folder removed"))) {
-            MakeReport(game);
-        }
-        if (MenuAction(T("Clear shader cache"), PathExists(layout_.ShaderCache(serial)) ? (IsRunning(game) ? T("Not while the game runs") : "") : T("No shader cache"),
-                       T("Deletes ") + ToUtf8(layout_.ShaderCache(serial)) + T("; AnyPS5 builds it again (the next start is slower)"))) {
-            ClearShaderCache(serial);
-        }
+        if (MenuRow(T("Trophies..."), MenuGlyph::Trophy)) OpenTrophies();
+        if (MenuRow(T("Screenshots..."), MenuGlyph::Picture)) OpenScreenshots(game);
+        if (MenuRow(T("Controls..."), MenuGlyph::Pad)) OpenControls(game);
+        if (MenuRow(T("Game settings..."), MenuGlyph::Sliders)) OpenGameSettings(game);
+        MenuDivider();
         {
             const auto home = HomeFor(game);
             std::string how;
@@ -5612,23 +5816,57 @@ private:
             else if (game.format == PackageFormat::Folder) how = T("Moves the game's files into ") + ToUtf8(home / "app0") + T(" (a rename, nothing is copied), then relinks.");
             else how = T("Moves the .zar unchanged to ") + ToUtf8(home / "app0.zar") + T(" and extracts only eboot, sce_sys and the modules into ") +
                        ToUtf8(home / "app0") + T(", then relinks.");
-            if (MenuAction(manifest != nullptr ? T("Reinstall with AnyPS5") : T("Install with AnyPS5"), InstallBlocker(game),
+            if (MenuRow(manifest != nullptr ? T("Reinstall with AnyPS5") : T("Install with AnyPS5"), MenuGlyph::Install, InstallBlocker(game),
                            how + T(" The exe goes into ") + ToUtf8(home) + T("; the relinker writes <module>.guest.prx beside each module. Nothing is linked."))) {
                 StartInstall(game);
             }
         }
-        ImGui::Separator();
-        if (ImGui::MenuItem(T("Open saves folder"))) OpenFolder(layout_.Saves(serial));
-        if (ImGui::MenuItem(T("Open logs folder"))) OpenFolder(layout_.Logs(serial));
-        if (!game.home.empty() && ImGui::MenuItem(T("Open game folder"))) OpenFolder(game.home);
         {
             std::string reason = job_.Busy() ? T("Another task is running") : IsRunning(game) ? T("Stop the game first") : "";
             if (reason.empty() && game.home.empty()) reason = T("Not set up for AnyPS5");
             const std::string what = game.format == PackageFormat::Zar ? T("moves the .zar back to ") + ToUtf8(game.home.parent_path() / T("<its old name>")) + T(" and deletes the extracted files")
                                                                        : T("moves the game's files out of app0 back into ") + ToUtf8(game.home);
-            if (MenuAction(T("Remove install"), reason, T("Deletes the exe and the relinker's outputs, ") + what + T(". Saves stay in the profile."))) StartRemoveInstall(game);
+            if (MenuRow(T("Remove install"), MenuGlyph::Remove, reason, T("Deletes the exe and the relinker's outputs, ") + what + T(". Saves stay in the profile."))) StartRemoveInstall(game);
         }
-        ImGui::Separator();
+        {
+            const bool hasSaves = HasSaves(layout_, serial);
+            if (MenuRow(T("Back up saves"), MenuGlyph::Save, hasSaves ? (session_ ? T("Not while a game runs") : "") : T("No saves or trophies of this game in profile ") + layout_.profile + T(" yet"),
+                           T("Zips the saves and trophies of profile ") + layout_.profile + T(" into ") + ToUtf8(SaveBackupFolder(layout_, serial)))) {
+                StartBackUpSaves(serial);
+            }
+        }
+        if (MenuRow(T("Open last log"), MenuGlyph::Log, PathExists(layout_.Logs(serial)) ? "" : T("No logs yet"), ToUtf8(layout_.Logs(serial)))) OpenLatestLog(serial);
+        if (MenuRow(T("Make a report"), MenuGlyph::Report, PathExists(layout_.Logs(serial)) ? "" : T("Run the game once first"),
+                       T("One text file for a GitHub issue: system, versions, settings, the last run's reason and the end of its log, with your user name and home folder removed"))) {
+            MakeReport(game);
+        }
+        MenuDivider();
+        if (MenuRow(menuMore_ ? T("Fewer options") : T("More options"), menuMore_ ? MenuGlyph::Less : MenuGlyph::More, "", "", true)) menuMore_ = !menuMore_;
+        if (!menuMore_) {
+            ImGui::PopStyleVar();
+            KeepMenuInWindow();
+            return;
+        }
+        if (BeginMenuGroup(T("Copy link"), MenuGlyph::Link)) {
+            if (MenuRow(T("Link to play"), MenuGlyph::Play, "", T("A link that starts the game: ") + LinkFor({LaunchRequest::Kind::Play, serial}))) {
+                CopyLink(game, LaunchRequest::Kind::Play);
+            }
+            if (MenuRow(T("Link to show"), MenuGlyph::Link, "", T("A link that opens the launcher on the game: ") + LinkFor({LaunchRequest::Kind::Select, serial}))) {
+                CopyLink(game, LaunchRequest::Kind::Select);
+            }
+            EndMenuGroup();
+        }
+        if (MenuRow(T("Clear shader cache"), MenuGlyph::Clear, PathExists(layout_.ShaderCache(serial)) ? (IsRunning(game) ? T("Not while the game runs") : "") : T("No shader cache"),
+                       T("Deletes ") + ToUtf8(layout_.ShaderCache(serial)) + T("; AnyPS5 builds it again (the next start is slower)"))) {
+            ClearShaderCache(serial);
+        }
+        if (BeginMenuGroup(T("Open folder"), MenuGlyph::Folder)) {
+            if (MenuRow(T("Game folder"), MenuGlyph::Folder, game.home.empty() ? T("Not set up for AnyPS5") : "", ToUtf8(game.home))) OpenFolder(game.home);
+            if (MenuRow(T("Saves folder"), MenuGlyph::Save, "", ToUtf8(layout_.Saves(serial)))) OpenFolder(layout_.Saves(serial));
+            if (MenuRow(T("Logs folder"), MenuGlyph::Log, "", ToUtf8(layout_.Logs(serial)))) OpenFolder(layout_.Logs(serial));
+            EndMenuGroup();
+        }
+        MenuDivider();
 
         const std::string busy = job_.Busy() ? T("Another task is running") : IsRunning(game) ? T("Stop the game first") : "";
         {
@@ -5639,7 +5877,7 @@ private:
             if (game.executable.kind == ExecutableKind::Self && game.modules.self > 0) label += T(" (eboot.bin and ") + std::to_string(game.modules.self) + T(" modules)");
             else if (game.modules.self > 0) label += " (" + std::to_string(game.modules.self) + (game.modules.self == 1 ? T(" module)") : T(" modules)"));
             else if (game.executable.kind == ExecutableKind::Self) label += T(" (eboot.bin)");
-            if (MenuAction(label.c_str(), reason,
+            if (MenuRow(label.c_str(), MenuGlyph::Convert, reason,
                            T("First stores the originals in ") + ToUtf8(OriginalsZipFor(game, layout_.library)) + T(", with their MD5, and checks the zip.\n"
                            "Then replaces eboot.bin, the SELF modules (sce_module, sce_modules, prx, the title's module folders) and extra executables with their ELF.\n"
                            "Same conversion as AnyPS5's unwrap_self.py. Install needs this done first."))) {
@@ -5651,7 +5889,7 @@ private:
             std::string reason = busy;
             if (reason.empty() && game.format != PackageFormat::Folder) reason = T("Only for game folders");
             if (reason.empty() && !PathExists(zip)) reason = T("No ") + FileName(zip) + T(" in ") + ToUtf8(zip.parent_path());
-            if (MenuAction(T("Restore original SELF files"), reason, T("Puts every file from ") + FileName(zip) + T(" back, each checked against its MD5, then deletes the zip."))) {
+            if (MenuRow(T("Restore original SELF files"), MenuGlyph::Restore, reason, T("Puts every file from ") + FileName(zip) + T(" back, each checked against its MD5, then deletes the zip."))) {
                 StartRestoreOriginals(game);
             }
         }
@@ -5662,7 +5900,7 @@ private:
             if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
             if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the archive");
             if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
-            if (MenuAction(T("Convert .zar to folder"), reason, T("Extracts to ") + ToUtf8(output) + T(". The .zar is kept."))) StartExtract(game, output);
+            if (MenuRow(T("Convert .zar to folder"), MenuGlyph::Convert, reason, T("Extracts to ") + ToUtf8(output) + T(". The .zar is kept."))) StartExtract(game, output);
         }
         {
             const auto output = ZarOutputFor(game);
@@ -5671,8 +5909,20 @@ private:
             if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
             if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the folder");
             if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
-            if (MenuAction(T("Convert folder to .zar"), reason, T("Packs into ") + ToUtf8(output) + T(". The folder is kept."))) StartPack(game, output);
+            if (MenuRow(T("Convert folder to .zar"), MenuGlyph::Convert, reason, T("Packs into ") + ToUtf8(output) + T(". The folder is kept."))) StartPack(game, output);
         }
+            ImGui::PopStyleVar();
+        KeepMenuInWindow();
+    }
+
+    // "More options" makes the open menu taller: it moves up so all of it stays in the window.
+    void KeepMenuInWindow() {
+        const auto* viewport = ImGui::GetMainViewport();
+        const float margin = 8.0f * scale_;
+        const ImVec2 pos = ImGui::GetWindowPos();
+        const ImVec2 size = ImGui::GetWindowSize();
+        const float bottom = viewport->WorkPos.y + viewport->WorkSize.y - margin;
+        if (pos.y + size.y > bottom) ImGui::SetWindowPos(ImVec2(pos.x, std::max(viewport->WorkPos.y + margin, bottom - size.y)));
     }
 
     void DrawFooter() {
@@ -7117,7 +7367,9 @@ private:
     bool quitRequested_ = false;
     std::string systemLanguage_;  // see SystemLanguage()
     bool languageWanted_ = false;  // Settings changed the language: switch before the next frame
-    std::optional<std::string> languagePreview_;  // the setup's choice, shown before it is saved
+    std::optional<std::string> languagePreview_;
+    bool menuMore_ = false;  // the game menu shows its less used actions too
+    float menuMinWidth_ = 270.0f;  // the game menu's narrowest rows (unscaled); its groups' are narrower  // the setup's choice, shown before it is saved
     bool askClose_ = false;       // the window's X was pressed while a task runs
     bool closeAfterJob_ = false;  // close as soon as the running task has ended
     bool launcherChecked_ = false;
