@@ -21,7 +21,11 @@ std::string_view WithoutV(std::string_view tag) {
 }
 
 std::string LauncherAssetName(std::string_view tag) {
+#ifdef _WIN32
     return "anyps5-launcher-" + std::string(tag) + "-windows-x64.zip";
+#else
+    return "anyps5-launcher-" + std::string(tag) + "-linux-x64.tar.gz";
+#endif
 }
 
 std::optional<LauncherUpdate> FindLauncherUpdate(const std::vector<Release>& releases, std::string_view currentVersion) {
@@ -71,6 +75,10 @@ void SwapLauncherExe(const std::filesystem::path& current, const std::filesystem
     std::filesystem::rename(current, old);
     try {
         std::filesystem::copy_file(fresh, current, std::filesystem::copy_options::overwrite_existing);
+#ifndef _WIN32
+        std::filesystem::permissions(current, std::filesystem::perms::owner_all | std::filesystem::perms::group_read | std::filesystem::perms::group_exec |
+                                                  std::filesystem::perms::others_read | std::filesystem::perms::others_exec);
+#endif
     } catch (...) {
         std::filesystem::rename(old, current, error);  // put the running one back
         throw;

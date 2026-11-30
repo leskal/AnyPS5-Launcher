@@ -80,9 +80,25 @@ On first start a short setup asks for the appearance, your games folder, AnyPS5 
 
 After cloning an existing copy, use `git submodule update --init` instead of the bootstrap script.
 
+## Building on Linux
+
+Requirements: Git, CMake 3.25 or newer, Ninja, GCC 12 or newer, and the development packages SDL needs for X11, Wayland and audio. On Debian or Ubuntu:
+
+```sh
+sudo apt install build-essential cmake ninja-build pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+  libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
+  libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+git submodule update --init
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+build/release/anyps5-launcher
+```
+
 ## Requirements to run
 
-Only Windows 10 or newer. The launcher is a single `.exe` with no runtime to install: no Python, no Visual C++ redistributable, no DLLs beside it.
+- **Windows:** Windows 10 or newer. The launcher is a single `.exe` with no runtime to install: no Python, no Visual C++ redistributable, no DLLs beside it.
+- **Linux:** an x86-64 distribution from 2022 or later (glibc 2.35, as in Ubuntu 22.04), with `curl` and `tar`, which nearly every distribution has. Unpack `anyps5-launcher-<tag>-linux-x64.tar.gz` into a folder you can write to and run `anyps5-launcher`; it keeps its settings beside itself and updates itself like the Windows one. On first start it adds itself to the applications menu and takes `anyps5://` links (with `xdg-utils`). Games are converted for Linux and run with AnyPS5's Linux release. Deleting a profile removes it for good instead of using the trash.
 
 ## Layout
 

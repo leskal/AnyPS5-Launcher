@@ -58,6 +58,10 @@
 
 #ifdef _WIN32
 #include "core/WinShim.hpp"
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -714,18 +718,51 @@ void LoadPlatformFont(ImGuiIO& io) {
     PlatformFont = io.Fonts->AddFontFromFileTTF(ToUtf8(found.front()).c_str(), 17.0f, &config);
 }
 
+#ifndef _WIN32
+// The desktop's sans-serif font, as fontconfig picks it; empty without fontconfig.
+std::string FontconfigSans() {
+    FILE* pipe = popen("fc-match -f '%{file}' 'sans-serif:lang=el' 2>/dev/null", "r");
+    if (pipe == nullptr) return {};
+    std::string path;
+    char buffer[512];
+    while (const auto read = std::fread(buffer, 1, sizeof(buffer), pipe)) path.append(buffer, read);
+    pclose(pipe);
+    const auto extension = path.size() > 4 ? path.substr(path.size() - 4) : std::string();
+    if (extension != ".ttf" && extension != ".otf" && extension != ".ttc" && extension != ".TTF") return {};
+    return path;
+}
+#endif
+
 void LoadFonts(ImGuiIO& io) {
+    // The first font found is the main one; the others fill in the scripts it lacks.
+    std::vector<std::string> candidates;
 #ifdef _WIN32
     std::string fonts = "C:\\Windows\\Fonts\\";
     if (const char* windows = SDL_getenv("WINDIR")) fonts = std::string(windows) + "\\Fonts\\";
-    const char* candidates[] = {"segoeui.ttf", "YuGothM.ttc", "msyh.ttc", "malgun.ttf", "seguisym.ttf"};
+    for (const char* name : {"segoeui.ttf", "YuGothM.ttc", "msyh.ttc", "malgun.ttf", "seguisym.ttf"}) candidates.push_back(fonts + name);
 #else
-    std::string fonts = "/usr/share/fonts/";
-    const char* candidates[] = {"truetype/dejavu/DejaVuSans.ttf", "opentype/noto/NotoSansCJK-Regular.ttc", "truetype/noto/NotoSans-Regular.ttf"};
+    // Where Debian and Ubuntu, Fedora and Arch keep DejaVu and Noto, after fontconfig's choice.
+    bool haveMain = false;
+    if (auto sans = FontconfigSans(); !sans.empty()) {
+        candidates.push_back(std::move(sans));
+        haveMain = true;
+    }
+    for (const char* path : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                             "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf"}) {
+        if (!haveMain && std::filesystem::is_regular_file(path)) {
+            candidates.push_back(path);
+            haveMain = true;
+        }
+    }
+    for (const char* path : {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"}) {
+        if (std::filesystem::is_regular_file(path)) {
+            candidates.push_back(path);
+            break;
+        }
+    }
 #endif
     bool loaded = false;
-    for (const char* name : candidates) {
-        const auto path = fonts + name;
+    for (const auto& path : candidates) {
         if (!std::filesystem::is_regular_file(FromUtf8(path))) continue;
         ImFontConfig config;
         config.MergeMode = loaded;
@@ -1009,6 +1046,40 @@ std::string SystemDescription() {
 #endif
 }
 
+#ifndef _WIN32
+// Linux: a desktop entry for this user, so the launcher is in the applications menu and
+// anyps5:// links open it. Rewritten only when the launcher has moved.
+void RegisterLinuxDesktopEntry(const std::filesystem::path& exe) {
+    const char* data = SDL_getenv("XDG_DATA_HOME");
+    const char* home = SDL_getenv("HOME");
+    if ((data == nullptr || *data == '\0') && home == nullptr) return;
+    const auto folder = (data != nullptr && *data != '\0' ? std::filesystem::path(data) : std::filesystem::path(home) / ".local" / "share") / "applications";
+    std::string quoted = "\"";
+    for (const char c : ToUtf8(exe)) {
+        if (c == '"' || c == '`' || c == '$' || c == '\\') quoted += '\\';
+        quoted += c;
+    }
+    quoted += "\"";
+    const std::string entry = "[Desktop Entry]\nType=Application\nName=AnyPS5 Launcher\nComment=Play PS5 and PS4 games converted with AnyPS5\nExec=" + quoted +
+                              " %u\nTerminal=false\nCategories=Game;\nMimeType=x-scheme-handler/anyps5;\n";
+    const auto file = folder / "anyps5-launcher.desktop";
+    std::error_code error;
+    if (std::filesystem::is_regular_file(file, error)) {
+        std::ifstream stream(file, std::ios::binary);
+        const std::string old((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        if (old == entry) return;
+    }
+    std::filesystem::create_directories(folder, error);
+    {
+        std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+        stream << entry;
+        if (!stream) return;
+    }
+    // Best effort: without xdg-utils the links just don't open the launcher.
+    [[maybe_unused]] const int code = std::system("xdg-mime default anyps5-launcher.desktop x-scheme-handler/anyps5 >/dev/null 2>&1");
+}
+#endif
+
 FolderPicker& Picker() {
     static FolderPicker picker;
     return picker;
@@ -1057,9 +1128,11 @@ public:
         ApplySettings();
         ApplyCurrentTheme();
         CleanUpLauncherUpdate(LauncherExe(), launcherFolder_);
-#ifdef _WIN32
         // anyps5://play/<title ID> and anyps5://game/<title ID> open this launcher (this user only).
+#ifdef _WIN32
         win::RegisterUrlScheme(L"anyps5", L"URL:AnyPS5 Launcher", LauncherExe().c_str());
+#else
+        RegisterLinuxDesktopEntry(LauncherExe());
 #endif
         if (settings_.checkUpdates) CheckLauncherUpdate();
         if (!loaded.existed) OpenSetup();
@@ -3543,6 +3616,9 @@ private:
                 stream.close();
                 std::filesystem::remove(RequestFile(), error);
                 if (auto request = ParseRequest(line)) pendingRequest_ = request;
+                // Another start of the launcher (a link, or the menu): come to the front.
+                SDL_RestoreWindow(window_);
+                SDL_RaiseWindow(window_);
             }
         }
         if (!pendingRequest_ || !scanned_) return;
@@ -3591,7 +3667,9 @@ private:
         win::ExePath(path, 1024);
         return std::filesystem::path(path);
 #else
-        return launcherFolder_ / "anyps5-launcher";
+        std::error_code error;
+        if (auto self = std::filesystem::read_symlink("/proc/self/exe", error); !error) return self;
+        return launcherFolder_ / LauncherExeName;
 #endif
     }
 
@@ -3606,7 +3684,6 @@ private:
     // Downloads and unpacks the update in the background, off the job queue, so it never
     // gets in the way of installs or games.
     void StageLauncher() {
-#ifdef _WIN32
         if (!launcherUpdate_ || launcherStager_.Running() || updateApplied_) return;
         if (stagedLauncher_ && stagedLauncher_->tag == launcherUpdate_->release.tag) return;  // done, or failed: retried on click
         stageControl_ = std::make_shared<JobControl>();
@@ -3620,7 +3697,6 @@ private:
             }
             return staged;
         });
-#endif
     }
 
     bool LauncherUpdateReady() const {
@@ -3634,7 +3710,6 @@ private:
 
     // Puts the downloaded exe in place of this one; with restart, starts it where this window is.
     void ApplyLauncherUpdate(bool restart) {
-#ifdef _WIN32
         if (updateApplied_ || !LauncherUpdateReady()) return;
         try {
             SwapLauncherExe(LauncherExe(), stagedLauncher_->exe);
@@ -3644,9 +3719,6 @@ private:
             return;
         }
         if (restart) RestartLauncher();
-#else
-        (void)restart;
-#endif
     }
 
     // Starts the (new) launcher in this window's place, on the same game, and closes this one.
@@ -7584,6 +7656,30 @@ int main(int argc, char** argv) {
             }
             launcher::win::ShowWindowTitled(L"AnyPS5 Launcher");
             return 0;
+        }
+    }
+#else
+    {
+        // One launcher per folder: a lock on a file beside it, held while it runs. A second
+        // one (from a link) hands its request over and leaves; after a self-update the new
+        // one waits for the old one to close.
+        const char* base = SDL_GetBasePath();
+        const std::string folder = base != nullptr ? base : "";
+        static int lock = -1;
+        lock = open((folder + "anyps5-launcher.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        if (lock >= 0) {
+            const bool updated = std::find(arguments.begin(), arguments.end(), "--updated") != arguments.end();
+            bool first = flock(lock, LOCK_EX | LOCK_NB) == 0;
+            for (int waited = 0; !first && updated && waited < 200; ++waited) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                first = flock(lock, LOCK_EX | LOCK_NB) == 0;
+            }
+            if (!first) {
+                // A request, or a line the running launcher only takes as "come to the front".
+                std::ofstream(launcher::FromUtf8(folder) / "anyps5-launcher.request", std::ios::binary | std::ios::trunc)
+                    << (request ? launcher::FormatRequest(*request) : std::string("show"));
+                return 0;
+            }
         }
     }
 #endif

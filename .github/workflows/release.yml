@@ -1,6 +1,8 @@
-# Builds the Windows launcher for a version tag (v0.2.0) and publishes it as a
-# GitHub release: anyps5-launcher-<tag>-windows-x64.zip with anyps5-launcher.exe,
-# README.md and LICENSE. The launcher's self-update downloads that zip.
+# Builds the launcher for a version tag (v0.2.0) on Windows and Linux and publishes
+# them as a GitHub release: anyps5-launcher-<tag>-windows-x64.zip with
+# anyps5-launcher.exe, and anyps5-launcher-<tag>-linux-x64.tar.gz with
+# anyps5-launcher, each with README.md and LICENSE. The launcher's self-update
+# downloads the one for its system.
 #
 # Make a release: set project(... VERSION x.y.z) in CMakeLists.txt, commit, then
 #   git tag vX.Y.Z && git push origin vX.Y.Z
@@ -26,7 +28,7 @@ env:
 
 jobs:
   windows:
-    name: Build, test and publish (Windows)
+    name: Build and test (Windows)
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -36,7 +38,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0  # the earlier tags, for the release notes
 
       - name: Check that the tag matches the project version
         run: |
@@ -87,7 +88,72 @@ jobs:
           cp build/release/anyps5-launcher.exe README.md LICENSE dist/anyps5-launcher/
           cd dist
           7z a -tzip "anyps5-launcher-$RELEASE_TAG-windows-x64.zip" anyps5-launcher > /dev/null
-          sha256sum "anyps5-launcher-$RELEASE_TAG-windows-x64.zip" > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/anyps5-launcher-${{ env.RELEASE_TAG }}-windows-x64.zip
+          if-no-files-found: error
+
+  linux:
+    name: Build and test (Linux)
+    # The oldest supported runner, so the build runs on older glibc versions too.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install the compiler and SDL's build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-12 g++-12 ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev \
+            libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libibus-1.0-dev
+
+      - name: Configure
+        run: cmake --preset release -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
+
+      - name: Build
+        run: cmake --build --preset release
+
+      - name: Test
+        run: ctest --preset release --timeout 300
+
+      - name: Package
+        run: |
+          mkdir -p dist/anyps5-launcher
+          cp build/release/anyps5-launcher README.md LICENSE dist/anyps5-launcher/
+          chmod +x dist/anyps5-launcher/anyps5-launcher
+          tar -C dist -czf "dist/anyps5-launcher-$RELEASE_TAG-linux-x64.tar.gz" anyps5-launcher
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/anyps5-launcher-${{ env.RELEASE_TAG }}-linux-x64.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the earlier tags, for the release notes
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum "anyps5-launcher-$RELEASE_TAG-windows-x64.zip" "anyps5-launcher-$RELEASE_TAG-linux-x64.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
 
       # The notes are the commit titles since the previous tag: the launcher shows them
       # in its update window, and the commits here go straight to main without pull requests.
@@ -122,5 +188,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$RELEASE_TAG" \
-            "dist/anyps5-launcher-$RELEASE_TAG-windows-x64.zip" dist/SHA256SUMS \
+            "dist/anyps5-launcher-$RELEASE_TAG-windows-x64.zip" "dist/anyps5-launcher-$RELEASE_TAG-linux-x64.tar.gz" dist/SHA256SUMS \
             --title "AnyPS5 Launcher $RELEASE_TAG" --notes-file dist/NOTES.md

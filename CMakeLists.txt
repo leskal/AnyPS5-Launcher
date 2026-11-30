@@ -89,6 +89,9 @@ if(LAUNCHER_BUILD_APP)
     target_compile_definitions(anyps5-launcher PRIVATE LAUNCHER_VERSION="${PROJECT_VERSION}")
     if(MINGW)
         target_link_options(anyps5-launcher PRIVATE -static -static-libgcc -static-libstdc++)
+    elseif(UNIX AND NOT APPLE)
+        # The Linux download runs without the compiler's own libraries installed.
+        target_link_options(anyps5-launcher PRIVATE -static-libgcc -static-libstdc++)
     endif()
 endif()
 
