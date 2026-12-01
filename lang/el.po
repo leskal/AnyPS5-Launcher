@@ -3534,3 +3534,15 @@ msgstr "Το {0} υπάρχει ήδη: μετακινήστε ή μετονομ
 #: src/app/Main.cpp
 msgid "The .zar stays where it is; only eboot, sce_sys and the modules are extracted into "
 msgstr "Το .zar μένει εκεί που είναι· μόνο τα eboot, sce_sys και τα modules εξάγονται στο "
+
+#: src/app/Main.cpp
+msgid "On by default in the Windows launcher."
+msgstr "Ενεργό από προεπιλογή στον launcher για Windows."
+
+#: src/app/Main.cpp
+msgid "Off by default in the Linux launcher; turn it on to convert games for Windows."
+msgstr "Ανενεργό από προεπιλογή στον launcher για Linux· ενεργοποιήστε το για μετατροπή παιχνιδιών για Windows."
+
+#: src/app/Main.cpp
+msgid "Windows flag (--windows)"
+msgstr "Σημαία Windows (--windows)"

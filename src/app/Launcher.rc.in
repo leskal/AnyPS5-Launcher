@@ -1,0 +1,2 @@
+// The launcher's icon, shown by Explorer and the taskbar.
+1 ICON "@LAUNCHER_ICON_ICO@"

@@ -77,6 +77,26 @@ TEST(FindsAnyPS5Tools) {
     CHECK(!launcher::FindAnyPS5Tools("").relinker);
 }
 
+TEST(WindowsFlagFollowsTheSystemUnlessSet) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK(launcher::UseWindowsFlag(settings, true));
+    CHECK(!launcher::UseWindowsFlag(settings, false));
+    SaveSettings(file, settings);
+    CHECK(ReadText(file).find("windowsFlag") == std::string::npos);
+
+    settings.windowsFlag = true;  // a Linux launcher converting games for Windows
+    SaveSettings(file, settings);
+    CHECK(launcher::UseWindowsFlag(LoadSettings(file).settings, false));
+    settings.windowsFlag = false;
+    SaveSettings(file, settings);
+    CHECK(!launcher::UseWindowsFlag(LoadSettings(file).settings, true));
+    settings.windowsFlag.reset();
+    SaveSettings(file, settings);
+    CHECK(ReadText(file).find("windowsFlag") == std::string::npos);
+}
+
 TEST(IntelFlagFollowsTheCpuUnlessSet) {
     fixture::TempDir temp;
     const auto file = temp.Path() / "anyps5-launcher.json";

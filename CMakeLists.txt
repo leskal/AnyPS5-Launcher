@@ -89,6 +89,24 @@ if(LAUNCHER_BUILD_APP)
         src/app/Processes.cpp
     )
     target_link_libraries(anyps5-launcher PRIVATE launcher_core launcher_imgui launcher_stb)
+    # The icon: assets/icon.png built in for the window (and Linux's menu), assets/icon.ico
+    # as the Windows exe's own icon. assets/icon.svg is their source.
+    add_custom_command(
+        OUTPUT ${LAUNCHER_GENERATED}/LauncherIcon.inc
+        COMMAND ${CMAKE_COMMAND} -DNAME=LauncherIconPng -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png
+                -DOUTPUT=${LAUNCHER_GENERATED}/LauncherIcon.inc -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+        COMMENT "Building in the icon"
+        VERBATIM
+    )
+    target_sources(anyps5-launcher PRIVATE ${LAUNCHER_GENERATED}/LauncherIcon.inc)
+    target_include_directories(anyps5-launcher PRIVATE ${LAUNCHER_GENERATED})
+    if(WIN32)
+        enable_language(RC)
+        set(LAUNCHER_ICON_ICO ${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.ico)
+        configure_file(src/app/Launcher.rc.in ${LAUNCHER_GENERATED}/Launcher.rc @ONLY)
+        target_sources(anyps5-launcher PRIVATE ${LAUNCHER_GENERATED}/Launcher.rc)
+    endif()
     target_compile_definitions(anyps5-launcher PRIVATE LAUNCHER_VERSION="${PROJECT_VERSION}")
     if(MINGW)
         target_link_options(anyps5-launcher PRIVATE -static -static-libgcc -static-libstdc++)

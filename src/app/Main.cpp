@@ -26,6 +26,7 @@
 #include <imgui_stdlib.h>
 
 #include <nlohmann/json.hpp>
+#include <stb_image.h>
 
 #include "app/BackgroundJob.hpp"
 #include "app/FolderPicker.hpp"
@@ -56,6 +57,8 @@
 #include "core/Unwrap.hpp"
 #include "core/Utf8.hpp"
 #include "core/Versions.hpp"
+
+#include "LauncherIcon.inc"
 
 #ifdef _WIN32
 #include "core/WinShim.hpp"
@@ -1068,6 +1071,21 @@ std::string SystemDescription() {
 #endif
 }
 
+// The launcher's icon on a window: the taskbar and title bar show it (the Windows exe
+// carries it as well, for Explorer).
+void SetLauncherIcon(SDL_Window* window) {
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    auto* pixels = stbi_load_from_memory(LauncherIconPng, static_cast<int>(sizeof(LauncherIconPng)), &width, &height, &channels, 4);
+    if (pixels == nullptr) return;
+    if (SDL_Surface* surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, pixels, width * 4)) {
+        SDL_SetWindowIcon(window, surface);
+        SDL_DestroySurface(surface);
+    }
+    stbi_image_free(pixels);
+}
+
 #ifndef _WIN32
 // Linux: a desktop entry for this user, so the launcher is in the applications menu and
 // anyps5:// links open it. Rewritten only when the launcher has moved.
@@ -1075,7 +1093,25 @@ void RegisterLinuxDesktopEntry(const std::filesystem::path& exe) {
     const char* data = SDL_getenv("XDG_DATA_HOME");
     const char* home = SDL_getenv("HOME");
     if ((data == nullptr || *data == '\0') && home == nullptr) return;
-    const auto folder = (data != nullptr && *data != '\0' ? std::filesystem::path(data) : std::filesystem::path(home) / ".local" / "share") / "applications";
+    const auto share = data != nullptr && *data != '\0' ? std::filesystem::path(data) : std::filesystem::path(home) / ".local" / "share";
+    const auto folder = share / "applications";
+    // The icon the applications menu shows, from the one built in.
+    {
+        const auto icons = share / "icons" / "hicolor" / "256x256" / "apps";
+        const auto icon = icons / "anyps5-launcher.png";
+        const std::string png(reinterpret_cast<const char*>(LauncherIconPng), sizeof(LauncherIconPng));
+        std::error_code error;
+        std::string old;
+        if (std::filesystem::is_regular_file(icon, error)) {
+            std::ifstream stream(icon, std::ios::binary);
+            old.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        }
+        if (old != png) {
+            std::filesystem::create_directories(icons, error);
+            std::ofstream stream(icon, std::ios::binary | std::ios::trunc);
+            stream << png;
+        }
+    }
     std::string quoted = "\"";
     for (const char c : ToUtf8(exe)) {
         if (c == '"' || c == '`' || c == '$' || c == '\\') quoted += '\\';
@@ -1083,7 +1119,7 @@ void RegisterLinuxDesktopEntry(const std::filesystem::path& exe) {
     }
     quoted += "\"";
     const std::string entry = "[Desktop Entry]\nType=Application\nName=AnyPS5 Launcher\nComment=Play PS5 and PS4 games converted with AnyPS5\nExec=" + quoted +
-                              " %u\nTerminal=false\nCategories=Game;\nMimeType=x-scheme-handler/anyps5;\n";
+                              " %u\nIcon=anyps5-launcher\nTerminal=false\nCategories=Game;\nMimeType=x-scheme-handler/anyps5;\n";
     const auto file = folder / "anyps5-launcher.desktop";
     std::error_code error;
     if (std::filesystem::is_regular_file(file, error)) {
@@ -1690,8 +1726,9 @@ private:
         jobSerial_ = game.metadata.titleId;
         jobLocation_ = ToUtf8(game.location);
         job_.Start(T("Install ") + game.metadata.name, true,
-                   [game, runtime, layout = layout_, titleCopy, version = state.version, intel = UseIntelFlag(settings_, hostIntel_)](JobControl& control) {
-                       const auto manifest = InstallGame({game, runtime, layout, titleCopy ? &*titleCopy : nullptr, version, TargetIsWindows, intel}, RunToFile, control);
+                   [game, runtime, layout = layout_, titleCopy, version = state.version, intel = UseIntelFlag(settings_, hostIntel_),
+                    windows = UseWindowsFlag(settings_, TargetIsWindows)](JobControl& control) {
+                       const auto manifest = InstallGame({game, runtime, layout, titleCopy ? &*titleCopy : nullptr, version, windows, intel}, RunToFile, control);
                        std::string text = T("Converted with AnyPS5");
                        if (!manifest.relinkerVersion.empty()) text += " " + manifest.relinkerVersion;
                        const auto count = [](int n, const char* word) { return std::to_string(n) + " " + word + (n == 1 ? "" : "s"); };
@@ -2922,7 +2959,14 @@ private:
     }
 
     // The app's mark: a rounded square in the accent with a play triangle.
+    // The launcher's icon (assets/icon.png), smooth at the size drawn.
     void DrawLogo(ImDrawList* draw, ImVec2 at, float size) {
+        const int side = static_cast<int>(size * ImGui::GetIO().DisplayFramebufferScale.x + 0.5f);
+        const auto key = std::filesystem::path("launcher-icon@" + std::to_string(side));
+        if (SDL_Texture* texture = icons_->GetSmall(key, LauncherIconPng, sizeof(LauncherIconPng), side)) {
+            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), at, ImVec2(at.x + size, at.y + size));
+            return;
+        }
         const ImU32 top = ImGui::GetColorU32(AccentHover);
         const ImU32 bottom = ImGui::GetColorU32(AccentActive);
         draw->AddRectFilled(at, ImVec2(at.x + size, at.y + size), bottom, size * 0.28f);
@@ -7408,6 +7452,12 @@ private:
             SettingRow("intel", T("Intel flag (--to-intel)"), note.c_str(), 40.0f * s, [&] {
                 if (Toggle("##intel", &intel)) draft_.intelFlag = intel == hostIntel_ ? std::nullopt : std::optional<bool>(intel);
             });
+            bool windows = UseWindowsFlag(draft_, TargetIsWindows);
+            const std::string windowsNote = std::string(TargetIsWindows ? T("On by default in the Windows launcher.") : T("Off by default in the Linux launcher; turn it on to convert games for Windows.")) +
+                                            (draft_.windowsFlag ? T(" Changed from the default.") : "") + T(" Applies to games you install from now on.");
+            SettingRow("windows", T("Windows flag (--windows)"), windowsNote.c_str(), 40.0f * s, [&] {
+                if (Toggle("##windows", &windows)) draft_.windowsFlag = windows == TargetIsWindows ? std::nullopt : std::optional<bool>(windows);
+            });
             GroupLabel(T("PS4 trophies"));
             {
                 const bool valid = draft_.ps4TrophyKey.empty() || ParseTrophyKey(draft_.ps4TrophyKey).has_value();
@@ -7927,6 +7977,7 @@ int main(int argc, char** argv) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, T("SDL_CreateWindow failed: %s"), SDL_GetError());
         return 1;
     }
+    SetLauncherIcon(window);
     SDL_Renderer* renderer = SDL_CreateRenderer(window, nullptr);
     if (renderer == nullptr) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, T("SDL_CreateRenderer failed: %s"), SDL_GetError());

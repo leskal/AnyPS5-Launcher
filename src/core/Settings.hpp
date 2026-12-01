@@ -30,6 +30,8 @@ struct Settings {
     bool checkUpdates = true;      // look for a newer launcher at start
     // Relink games with AnyPS5's --to-intel. Unset: on for an Intel CPU, off otherwise.
     std::optional<bool> intelFlag;
+    // Relink games with AnyPS5's --windows. Unset: on in the Windows launcher, off in the Linux one.
+    std::optional<bool> windowsFlag;
 };
 
 // The games folders to scan: PS5 then PS4, the empty ones left out, and one that is
@@ -38,6 +40,9 @@ std::vector<std::filesystem::path> GameFolders(const Settings& settings);
 
 // Whether installs pass --to-intel: the setting, or else whether the CPU is Intel.
 bool UseIntelFlag(const Settings& settings, bool hostIsIntel);
+
+// Whether installs pass --windows: the setting, or else whether this is the Windows launcher.
+bool UseWindowsFlag(const Settings& settings, bool onWindows);
 
 std::filesystem::path EffectiveLibrary(const Settings& settings, const std::filesystem::path& launcherFolder);
 std::filesystem::path EffectiveUserdata(const Settings& settings, const std::filesystem::path& launcherFolder);

@@ -85,9 +85,11 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         if (found->is_boolean()) *target = found->get<bool>();
         else if (result.error.empty()) result.error = std::string("setting \"") + key + "\" is not true or false and was ignored";
     }
-    if (const auto found = document->find("intelFlag"); found != document->end() && !found->is_null()) {
-        if (found->is_boolean()) result.settings.intelFlag = found->get<bool>();
-        else if (result.error.empty()) result.error = "setting \"intelFlag\" is not true or false and was ignored";
+    for (const auto& [key, target] : {std::pair{"intelFlag", &result.settings.intelFlag}, std::pair{"windowsFlag", &result.settings.windowsFlag}}) {
+        const auto found = document->find(key);
+        if (found == document->end() || found->is_null()) continue;
+        if (found->is_boolean()) *target = found->get<bool>();
+        else if (result.error.empty()) result.error = std::string("setting \"") + key + "\" is not true or false and was ignored";
     }
     return result;
 }
@@ -114,6 +116,10 @@ std::vector<std::filesystem::path> GameFolders(const Settings& settings) {
 
 bool UseIntelFlag(const Settings& settings, bool hostIsIntel) {
     return settings.intelFlag.value_or(hostIsIntel);
+}
+
+bool UseWindowsFlag(const Settings& settings, bool onWindows) {
+    return settings.windowsFlag.value_or(onWindows);
 }
 
 void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
@@ -145,6 +151,8 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["view"] = settings.view;
     if (settings.intelFlag) document["intelFlag"] = *settings.intelFlag;
     else document.erase("intelFlag");
+    if (settings.windowsFlag) document["windowsFlag"] = *settings.windowsFlag;
+    else document.erase("windowsFlag");
     document.erase("python");
     WriteFileAtomically(file, document.dump(4) + "\n");
 }

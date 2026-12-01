@@ -19,6 +19,9 @@ public:
     IconCache& operator=(const IconCache&) = delete;
 
     SDL_Texture* Get(const std::filesystem::path& key, const std::vector<std::uint8_t>& png);
+    // A PNG halved (each step averaging 2x2 pixels) until it is at most twice side
+    // pixels wide, so a big picture drawn small stays smooth.
+    SDL_Texture* GetSmall(const std::filesystem::path& key, const std::uint8_t* png, std::size_t size, int side);
     void Clear();
     // Frees one texture (a big picture no longer shown).
     void Forget(const std::filesystem::path& key);

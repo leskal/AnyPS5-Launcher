@@ -1,4 +1,6 @@
-# AnyPS5 Launcher
+<p align="center"><img src="assets/icon.svg" width="128" height="128" alt="AnyPS5 Launcher icon: a play button in an open ring"></p>
+
+<h1 align="center">AnyPS5 Launcher</h1>
 
 A desktop frontend for [AnyPS5](https://github.com/boykopovar/AnyPS5): a game list that finds your PS5 games, converts them with the AnyPS5 relinker and launches them, with saves, trophies and settings kept per profile.
 
