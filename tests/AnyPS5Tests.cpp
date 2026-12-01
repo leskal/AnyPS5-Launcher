@@ -487,6 +487,49 @@ TEST(ZarInstallMovesTheArchiveAndExtractsOnlyWhatIsNeeded) {
     CHECK(std::filesystem::exists(fixture.temp.Path() / "nested" / "Nested.zar"));
 }
 
+TEST(AnApp0ZarAloneInItsParentIsUsedWhereItIs) {
+    InstallFixture fixture;
+    const auto parent = fixture.temp.Path() / "games" / "PPSA00132";
+    const auto archive = parent / "app0.zar";
+    fixture::WriteZar(archive, SelfGame("PPSA00132"));
+    const auto original = ReadBytes(archive);
+    const auto game = fixture.Scan();
+    CHECK(game.location == archive);
+    CHECK(game.app0Parent == parent);
+    CHECK(HomeFor(game) == parent);
+
+    // A first install that fails leaves only the .zar.
+    FakeRelinker relinker;
+    relinker.exitCode = 2;
+    CHECK_THROWS(fixture.Install(game, relinker));
+    CHECK(ReadBytes(archive) == original);
+    CHECK(!std::filesystem::exists(parent / "app0"));
+    CHECK(!std::filesystem::exists(parent / InstallManifestName));
+
+    relinker.exitCode = 0;
+    const auto manifest = fixture.Install(fixture.Scan(), relinker);
+    CHECK(manifest.keptApp0);
+    CHECK(ReadBytes(archive) == original);
+    CHECK(launcher::ModuleKindOf(ReadBytes(parent / "app0" / "eboot.elf")) == launcher::ModuleKind::Elf);
+    CHECK(FromUtf8(relinker.arguments.back()) == ExecutableIn(parent, "PPSA00132"));
+    const auto installed = fixture.Scan();
+    CHECK(installed.home == parent);
+    CHECK(installed.location == archive);
+    CHECK(fixture.Install(installed, relinker).complete);
+
+    const auto removed = RemoveInstall(fixture.Scan());
+    CHECK(removed.restored == archive);
+    CHECK(ReadBytes(archive) == original);
+    CHECK(!std::filesystem::exists(parent / "app0"));
+    CHECK(!std::filesystem::exists(parent / InstallManifestName));
+    CHECK(!std::filesystem::exists(ExecutableIn(parent, "PPSA00132")));
+    CHECK(fixture.Scan().app0Parent == parent);
+
+    // With anything else beside it, the .zar is moved into a folder of its own as before.
+    fixture::WriteFolder(parent, {{"notes.txt", fixture::Bytes("mine")}});
+    CHECK(fixture.Scan().app0Parent.empty());
+}
+
 TEST(ZarInstallFailureLeavesTheArchiveWhereItWas) {
     InstallFixture fixture;
     auto tree = SelfGame("PPSA00106");

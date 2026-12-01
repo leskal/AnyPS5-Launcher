@@ -316,7 +316,8 @@ std::filesystem::path ExecutableIn(const std::filesystem::path& home, std::strin
 
 std::filesystem::path HomeFor(const GameEntry& game) {
     if (!game.home.empty()) return game.home;
-    if (game.format == PackageFormat::Folder) return game.app0Parent.empty() ? game.location : game.app0Parent;
+    if (!game.app0Parent.empty()) return game.app0Parent;
+    if (game.format == PackageFormat::Folder) return game.location;
     return game.location.parent_path() / game.location.stem();
 }
 
@@ -532,9 +533,14 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
     } else {
         auto package = std::make_unique<ZarPackage>(ZarArchive::Open(game.location), "");
         const bool fresh = game.home.empty();
+        // Already <folder>\app0.zar with nothing else beside it: the .zar stays where it is.
+        const bool kept = fresh && !game.app0Parent.empty();
         // Set up again in the folder a removal left (with the game's devlog, temp0...).
-        const bool reused = fresh && LeftoverHome(game);
-        if (fresh && !reused) {
+        const bool reused = fresh && !kept && LeftoverHome(game);
+        if (kept) {
+            if (Exists(app0)) throw std::runtime_error(ToUtf8(app0) + " already exists; move it away first");
+            manifest.keptApp0 = true;
+        } else if (fresh && !reused) {
             if (Exists(home)) throw std::runtime_error(ToUtf8(home) + " already exists; move it away or rename the .zar");
             std::filesystem::create_directory(home, error);
             if (error) throw std::system_error(error, "cannot create " + ToUtf8(home));
@@ -551,7 +557,7 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
             package.reset();
             if (fresh) {
                 manifest.originalName = ToUtf8(game.location.filename());
-                MoveTree(game.location, home / App0Zar);
+                if (!kept) MoveTree(game.location, home / App0Zar);
             }
             WriteManifest(home / InstallManifestName, manifest);
         } catch (...) {
@@ -563,7 +569,7 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
                     if (!Exists(game.location) && Exists(home / App0Zar)) MoveTree(home / App0Zar, game.location);
                     if (Exists(game.location)) {
                         std::filesystem::remove(home / InstallManifestName, error);
-                        RemoveOwnTree(reused ? app0 : home);
+                        RemoveOwnTree(reused || kept ? app0 : home);
                     }
                 } catch (...) {
                 }
@@ -635,7 +641,11 @@ RemovedInstall RemoveInstall(const GameEntry& game) {
         if (!ours.count(name)) result.leftovers.push_back(name);
     }
 
-    if (game.format == PackageFormat::Zar) {
+    if (game.format == PackageFormat::Zar && manifest->keptApp0) {
+        // It was already <folder>\app0.zar: the .zar stays where it is.
+        result.restored = home / App0Zar;
+        RemoveOwnTree(app0);
+    } else if (game.format == PackageFormat::Zar) {
         const auto original = home.parent_path() / FromUtf8(manifest->originalName.empty() ? ToUtf8(home.filename()) + ".zar" : manifest->originalName);
         if (Exists(original)) throw std::runtime_error(ToUtf8(original) + " already exists; move it away first");
         MoveTree(home / App0Zar, original);
@@ -689,7 +699,7 @@ RemovedInstall RemoveInstall(const GameEntry& game) {
     }
     std::error_code error;
     if (game.format == PackageFormat::Folder && !manifest->keptApp0) std::filesystem::remove(app0, error);
-    if (game.format == PackageFormat::Zar && result.leftovers.empty()) std::filesystem::remove(home, error);
+    if (game.format == PackageFormat::Zar && !manifest->keptApp0 && result.leftovers.empty()) std::filesystem::remove(home, error);
     return result;
 }
 

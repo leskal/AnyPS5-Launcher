@@ -39,6 +39,9 @@ add_library(launcher_core STATIC
     src/core/PatchInfo.cpp
     src/core/Playtime.cpp
     src/core/I18n.cpp
+    src/core/Inflate.cpp
+    src/core/PkgCrypto.cpp
+    src/core/PkgInstall.cpp
     src/core/Profiles.cpp
     src/core/SaveBackup.cpp
     src/core/SaveSync.cpp
@@ -120,6 +123,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/TrophyInputTests.cpp
         tests/FeatureTests.cpp
         tests/I18nTests.cpp
+        tests/PkgTests.cpp
         tests/ScannerTests.cpp
         tests/SettingsTests.cpp
         tests/UnwrapTests.cpp

@@ -146,15 +146,16 @@ bool IsShellClutter(const std::string& name) {
     return lower == "desktop.ini" || lower == "thumbs.db";
 }
 
-// The parent of an app0 game folder, when app0 is all it holds.
-std::filesystem::path App0Parent(const std::filesystem::path& folder, const std::filesystem::path& root) {
-    if (ToUtf8(folder.filename()) != "app0") return {};
-    const auto parent = folder.parent_path();
+// The parent of an app0 game folder or an app0.zar, when that is all it holds.
+std::filesystem::path App0Parent(const std::filesystem::path& game, const std::filesystem::path& root) {
+    const auto own = ToUtf8(game.filename());
+    if (own != "app0" && own != "app0.zar") return {};
+    const auto parent = game.parent_path();
     std::error_code error;
     if (parent.empty() || std::filesystem::equivalent(parent, root, error)) return {};
     for (std::filesystem::directory_iterator it(parent, error), end; !error && it != end; it.increment(error)) {
         const auto name = ToUtf8(it->path().filename());
-        if (name != "app0" && !IsShellClutter(name)) return {};
+        if (name != own && !IsShellClutter(name)) return {};
     }
     return error ? std::filesystem::path{} : parent;
 }
@@ -267,6 +268,7 @@ private:
             auto entry = ReadEntry(package, options_);
             entry.location = file;
             entry.home = home;
+            if (home.empty()) entry.app0Parent = App0Parent(file, root_);
             entry.format = PackageFormat::Zar;
             entry.layout = layout;
             entry.innerPrefix = prefix;

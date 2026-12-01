@@ -3419,3 +3419,118 @@ msgstr "Ασημένιο"
 #: src/core/Trophies.cpp
 msgid "Bronze"
 msgstr "Χάλκινο"
+
+#: src/app/Main.cpp
+msgid "Installed to "
+msgstr "Εγκαταστάθηκε στο "
+
+#: src/app/Main.cpp
+msgid "Install a package"
+msgstr "Εγκατάσταση πακέτου"
+
+#: src/app/Main.cpp
+msgid "set a games folder in Settings first"
+msgstr "ορίστε πρώτα φάκελο παιχνιδιών στις Ρυθμίσεις"
+
+#: src/app/Main.cpp
+msgid "Unknown game"
+msgstr "Άγνωστο παιχνίδι"
+
+#: src/app/Main.cpp
+msgid "Unknown"
+msgstr "Άγνωστο"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} in {1} files"
+msgstr "{0} σε {1} αρχεία"
+
+#: src/app/Main.cpp
+msgid "Fake (homebrew) package"
+msgstr "Fake (homebrew) πακέτο"
+
+#: src/app/Main.cpp
+msgid "Retail package"
+msgstr "Επίσημο πακέτο"
+
+#: src/app/Main.cpp
+msgid "Can't install: "
+msgstr "Δεν γίνεται εγκατάσταση: "
+
+#: src/app/Main.cpp
+msgid "Install as"
+msgstr "Εγκατάσταση ως"
+
+#: src/app/Main.cpp
+msgid ".zar archive"
+msgstr "Αρχείο .zar"
+
+#: src/app/Main.cpp
+msgid "One compressed file"
+msgstr "Ένα συμπιεσμένο αρχείο"
+
+#: src/app/Main.cpp
+msgid "Folder"
+msgstr "Φάκελος"
+
+#: src/app/Main.cpp
+msgid "The game's files as they are"
+msgstr "Τα αρχεία όπως είναι"
+
+#: src/app/Main.cpp
+msgid "Installs to "
+msgstr "Εγκατάσταση στο "
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} is in your library already ({1})."
+msgstr "Το {0} υπάρχει ήδη στη βιβλιοθήκη σας ({1})."
+
+#: src/app/Main.cpp
+msgid "Another task is running; install when it ends."
+msgstr "Εκτελείται άλλη εργασία· κάντε την εγκατάσταση όταν τελειώσει."
+
+#: src/app/Main.cpp
+msgid "Reading the package..."
+msgstr "Ανάγνωση του πακέτου..."
+
+#: src/app/Main.cpp
+msgid "Install a game from a package (.pkg)"
+msgstr "Εγκατάσταση παιχνιδιού από πακέτο (.pkg)"
+
+#: src/app/Main.cpp
+msgid "PS4 or PS5 package"
+msgstr "Πακέτο PS4 ή PS5"
+
+#: src/core/PkgInstall.cpp
+msgid "PS5 packages can't be installed yet: their game image is compressed in a way the launcher can't read"
+msgstr "Τα πακέτα PS5 δεν μπορούν να εγκατασταθούν ακόμα: η εικόνα του παιχνιδιού είναι συμπιεσμένη με τρόπο που ο launcher δεν μπορεί να διαβάσει"
+
+#: src/core/PkgInstall.cpp
+msgid "this isn't a PS4 or PS5 package"
+msgstr "δεν είναι πακέτο PS4 ή PS5"
+
+#: src/core/PkgInstall.cpp
+msgid "a retail package: only fake (homebrew) packages can be installed, retail ones are sealed with the console's own keys"
+msgstr "επίσημο πακέτο: μόνο fake (homebrew) πακέτα εγκαθίστανται, τα επίσημα είναι κλειδωμένα με τα κλειδιά της κονσόλας"
+
+#: src/core/PkgInstall.cpp
+msgid "an update (patch): installing updates isn't supported yet, only games"
+msgstr "ενημέρωση (patch): η εγκατάσταση ενημερώσεων δεν υποστηρίζεται ακόμα, μόνο παιχνίδια"
+
+#: src/core/PkgInstall.cpp
+msgid "add-on content (DLC): installing it isn't supported yet, only games"
+msgstr "πρόσθετο περιεχόμενο (DLC): η εγκατάστασή του δεν υποστηρίζεται ακόμα, μόνο παιχνίδια"
+
+#: src/core/PkgInstall.cpp
+msgid "its title ID can't be read"
+msgstr "το title ID του δεν μπορεί να διαβαστεί"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} exists already: move or rename it first."
+msgstr "Το {0} υπάρχει ήδη: μετακινήστε ή μετονομάστε το πρώτα."
+
+#: src/app/Main.cpp
+msgid "The .zar stays where it is; only eboot, sce_sys and the modules are extracted into "
+msgstr "Το .zar μένει εκεί που είναι· μόνο τα eboot, sce_sys και τα modules εξάγονται στο "

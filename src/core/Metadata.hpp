@@ -13,6 +13,7 @@ struct GameMetadata {
     std::string name;
     std::string contentVersion;
     std::string contentId;  // e.g. EP9000-PPSA21567_00-0000000000000000; may be empty
+    std::string category;   // param.sfo CATEGORY: gd a game, gp an update, ac add-on content; may be empty
     std::string source;
 };
 

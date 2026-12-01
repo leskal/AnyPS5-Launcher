@@ -29,7 +29,7 @@ struct InstallManifest {
     std::string contentVersion;
     std::string format;                // "folder" or "zar"
     std::string originalName;          // the folder's or the .zar's name before set-up
-    bool keptApp0 = false;             // the game was already in an app0 folder; nothing was moved
+    bool keptApp0 = false;             // the game was already in an app0 folder or an app0.zar; it wasn't moved
     bool complete = false;             // false while set up but not (or not successfully) relinked
     std::string installedAt;
     std::string anyps5Root;

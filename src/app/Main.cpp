@@ -37,6 +37,7 @@
 #include "core/FileOps.hpp"
 #include "core/GameSettings.hpp"
 #include "core/I18n.hpp"
+#include "core/PkgInstall.hpp"
 #include "core/InputMapping.hpp"
 #include "core/Install.hpp"
 #include "core/Launch.hpp"
@@ -345,7 +346,7 @@ bool ChipButton(const char* label, ChipIcon icon, ImVec4 tint) {
     return pressed;
 }
 
-enum class TopIcon { Versions, Rescan, Settings, Grid, Home };
+enum class TopIcon { Versions, Rescan, Settings, Grid, Home, Package };
 
 // The small icons of the details panel and the home view's cards.
 enum class DetailGlyph { Trophy, Picture, Pad, Sliders };
@@ -422,6 +423,27 @@ bool IconButton(const char* id, TopIcon icon, const char* tooltip, bool disabled
         draw->AddRectFilled(ImVec2(c.x - r * 1.1f, c.y - r * 0.75f), ImVec2(c.x + r * 0.15f, c.y + r * 0.75f), ink, 2.5f * scale);
         draw->AddRectFilled(ImVec2(c.x + r * 0.4f, c.y - r * 0.1f), ImVec2(c.x + r * 0.8f, c.y + r * 0.3f), ink, 1.5f * scale);
         draw->AddRectFilled(ImVec2(c.x + r * 0.95f, c.y - r * 0.1f), ImVec2(c.x + r * 1.35f, c.y + r * 0.3f), ink, 1.5f * scale);
+        break;
+    }
+    case TopIcon::Package: {
+        // A parcel (a cube seen from above) with a plus: add a game from a package.
+        const ImVec2 o(c.x - r * 0.15f, c.y - r * 0.05f);
+        const float w = r * 0.95f;
+        const float h = r * 0.52f;
+        const ImVec2 top(o.x, o.y - h * 2.0f), left(o.x - w, o.y - h), right(o.x + w, o.y - h), middle(o.x, o.y);
+        const ImVec2 lowLeft(o.x - w, o.y + h * 1.3f), lowRight(o.x + w, o.y + h * 1.3f), bottom(o.x, o.y + h * 2.3f);
+        const ImVec2 outline[6] = {top, right, lowRight, bottom, lowLeft, left};
+        draw->AddPolyline(outline, 6, ink, ImDrawFlags_Closed, line);
+        draw->AddLine(left, middle, ink, line);
+        draw->AddLine(right, middle, ink, line);
+        draw->AddLine(middle, bottom, ink, line);
+        // The plus, on a disc cut out of the parcel's corner.
+        const ImVec2 badge(c.x + r * 0.78f, c.y + r * 0.72f);
+        const float b = r * 0.55f;
+        draw->AddCircleFilled(badge, b + line, ImGui::GetColorU32(back));
+        draw->AddCircleFilled(badge, b, ink);
+        draw->AddLine(ImVec2(badge.x - b * 0.55f, badge.y), ImVec2(badge.x + b * 0.55f, badge.y), ImGui::GetColorU32(back), line);
+        draw->AddLine(ImVec2(badge.x, badge.y - b * 0.55f), ImVec2(badge.x, badge.y + b * 0.55f), ImGui::GetColorU32(back), line);
         break;
     }
     case TopIcon::Versions: {
@@ -1175,6 +1197,12 @@ public:
                 }
                 if (same != nullptr) selected_ = ToUtf8(same->location);
             }
+            if (!selectAfterScan_.empty()) {
+                for (const auto& game : result_.games) {
+                    if (ToUtf8(game.location) == selectAfterScan_) selected_ = selectAfterScan_;
+                }
+                selectAfterScan_.clear();
+            }
             scanned_ = true;
             RecoverSessions();
             RefreshInstalls();
@@ -1233,6 +1261,25 @@ public:
         if (!importPick_.empty() && !Picker().IsOpen()) {
             ImportGameSettings(FromUtf8(importPick_));
             importPick_.clear();
+        }
+        // A package was picked: read it off the window's thread (its keys take a moment).
+        if (!packagePick_.empty() && !Picker().IsOpen()) {
+            const auto path = FromUtf8(packagePick_);
+            packagePick_.clear();
+            packageReader_.Start([path] {
+                PackageCheck check;
+                check.path = path;
+                try {
+                    check.info = InspectPackage(path);
+                } catch (const std::exception& failure) {
+                    check.error = ReadableText(failure.what());
+                }
+                return check;
+            });
+        }
+        if (auto check = packageReader_.Take()) {
+            packageCheck_ = std::move(*check);
+            openPackageDialog_ = true;
         }
         if (auto load = trophyLoader_.Take()) trophies_[load->key] = std::move(load->set);
         if (auto facts = factsLoader_.Take(); facts && facts->serial == settingsSerial_) {
@@ -1320,6 +1367,7 @@ public:
         DrawNewProfile();
         DrawEditProfile();
         DrawLauncherUpdate();
+        DrawPackageDialog();
         DrawCloseConfirm();
         // Options on a controller opens Settings when nothing else is open.
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !session_) OpenSettings();
@@ -1619,7 +1667,7 @@ private:
             const bool ebootElf = game.executable.kind == ExecutableKind::Elf || (game.unwrapped && game.unwrapped->kind == ExecutableKind::Elf);
             if (!ebootElf || game.modules.self > 0) return T("Some files are still SELF: choose Convert SELF to ELF first");
         }
-        if (game.format == PackageFormat::Zar && game.home.empty() && PathExists(HomeFor(game)) && !LeftoverHome(game)) {
+        if (game.format == PackageFormat::Zar && game.home.empty() && game.app0Parent.empty() && PathExists(HomeFor(game)) && !LeftoverHome(game)) {
             return FileName(HomeFor(game)) + T(" already exists next to the archive");
         }
         return {};
@@ -1841,6 +1889,164 @@ private:
             ExtractZarToFolder(archive, prefix, output, control);
             return T("Extracted to ") + ToUtf8(output);
         });
+    }
+
+    struct PackageCheck {
+        std::filesystem::path path;
+        PackageInfo info;
+        std::string error;
+    };
+
+    // Where a package's game goes: the PS4 games folder for PS4 games (the main one when
+    // there is none), the main games folder for PS5 games.
+    std::filesystem::path PackageFolder(const PackageInfo& info) const {
+        if (info.platform == PackagePlatform::Ps4 && !settings_.ps4GamesFolder.empty()) return FromUtf8(settings_.ps4GamesFolder);
+        return FromUtf8(settings_.gamesFolder);
+    }
+
+    // <serial>\app0 or <serial>\app0.zar: the layout AnyPS5 runs games from.
+    std::filesystem::path PackageOutput(const PackageInfo& info, bool asZar) const {
+        return PackageFolder(info) / FromUtf8(info.titleId) / (asZar ? "app0.zar" : "app0");
+    }
+
+    void StartPackageInstall(const PackageCheck& check, bool asZar) {
+        const auto path = check.path;
+        const auto output = PackageOutput(check.info, asZar);
+        selectAfterScan_ = ToUtf8(output);
+        job_.Start(T("Install ") + check.info.title, true, [=](JobControl& control) {
+            InstallPackage(path, output, asZar, control);
+            return T("Installed to ") + ToUtf8(output);
+        });
+    }
+
+    // The package's game, and how to install it: as a .zar or a folder.
+    void DrawPackageDialog() {
+        if (openPackageDialog_) {
+            ImGui::OpenPopup("###install-package");
+            openPackageDialog_ = false;
+        }
+        if (!packageCheck_) return;
+        const auto& style = ImGui::GetStyle();
+        const float s = scale_;
+        const float font = ImGui::GetFontSize();
+        ImGui::SetNextWindowSize(ImVec2(std::min(font * 34.0f, ImGui::GetMainViewport()->WorkSize.x - 40.0f * s), 0));
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * s, 20.0f * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f * s);
+        const bool open = ImGui::BeginPopupModal("###install-package", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::PopStyleVar(2);
+        if (!open) {
+            packageCheck_.reset();
+            return;
+        }
+        const auto& check = *packageCheck_;
+        const auto& info = check.info;
+        bool close = DialogHeader(T("Install a package"), ToUtf8(check.path.filename()).c_str());
+        std::string problem = check.error.empty() ? std::string(info.problem.empty() ? "" : T(info.problem.c_str())) : check.error;
+        if (problem.empty() && PackageFolder(info).empty()) problem = T("set a games folder in Settings first");
+
+        if (check.error.empty()) {
+            // The game: its icon, name and facts.
+            const float side = font * 5.0f;
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            auto* draw = ImGui::GetWindowDrawList();
+            SDL_Texture* texture = info.icon.empty() ? nullptr : icons_->Get(check.path, info.icon);
+            if (texture != nullptr) {
+                draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), at, ImVec2(at.x + side, at.y + side), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 10.0f * s);
+            } else {
+                draw->AddRectFilled(at, ImVec2(at.x + side, at.y + side), ImGui::GetColorU32(Placeholder), 10.0f * s);
+            }
+            ImGui::Dummy(ImVec2(side, side));
+            ImGui::SameLine(0, 16.0f * s);
+            ImGui::BeginGroup();
+            ImGui::PushFont(nullptr, style.FontSizeBase * 1.2f);
+            ImGui::TextUnformatted(info.title.empty() ? T("Unknown game") : info.title.c_str());
+            ImGui::PopFont();
+            std::string facts = info.platform == PackagePlatform::Ps4 ? "PS4" : info.platform == PackagePlatform::Ps5 ? "PS5" : T("Unknown");
+            if (!info.titleId.empty()) facts += "  \xC2\xB7  " + info.titleId;
+            if (!info.version.empty()) facts += "  \xC2\xB7  v" + info.version;
+            ImGui::TextColored(Dim, "%s", facts.c_str());
+            if (info.installSize > 0) ImGui::TextColored(Dim, "%s", Fmt(T("{0} in {1} files"), {FormatBytes(info.installSize), std::to_string(info.fileCount)}).c_str());
+            if (info.platform != PackagePlatform::Unknown) {
+                ImGui::TextColored(info.fake ? Green : Amber, "%s", info.fake ? T("Fake (homebrew) package") : T("Retail package"));
+            }
+            ImGui::EndGroup();
+            ImGui::Dummy(ImVec2(0, 8.0f * s));
+        }
+
+        ImGui::PushTextWrapPos(0.0f);
+        bool canInstall = problem.empty();
+        if (!problem.empty()) {
+            ImGui::TextColored(Red, "%s", (T("Can't install: ") + problem).c_str());
+        } else {
+            // How to install it.
+            ImGui::TextUnformatted(T("Install as"));
+            const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+            const auto choice = [&](const char* id, const char* title, const char* note, bool chosen) {
+                const ImVec2 start = ImGui::GetCursorScreenPos();
+                const float height = font * 3.4f;
+                const bool pressed = ImGui::InvisibleButton(id, ImVec2(half, height));
+                const bool hovered = ImGui::IsItemHovered();
+                auto* draw = ImGui::GetWindowDrawList();
+                draw->AddRectFilled(start, ImVec2(start.x + half, start.y + height), ImGui::GetColorU32(hovered ? CardHover : Card), 10.0f * s);
+                draw->AddRect(start, ImVec2(start.x + half, start.y + height), ImGui::GetColorU32(chosen ? Accent : ImGui::GetStyle().Colors[ImGuiCol_Border]), 10.0f * s, 0, chosen ? 2.0f * s : 1.0f);
+                // A radio dot.
+                const ImVec2 dot(start.x + font * 1.0f, start.y + font * 1.05f);
+                draw->AddCircle(dot, font * 0.38f, ImGui::GetColorU32(chosen ? Accent : Dim), 0, 1.5f * s);
+                if (chosen) draw->AddCircleFilled(dot, font * 0.2f, ImGui::GetColorU32(Accent));
+                draw->AddText(ImVec2(start.x + font * 1.8f, start.y + font * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), title);
+                draw->AddText(ImVec2(start.x + font * 1.8f, start.y + font * 1.75f), ImGui::GetColorU32(Dim), Elide(note, half - font * 2.2f).c_str());
+                return pressed;
+            };
+            if (choice("##as-zar", T(".zar archive"), T("One compressed file"), packageAsZar_)) packageAsZar_ = true;
+            ImGui::SameLine();
+            if (choice("##as-folder", T("Folder"), T("The game's files as they are"), !packageAsZar_)) packageAsZar_ = false;
+            ImGui::Dummy(ImVec2(0, 4.0f * s));
+            const auto output = PackageOutput(info, packageAsZar_);
+            ImGui::TextColored(Dim, "%s", (T("Installs to ") + ToUtf8(output)).c_str());
+            // The <serial> folder may be there already (an empty one, say): only a game in it,
+            // as app0 or app0.zar, or a file of that name is in the way.
+            std::error_code error;
+            const auto folder = output.parent_path();
+            const auto present = [&](const std::filesystem::path& path) { return std::filesystem::exists(std::filesystem::symlink_status(path, error)); };
+            std::filesystem::path taken;
+            if (present(folder) && !std::filesystem::is_directory(std::filesystem::symlink_status(folder, error))) taken = folder;
+            else if (present(folder / "app0")) taken = folder / "app0";
+            else if (present(folder / "app0.zar")) taken = folder / "app0.zar";
+            if (!taken.empty()) {
+                ImGui::TextColored(Red, "%s", Fmt(T("{0} exists already: move or rename it first."), {ToUtf8(taken)}).c_str());
+                canInstall = false;
+            } else {
+                for (const auto& game : result_.games) {
+                    if (game.metadata.titleId != info.titleId) continue;
+                    ImGui::TextColored(Amber, "%s", Fmt(T("{0} is in your library already ({1})."), {info.titleId, ToUtf8(game.location)}).c_str());
+                    break;
+                }
+            }
+            if (job_.Busy()) {
+                ImGui::TextColored(Amber, "%s", T("Another task is running; install when it ends."));
+                canInstall = false;
+            }
+        }
+        ImGui::PopTextWrapPos();
+
+        ImGui::Dummy(ImVec2(0, 10.0f * s));
+        const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
+        const float buttonWidth = font * 8.0f;
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
+        if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!canInstall);
+        if (PrimaryButton(T("Install"), ImVec2(buttonWidth, buttonHeight))) {
+            StartPackageInstall(check, packageAsZar_);
+            close = true;
+        }
+        ImGui::EndDisabled();
+        if (close) {
+            ImGui::CloseCurrentPopup();
+            packageCheck_.reset();
+        }
+        ImGui::EndPopup();
     }
 
     void StartPack(const GameEntry& game, std::filesystem::path output) {
@@ -2183,7 +2389,11 @@ private:
         // Right: the tools in one rounded group, then the profile.
         const float icon = height;
         const float groupPad = 4.0f * s;
-        const float tools = icon * 4.0f + groupPad * 2.0f;
+        // Two groups: the library's own actions, then the launcher's.
+        const float groupGap = 8.0f * s;
+        const float libraryTools = icon * 3.0f + groupPad * 2.0f;
+        const float appTools = icon * 2.0f + groupPad * 2.0f;
+        const float tools = libraryTools + groupGap + appTools;
         const float profile = ProfileSelectorWidth();
         const float profileLeft = right - profile;
         const float toolsLeft = profileLeft - 12.0f * s - tools;
@@ -2192,10 +2402,25 @@ private:
             const ImVec2 at = ImGui::GetCursorScreenPos();
             auto* draw = ImGui::GetWindowDrawList();
             const ImVec4 surface = style.Colors[ImGuiCol_Button];
-            draw->AddRectFilled(at, ImVec2(at.x + tools, at.y + height), ImGui::GetColorU32(surface), height * 0.5f);
+            const float appLeft = toolsLeft + libraryTools + groupGap;
+            draw->AddRectFilled(at, ImVec2(at.x + libraryTools, at.y + height), ImGui::GetColorU32(surface), height * 0.5f);
+            draw->AddRectFilled(ImVec2(at.x + libraryTools + groupGap, at.y), ImVec2(at.x + tools, at.y + height), ImGui::GetColorU32(surface), height * 0.5f);
             // Each placed by hand: SameLine would line them up with the title's text.
             int slot = 0;
-            const auto place = [&] { ImGui::SetCursorPos(ImVec2(toolsLeft + groupPad + icon * static_cast<float>(slot++), top)); };
+            float groupLeft = toolsLeft;
+            const auto place = [&] { ImGui::SetCursorPos(ImVec2(groupLeft + groupPad + icon * static_cast<float>(slot++), top)); };
+
+            // The library: add a game, look for games again, how they're shown.
+            place();
+            const bool packageBusy = session_ != nullptr || job_.Busy() || packageReader_.Running() || Picker().IsOpen();
+            if (IconButton("package", TopIcon::Package, packageReader_.Running() ? T("Reading the package...") : T("Install a game from a package (.pkg)"), packageBusy,
+                           packageReader_.Running(), &surface)) {
+                Picker().OpenFile(window_, &packagePick_, T("PS4 or PS5 package"), "pkg");
+            }
+            place();
+            const bool noFolder = GameFolders(settings_).empty();
+            const char* rescanTip = scan_.Running() ? T("Scanning...") : noFolder ? T("Rescan (set a games folder in Settings first)") : T("Rescan the games folders");
+            if (IconButton("rescan", TopIcon::Rescan, rescanTip, scan_.Running() || job_.Busy() || noFolder, scan_.Running(), &surface)) StartScan();
             place();
             const bool home = settings_.view == "home";
             if (IconButton("view", home ? TopIcon::Grid : TopIcon::Home, home ? T("Show the games as a grid") : T("Show the games as a row, the selected one large"), false, false, &surface)) {
@@ -2205,12 +2430,12 @@ private:
                 } catch (const std::exception&) {
                 }
             }
+
+            // The launcher: AnyPS5 versions and settings.
+            slot = 0;
+            groupLeft = appLeft;
             place();
             if (IconButton("versions", TopIcon::Versions, session_ != nullptr ? T("AnyPS5 versions (not while a game runs)") : T("AnyPS5 versions"), session_ != nullptr, false, &surface)) OpenVersions();
-            place();
-            const bool noFolder = GameFolders(settings_).empty();
-            const char* rescanTip = scan_.Running() ? T("Scanning...") : noFolder ? T("Rescan (set a games folder in Settings first)") : T("Rescan the games folders");
-            if (IconButton("rescan", TopIcon::Rescan, rescanTip, scan_.Running() || job_.Busy() || noFolder, scan_.Running(), &surface)) StartScan();
             place();
             if (IconButton("settings", TopIcon::Settings, session_ != nullptr ? T("Settings (not while a game runs)") : T("Settings"), session_ != nullptr || job_.Busy(), false, &surface)) OpenSettings();
         }
@@ -5920,6 +6145,7 @@ private:
             std::string how;
             if (!game.home.empty()) how = T("Relinks the game again in ") + ToUtf8(home) + ".";
             else if (game.format == PackageFormat::Folder && !game.app0Parent.empty()) how = T("The game already sits in ") + ToUtf8(game.location) + T("; nothing is moved.");
+            else if (!game.app0Parent.empty()) how = T("The .zar stays where it is; only eboot, sce_sys and the modules are extracted into ") + ToUtf8(home / "app0") + T(", then relinks.");
             else if (game.format == PackageFormat::Folder) how = T("Moves the game's files into ") + ToUtf8(home / "app0") + T(" (a rename, nothing is copied), then relinks.");
             else how = T("Moves the .zar unchanged to ") + ToUtf8(home / "app0.zar") + T(" and extracts only eboot, sce_sys and the modules into ") +
                        ToUtf8(home / "app0") + T(", then relinks.");
@@ -7600,6 +7826,13 @@ private:
     bool backupAllProfiles_ = false;
     bool showTrophyKey_ = false;
     std::string importPick_;
+    // Installing a package: the file picked, what it holds, and the new game to select.
+    std::string packagePick_;
+    Background<PackageCheck> packageReader_;
+    std::optional<PackageCheck> packageCheck_;
+    bool openPackageDialog_ = false;
+    bool packageAsZar_ = true;
+    std::string selectAfterScan_;
     // Screenshots window.
     bool openScreenshots_ = false;
     std::vector<std::filesystem::path> shots_;

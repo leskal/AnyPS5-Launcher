@@ -336,6 +336,89 @@ msgid "Extracted to "
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "Installed to "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Install a package"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "set a games folder in Settings first"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Unknown game"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Unknown"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} in {1} files"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Fake (homebrew) package"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Retail package"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Can't install: "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Install as"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid ".zar archive"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "One compressed file"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Folder"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "The game's files as they are"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Installs to "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} exists already: move or rename it first."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} is in your library already ({1})."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Another task is running; install when it ends."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Cancel"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Install"
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "Folder to .zar: "
 msgstr ""
 
@@ -444,6 +527,30 @@ msgid "Library"
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "Reading the package..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Install a game from a package (.pkg)"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "PS4 or PS5 package"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Scanning..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Rescan (set a games folder in Settings first)"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Rescan the games folders"
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "Show the games as a grid"
 msgstr ""
 
@@ -457,18 +564,6 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid "AnyPS5 versions"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Scanning..."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Rescan (set a games folder in Settings first)"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Rescan the games folders"
 msgstr ""
 
 #: src/app/Main.cpp
@@ -1035,10 +1130,6 @@ msgid "Play Game"
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Install"
-msgstr ""
-
-#: src/app/Main.cpp
 msgid "All actions"
 msgstr ""
 
@@ -1522,10 +1613,6 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid "What the profile has now is backed up first."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Cancel"
 msgstr ""
 
 #: src/app/Main.cpp
@@ -2031,6 +2118,14 @@ msgid "; nothing is moved."
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "The .zar stays where it is; only eboot, sce_sys and the modules are extracted into "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid ", then relinks."
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "Moves the game's files into "
 msgstr ""
 
@@ -2044,10 +2139,6 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid " and extracts only eboot, sce_sys and the modules into "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid ", then relinks."
 msgstr ""
 
 #: src/app/Main.cpp
@@ -3349,6 +3440,30 @@ msgstr ""
 
 #: src/core/Metadata.cpp
 msgid "Internal"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "PS5 packages can't be installed yet: their game image is compressed in a way the launcher can't read"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "this isn't a PS4 or PS5 package"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "a retail package: only fake (homebrew) packages can be installed, retail ones are sealed with the console's own keys"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "an update (patch): installing updates isn't supported yet, only games"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "add-on content (DLC): installing it isn't supported yet, only games"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "its title ID can't be read"
 msgstr ""
 
 #: src/core/Trophies.cpp

@@ -133,6 +133,7 @@ GameMetadata ParseParamSfo(std::span<const std::uint8_t> bytes) {
     result.name = text("TITLE");
     if (result.name.empty()) result.name = result.titleId;
     result.contentId = text("CONTENT_ID");
+    result.category = text("CATEGORY");
     // APP_VER is the version patches raise; VERSION is the master's, which a newer
     // release of the game (01.01 with APP_VER still 01.00) raises instead. The game is
     // at the higher one.
