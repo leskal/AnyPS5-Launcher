@@ -37,6 +37,7 @@
 #include "core/Diagnosis.hpp"
 #include "core/FileOps.hpp"
 #include "core/GameSettings.hpp"
+#include "core/GameCheck.hpp"
 #include "core/I18n.hpp"
 #include "core/PkgInstall.hpp"
 #include "core/InputMapping.hpp"
@@ -355,7 +356,7 @@ enum class TopIcon { Versions, Rescan, Settings, Grid, Home, Package };
 enum class DetailGlyph { Trophy, Picture, Pad, Sliders };
 
 // The icons of the game menu's rows.
-enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore };
+enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore, Check };
 
 // A round icon button for the top bar, the icon drawn in code. Returns true when pressed.
 // surface: the colour under the button when it sits in a group (no circle of its own until hovered).
@@ -1353,6 +1354,15 @@ public:
                 }
                 downloaded_.reset();
             }
+            if (checkResult_) {
+                if (outcome->succeeded && *checkResult_) {
+                    filesCheck_ = std::move(**checkResult_);
+                    openFilesCheck_ = true;
+                    // Found something: the message says so in the colour it deserves.
+                    if (!filesCheck_->report.problems.empty()) outcome->succeeded = false;
+                }
+                checkResult_.reset();
+            }
             message_ = Message{outcome->succeeded ? Green : outcome->cancelled ? Amber : Red, outcome->title, outcome->message};
             jobSerial_.clear();
             jobLocation_.clear();
@@ -1404,6 +1414,7 @@ public:
         DrawEditProfile();
         DrawLauncherUpdate();
         DrawPackageDialog();
+        DrawFilesCheck();
         DrawCloseConfirm();
         // Options on a controller opens Settings when nothing else is open.
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !session_) OpenSettings();
@@ -1924,7 +1935,7 @@ private:
         const auto prefix = game.innerPrefix;
         job_.Start(T(".zar to folder: ") + game.metadata.name, true, [=](JobControl& control) {
             ExtractZarToFolder(archive, prefix, output, control);
-            return T("Extracted to ") + ToUtf8(output);
+            return T("Extracted and checked: ") + ToUtf8(output);
         });
     }
 
@@ -2086,11 +2097,167 @@ private:
         ImGui::EndPopup();
     }
 
+    // ---- Checking a game's files ----
+
+    struct FilesCheck {
+        std::string title;
+        GameEntry game;
+        GameCheckReport report;
+    };
+
+    void StartCheckFiles(const GameEntry& game, bool fingerprintZar = false) {
+        const std::string title = game.metadata.name;
+        checkResult_ = std::make_shared<std::optional<FilesCheck>>();
+        jobLocation_ = ToUtf8(game.location);
+        job_.Start((fingerprintZar ? T("Fingerprint: ") : T("Check files: ")) + title, true,
+                   [game, title, fingerprintZar, library = layout_.library, result = checkResult_](JobControl& control) {
+            // The files inside a .zar, read only when asked after its check.
+            FilesCheck check{title, game,
+                             fingerprintZar ? FingerprintZar(game.location, game.innerPrefix, FingerprintFolderFor(game, library),
+                                                             {game.metadata.titleId, game.metadata.contentVersion}, control)
+                                            : CheckGameFiles(game, library, control)};
+            const auto& report = check.report;
+            std::string message;
+            if (report.problems.size() == 1) message = T("1 problem found");
+            else if (!report.problems.empty()) message = Fmt(T("{0} problems found"), {std::to_string(report.problems.size())});
+            else if (report.changes.size() == 1) message = T("Nothing damaged; 1 file changed since the last check");
+            else if (!report.changes.empty()) message = Fmt(T("Nothing damaged; {0} files changed since the last check"), {std::to_string(report.changes.size())});
+            else message = T("Nothing damaged");
+            *result = std::move(check);
+            return message;
+        });
+    }
+
+    // The outcome of Check files, kept open until closed.
+    void DrawFilesCheck() {
+        if (openFilesCheck_) {
+            ImGui::OpenPopup("###files-check");
+            openFilesCheck_ = false;
+        }
+        if (!filesCheck_) return;
+        const auto& style = ImGui::GetStyle();
+        const float s = scale_;
+        const float font = ImGui::GetFontSize();
+        const auto* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowSize(ImVec2(std::min(font * 40.0f, viewport->WorkSize.x - 40.0f * s), 0));
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * s, 20.0f * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f * s);
+        const bool open = ImGui::BeginPopupModal("###files-check", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::PopStyleVar(2);
+        if (!open) {
+            filesCheck_.reset();
+            return;
+        }
+        const auto& check = *filesCheck_;
+        const auto& report = check.report;
+        bool close = DialogHeader(T("Check files"), check.title.c_str());
+        ImGui::PushTextWrapPos(0.0f);
+
+        // The verdict first.
+        std::string read = report.archive ? Fmt(T("Read {0}: the whole .zar."), {FormatBytes(report.bytes)})
+                                          : Fmt(T("Read {0} in {1} files."), {FormatBytes(report.bytes), std::to_string(report.files)});
+        if (report.problems.empty()) {
+            ImGui::TextColored(Green, "%s", report.archive ? T("The .zar matches the SHA-256 stored in it: nothing is damaged or changed.")
+                                            : report.zarContents ? T("Every file in the .zar reads to the end, and eboot.bin, sce_sys and the modules look right.")
+                                                                 : T("Every file reads to the end, and eboot.bin, sce_sys and the modules look right."));
+        } else {
+            ImGui::TextColored(Red, "%s", report.problems.size() == 1 ? T("1 problem found.") : Fmt(T("{0} problems found."), {std::to_string(report.problems.size())}).c_str());
+        }
+        ImGui::TextColored(Dim, "%s", read.c_str());
+        if (!report.archive) {
+            if (report.firstCheck) {
+                ImGui::TextColored(Dim, "%s", T("No fingerprint of these files before: it is saved now, so the next check lists what changed."));
+            } else if (report.changes.empty()) {
+                ImGui::TextColored(Dim, "%s", (T("No file changed since the last check") + (report.lastCheck ? " (" + LocalDate(*report.lastCheck) + ")." : std::string("."))).c_str());
+            }
+            if (!report.fingerprintSaved) ImGui::TextColored(Amber, "%s", T("A file couldn't be read, so the fingerprint from the last check was kept."));
+            if (!report.fingerprint.empty()) ImGui::TextColored(Dim, "%s", (T("Fingerprint: ") + ToUtf8(report.fingerprint)).c_str());
+        }
+
+        // Then each finding.
+        const auto text = [](const FileFinding& finding) -> std::string {
+            const std::string where = finding.path.empty() ? std::string() : finding.path + ": ";
+            const std::string detail = finding.detail.empty() ? std::string() : " (" + finding.detail + ")";
+            switch (finding.kind) {
+            case FileFinding::Kind::ArchiveDamaged: return T("The .zar is damaged") + detail;
+            case FileFinding::Kind::ArchiveChanged: return T("The .zar doesn't match its SHA-256: some of it is damaged or was changed");
+            case FileFinding::Kind::Unreadable: return where + T("can't be read") + detail;
+            case FileFinding::Kind::NoEboot: return T("eboot.bin is missing");
+            case FileFinding::Kind::NotExecutable: return where + T("isn't an ELF or SELF file");
+            case FileFinding::Kind::StillEncrypted: return where + T("its code is still encrypted") + detail;
+            case FileFinding::Kind::NoParam: return T("sce_sys has no param.json or param.sfo");
+            case FileFinding::Kind::Missing: return where + T("gone");
+            case FileFinding::Kind::Changed: return where + T("changed");
+            case FileFinding::Kind::Added: return where + T("new");
+            }
+            return where;
+        };
+        const bool any = !report.problems.empty() || !report.changes.empty();
+        if (any) {
+            ImGui::Dummy(ImVec2(0, 6.0f * s));
+            const float lines = static_cast<float>(report.problems.size() + report.changes.size() + (report.changes.empty() ? 0 : 1));
+            const float height = std::min(lines * ImGui::GetTextLineHeightWithSpacing() + style.WindowPadding.y * 2.0f, font * 16.0f);
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, Card);
+            ImGui::BeginChild("##findings", ImVec2(0, height), ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::PushTextWrapPos(0.0f);
+            for (const auto& finding : report.problems) ImGui::TextColored(Red, "%s", text(finding).c_str());
+            if (!report.changes.empty()) {
+                ImGui::TextColored(Amber, "%s", (Fmt(T("Changed since the last check{0}:"), {report.lastCheck ? " (" + LocalDate(*report.lastCheck) + ")" : std::string()})).c_str());
+                for (const auto& finding : report.changes) ImGui::TextUnformatted(("  " + text(finding)).c_str());
+            }
+            ImGui::PopTextWrapPos();
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+            if (!report.changes.empty()) {
+                ImGui::TextColored(Dim, "%s", T("Converting SELF to ELF, installing or patching a game changes its files too. These are now the files the next check compares with."));
+            }
+        }
+        ImGui::PopTextWrapPos();
+
+        // A sound .zar: its files can get a fingerprint too, if wanted.
+        const bool offerFingerprint = report.archive && report.problems.empty();
+        if (offerFingerprint) {
+            ImGui::Dummy(ImVec2(0, 6.0f * s));
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(T("Save a fingerprint of the files inside it?"));
+            ImGui::TextColored(Dim, "%s", (T("Reads every file in the .zar once more and saves their SHA-256, with ELF or SELF for each executable, in ") +
+                                           ToUtf8(FingerprintFolderFor(check.game, layout_.library)) +
+                                           T(". A folder made from this .zar, or packed into it, is then checked against it."))
+                                              .c_str());
+            ImGui::PopTextWrapPos();
+        }
+
+        ImGui::Dummy(ImVec2(0, 10.0f * s));
+        const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
+        const float buttonWidth = font * 9.0f;
+        if (offerFingerprint) {
+            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
+            if (ImGui::Button(T("Not now"), FitLabel(T("Not now"), ImVec2(buttonWidth, buttonHeight))) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+            ImGui::SameLine();
+            ImGui::BeginDisabled(job_.Busy());
+            if (PrimaryButton(T("Save fingerprint"), ImVec2(buttonWidth, buttonHeight))) {
+                const auto game = check.game;
+                close = true;
+                StartCheckFiles(game, true);
+            }
+            ImGui::EndDisabled();
+        } else {
+            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth);
+            if (PrimaryButton(T("Close"), ImVec2(buttonWidth, buttonHeight)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+        }
+        if (close) {
+            ImGui::CloseCurrentPopup();
+            filesCheck_.reset();
+        }
+        ImGui::EndPopup();
+    }
+
     void StartPack(const GameEntry& game, std::filesystem::path output) {
         const auto folder = game.location;
         job_.Start(T("Folder to .zar: ") + game.metadata.name, true, [=](JobControl& control) {
             PackFolderToZar(folder, output, control);
-            return T("Packed into ") + ToUtf8(output);
+            return T("Packed and checked: ") + ToUtf8(output);
         });
     }
 
@@ -6039,6 +6206,12 @@ private:
             draw->AddLine(ImVec2(c.x + u * 0.85f, c.y + u * 0.4f), ImVec2(c.x - u * 0.8f, c.y + u * 0.4f), ink, line);
             draw->AddLine(ImVec2(c.x - u * 0.42f, c.y + u * 0.78f), ImVec2(c.x - u * 0.82f, c.y + u * 0.4f), ink, line);
             break;
+        case MenuGlyph::Check:
+            // A tick in a ring: checked.
+            draw->AddCircle(c, u * 0.82f, ink, 0, line);
+            draw->AddLine(ImVec2(c.x - u * 0.38f, c.y + u * 0.02f), ImVec2(c.x - u * 0.08f, c.y + u * 0.32f), ink, line);
+            draw->AddLine(ImVec2(c.x - u * 0.08f, c.y + u * 0.32f), ImVec2(c.x + u * 0.42f, c.y - u * 0.28f), ink, line);
+            break;
         case MenuGlyph::Restore:
             // A circular arrow, turning back.
             draw->PathArcTo(c, u * 0.75f, 3.14159f * 0.85f, 3.14159f * 2.55f, 20);
@@ -6246,6 +6419,14 @@ private:
         MenuDivider();
 
         const std::string busy = job_.Busy() ? T("Another task is running") : IsRunning(game) ? T("Stop the game first") : "";
+        if (MenuRow(T("Check files"), MenuGlyph::Check, job_.Busy() ? T("Another task is running") : "",
+                    game.format == PackageFormat::Zar
+                        ? T("Reads the whole .zar and compares it with the SHA-256 stored in it: any damaged or changed byte shows.")
+                        : T("Reads every file to the end and looks at eboot.bin, sce_sys and the modules.\n"
+                            "Keeps a fingerprint of the files (with the serial, the version, and ELF or SELF for each executable) in ") +
+                              ToUtf8(FingerprintFolderFor(game, layout_.library)) + T(", so the next check lists what changed since."))) {
+            StartCheckFiles(game);
+        }
         {
             std::string reason = busy;
             if (reason.empty() && game.format != PackageFormat::Folder) reason = T("The files are inside the archive; Install unwraps them while extracting");
@@ -6273,7 +6454,8 @@ private:
             if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
             if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the archive");
             if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
-            if (MenuRow(T("Convert .zar to folder"), MenuGlyph::Convert, reason, T("Extracts to ") + ToUtf8(output) + T(". The .zar is kept."))) StartExtract(game, output);
+            if (MenuRow(T("Convert .zar to folder"), MenuGlyph::Convert, reason, T("First checks the .zar against the SHA-256 stored in it, then extracts to ") + ToUtf8(output) +
+                                                   T(" and reads every file back to compare. The .zar is kept."))) StartExtract(game, output);
         }
         {
             const auto output = ZarOutputFor(game);
@@ -6282,7 +6464,7 @@ private:
             if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
             if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the folder");
             if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
-            if (MenuRow(T("Convert folder to .zar"), MenuGlyph::Convert, reason, T("Packs into ") + ToUtf8(output) + T(". The folder is kept."))) StartPack(game, output);
+            if (MenuRow(T("Convert folder to .zar"), MenuGlyph::Convert, reason, T("Packs into ") + ToUtf8(output) + T(", then unpacks every file from it again to compare with the folder. The folder is kept."))) StartPack(game, output);
         }
             ImGui::PopStyleVar();
         KeepMenuInWindow();
@@ -7788,6 +7970,10 @@ private:
     bool forkFocus_ = false;
     std::map<std::string, AnyPS5Probe> versionProbes_;
     std::shared_ptr<std::optional<VersionEntry>> downloaded_;
+    // Check files: the worker's result, then what the result window shows.
+    std::shared_ptr<std::optional<FilesCheck>> checkResult_;
+    std::optional<FilesCheck> filesCheck_;
+    bool openFilesCheck_ = false;
     bool openVersions_ = false;
     bool openMissing_ = false;
     bool missingAsked_ = false;

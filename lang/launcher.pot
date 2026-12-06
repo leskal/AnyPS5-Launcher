@@ -332,7 +332,7 @@ msgid ".zar to folder: "
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Extracted to "
+msgid "Extracted and checked: "
 msgstr ""
 
 #: src/app/Main.cpp
@@ -419,11 +419,157 @@ msgid "Install"
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "Fingerprint: "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Check files: "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "1 problem found"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} problems found"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Nothing damaged; 1 file changed since the last check"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Nothing damaged; {0} files changed since the last check"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Nothing damaged"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Check files"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Read {0}: the whole .zar."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Read {0} in {1} files."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "The .zar matches the SHA-256 stored in it: nothing is damaged or changed."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Every file in the .zar reads to the end, and eboot.bin, sce_sys and the modules look right."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Every file reads to the end, and eboot.bin, sce_sys and the modules look right."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "1 problem found."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} problems found."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "No fingerprint of these files before: it is saved now, so the next check lists what changed."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "No file changed since the last check"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "A file couldn't be read, so the fingerprint from the last check was kept."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "The .zar is damaged"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "The .zar doesn't match its SHA-256: some of it is damaged or was changed"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "can't be read"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "isn't an ELF or SELF file"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "its code is still encrypted"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "sce_sys has no param.json or param.sfo"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "gone"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "changed"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "new"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Changed since the last check{0}:"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Converting SELF to ELF, installing or patching a game changes its files too. These are now the files the next check compares with."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Save a fingerprint of the files inside it?"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Reads every file in the .zar once more and saves their SHA-256, with ELF or SELF for each executable, in "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid ". A folder made from this .zar, or packed into it, is then checked against it."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Not now"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Save fingerprint"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Close"
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "Folder to .zar: "
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Packed into "
+msgid "Packed and checked: "
 msgstr ""
 
 #: src/app/Main.cpp
@@ -2282,6 +2428,20 @@ msgid "Logs folder"
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "Reads the whole .zar and compares it with the SHA-256 stored in it: any damaged or changed byte shows."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid ""
+"Reads every file to the end and looks at eboot.bin, sce_sys and the modules.\n"
+"Keeps a fingerprint of the files (with the serial, the version, and ELF or SELF for each executable) in "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid ", so the next check lists what changed since."
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "The files are inside the archive; Install unwraps them while extracting"
 msgstr ""
 
@@ -2337,11 +2497,11 @@ msgid "Convert .zar to folder"
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Extracts to "
+msgid "First checks the .zar against the SHA-256 stored in it, then extracts to "
 msgstr ""
 
 #: src/app/Main.cpp
-msgid ". The .zar is kept."
+msgid " and reads every file back to compare. The .zar is kept."
 msgstr ""
 
 #: src/app/Main.cpp
@@ -2361,7 +2521,7 @@ msgid "Packs into "
 msgstr ""
 
 #: src/app/Main.cpp
-msgid ". The folder is kept."
+msgid ", then unpacks every file from it again to compare with the folder. The folder is kept."
 msgstr ""
 
 #: src/app/Main.cpp
@@ -2538,10 +2698,6 @@ msgid "Choose a version..."
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Not now"
-msgstr ""
-
-#: src/app/Main.cpp
 msgid "A name for this build"
 msgstr ""
 
@@ -2713,10 +2869,6 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid "Installs again, one after another, every game converted with another AnyPS5 than the one it uses now"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Close"
 msgstr ""
 
 #: src/app/Main.cpp

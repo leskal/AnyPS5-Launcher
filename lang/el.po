@@ -3546,3 +3546,177 @@ msgstr "Ανενεργό από προεπιλογή στον launcher για Li
 #: src/app/Main.cpp
 msgid "Windows flag (--windows)"
 msgstr "Σημαία Windows (--windows)"
+
+#: src/app/Main.cpp
+msgid "Check files: "
+msgstr "Έλεγχος αρχείων: "
+
+#: src/app/Main.cpp
+msgid "1 problem found"
+msgstr "Βρέθηκε 1 πρόβλημα"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} problems found"
+msgstr "Βρέθηκαν {0} προβλήματα"
+
+#: src/app/Main.cpp
+msgid "Nothing damaged; 1 file changed since the last check"
+msgstr "Τίποτα χαλασμένο· 1 αρχείο άλλαξε από τον τελευταίο έλεγχο"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Nothing damaged; {0} files changed since the last check"
+msgstr "Τίποτα χαλασμένο· {0} αρχεία άλλαξαν από τον τελευταίο έλεγχο"
+
+#: src/app/Main.cpp
+msgid "Nothing damaged"
+msgstr "Τίποτα χαλασμένο"
+
+#: src/app/Main.cpp
+msgid "Check files"
+msgstr "Έλεγχος αρχείων"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Read {0}: the whole .zar."
+msgstr "Διαβάστηκαν {0}: όλο το .zar."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Read {0} in {1} files."
+msgstr "Διαβάστηκαν {0} σε {1} αρχεία."
+
+#: src/app/Main.cpp
+msgid "The .zar matches the SHA-256 stored in it: nothing is damaged or changed."
+msgstr "Το .zar ταιριάζει με το SHA-256 που έχει αποθηκευμένο: τίποτα δεν έχει χαλάσει ή αλλάξει."
+
+#: src/app/Main.cpp
+msgid "Every file reads to the end, and eboot.bin, sce_sys and the modules look right."
+msgstr "Όλα τα αρχεία διαβάζονται ως το τέλος, και τα eboot.bin, sce_sys και τα modules φαίνονται σωστά."
+
+#: src/app/Main.cpp
+msgid "1 problem found."
+msgstr "Βρέθηκε 1 πρόβλημα."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} problems found."
+msgstr "Βρέθηκαν {0} προβλήματα."
+
+#: src/app/Main.cpp
+msgid "No file changed since the last check"
+msgstr "Κανένα αρχείο δεν άλλαξε από τον τελευταίο έλεγχο"
+
+#: src/app/Main.cpp
+msgid "A file couldn't be read, so the fingerprint from the last check was kept."
+msgstr "Ένα αρχείο δεν διαβάστηκε, οπότε κρατήθηκε το αποτύπωμα του τελευταίου ελέγχου."
+
+#: src/app/Main.cpp
+msgid "The .zar is damaged"
+msgstr "Το .zar είναι χαλασμένο"
+
+#: src/app/Main.cpp
+msgid "The .zar doesn't match its SHA-256: some of it is damaged or was changed"
+msgstr "Το .zar δεν ταιριάζει με το SHA-256 του: κάποιο κομμάτι του χάλασε ή άλλαξε"
+
+#: src/app/Main.cpp
+msgid "can't be read"
+msgstr "δεν διαβάζεται"
+
+#: src/app/Main.cpp
+msgid "isn't an ELF or SELF file"
+msgstr "δεν είναι αρχείο ELF ή SELF"
+
+#: src/app/Main.cpp
+msgid "its code is still encrypted"
+msgstr "ο κώδικάς του είναι ακόμα κρυπτογραφημένος"
+
+#: src/app/Main.cpp
+msgid "sce_sys has no param.json or param.sfo"
+msgstr "το sce_sys δεν έχει param.json ή param.sfo"
+
+#: src/app/Main.cpp
+msgid "gone"
+msgstr "λείπει"
+
+#: src/app/Main.cpp
+msgid "changed"
+msgstr "άλλαξε"
+
+#: src/app/Main.cpp
+msgid "new"
+msgstr "νέο"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Changed since the last check{0}:"
+msgstr "Άλλαξαν από τον τελευταίο έλεγχο{0}:"
+
+#: src/app/Main.cpp
+msgid "Converting SELF to ELF, installing or patching a game changes its files too. These are now the files the next check compares with."
+msgstr "Η μετατροπή SELF σε ELF, η εγκατάσταση ή ένα patch αλλάζουν κι αυτά τα αρχεία ενός παιχνιδιού. Με αυτά τα αρχεία θα συγκρίνει πλέον ο επόμενος έλεγχος."
+
+#: src/app/Main.cpp
+msgid "Reads the whole .zar and compares it with the SHA-256 stored in it: any damaged or changed byte shows."
+msgstr "Διαβάζει όλο το .zar και το συγκρίνει με το SHA-256 που έχει αποθηκευμένο: φαίνεται κάθε χαλασμένο ή αλλαγμένο byte."
+
+#: src/app/Main.cpp
+msgid ""
+"Reads every file to the end and looks at eboot.bin, sce_sys and the modules.\n"
+"Keeps a fingerprint of the files (with the serial, the version, and ELF or SELF for each executable) in "
+msgstr ""
+"Διαβάζει κάθε αρχείο ως το τέλος και ελέγχει τα eboot.bin, sce_sys και τα modules.\n"
+"Κρατά ένα αποτύπωμα των αρχείων (με τον σειριακό αριθμό, την έκδοση, και ELF ή SELF για κάθε εκτελέσιμο) στο "
+
+#: src/app/Main.cpp
+msgid ", so the next check lists what changed since."
+msgstr ", ώστε ο επόμενος έλεγχος να δείξει τι άλλαξε από τότε."
+
+#: src/app/Main.cpp
+msgid "Extracted and checked: "
+msgstr "Εξήχθη και ελέγχθηκε: "
+
+#: src/app/Main.cpp
+msgid "Packed and checked: "
+msgstr "Πακεταρίστηκε και ελέγχθηκε: "
+
+#: src/app/Main.cpp
+msgid "First checks the .zar against the SHA-256 stored in it, then extracts to "
+msgstr "Πρώτα ελέγχει το .zar με το SHA-256 που έχει αποθηκευμένο, μετά εξάγει στο "
+
+#: src/app/Main.cpp
+msgid " and reads every file back to compare. The .zar is kept."
+msgstr " και ξαναδιαβάζει κάθε αρχείο για σύγκριση. Το .zar κρατιέται."
+
+#: src/app/Main.cpp
+msgid ", then unpacks every file from it again to compare with the folder. The folder is kept."
+msgstr ", μετά ξαναβγάζει κάθε αρχείο από αυτό για σύγκριση με τον φάκελο. Ο φάκελος κρατιέται."
+
+#: src/app/Main.cpp
+msgid "Fingerprint: "
+msgstr "Αποτύπωμα: "
+
+#: src/app/Main.cpp
+msgid "Every file in the .zar reads to the end, and eboot.bin, sce_sys and the modules look right."
+msgstr "Όλα τα αρχεία του .zar διαβάζονται ως το τέλος, και τα eboot.bin, sce_sys και τα modules φαίνονται σωστά."
+
+#: src/app/Main.cpp
+msgid "No fingerprint of these files before: it is saved now, so the next check lists what changed."
+msgstr "Δεν υπήρχε αποτύπωμα αυτών των αρχείων: αποθηκεύτηκε τώρα, ώστε ο επόμενος έλεγχος να δείξει τι άλλαξε."
+
+#: src/app/Main.cpp
+msgid "Save a fingerprint of the files inside it?"
+msgstr "Να αποθηκευτεί αποτύπωμα των αρχείων που περιέχει;"
+
+#: src/app/Main.cpp
+msgid "Reads every file in the .zar once more and saves their SHA-256, with ELF or SELF for each executable, in "
+msgstr "Ξαναδιαβάζει κάθε αρχείο του .zar και αποθηκεύει τα SHA-256 τους, με ELF ή SELF για κάθε εκτελέσιμο, στο "
+
+#: src/app/Main.cpp
+msgid ". A folder made from this .zar, or packed into it, is then checked against it."
+msgstr ". Ένας φάκελος που βγήκε από αυτό το .zar, ή πακεταρίστηκε σε αυτό, ελέγχεται μετά με βάση αυτό."
+
+#: src/app/Main.cpp
+msgid "Save fingerprint"
+msgstr "Αποθήκευση αποτυπώματος"

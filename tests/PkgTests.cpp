@@ -79,6 +79,24 @@ TEST(Sha256AndHmacMatchTheStandardVectors) {
              std::string("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
 }
 
+TEST(Sha256InPiecesMatchesTheStandardVectors) {
+    const auto hashOf = [](std::span<const std::uint8_t> data, std::size_t piece) {
+        launcher::Sha256Stream stream;
+        for (std::size_t at = 0; at < data.size(); at += piece) stream.Update(data.subspan(at, std::min(piece, data.size() - at)));
+        return HexOf(stream.Finish());
+    };
+    CHECK_EQ(hashOf({}, 1), std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    // FIPS 180-2: a million "a", in pieces of every awkward size.
+    const std::vector<std::uint8_t> million(1000000, 'a');
+    for (const std::size_t piece : {std::size_t{1}, std::size_t{55}, std::size_t{64}, std::size_t{65}, std::size_t{4093}, million.size()}) {
+        CHECK_EQ(hashOf(million, piece), std::string("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
+    }
+    // 448 bits: the padding needs a block of its own.
+    const std::string two = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    CHECK_EQ(hashOf(std::span(reinterpret_cast<const std::uint8_t*>(two.data()), two.size()), 7),
+             std::string("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"));
+}
+
 TEST(XtsDecryptsTheIeeeVector) {
     // IEEE 1619, vector 1: both keys zero, sector 0.
     auto sector = Hex("917cf69ebd68b2ec9b9fe9a3eadda692cd43d2f59598ed858c02c2652fbf922e");

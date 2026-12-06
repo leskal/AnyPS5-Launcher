@@ -42,6 +42,7 @@ add_library(launcher_core STATIC
     src/core/Inflate.cpp
     src/core/PkgCrypto.cpp
     src/core/PkgInstall.cpp
+    src/core/GameCheck.cpp
     src/core/Profiles.cpp
     src/core/SaveBackup.cpp
     src/core/SaveSync.cpp
@@ -142,6 +143,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/FeatureTests.cpp
         tests/I18nTests.cpp
         tests/PkgTests.cpp
+        tests/GameCheckTests.cpp
         tests/ScannerTests.cpp
         tests/SettingsTests.cpp
         tests/UnwrapTests.cpp

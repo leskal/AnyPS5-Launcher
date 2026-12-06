@@ -72,6 +72,23 @@ TEST(PacksFolderAndExtractsItBackIdentically) {
     CHECK_EQ(extract.Done(), extract.Total());
 }
 
+TEST(ADamagedZarIsNotExtracted) {
+    fixture::TempDir temp;
+    const auto zar = temp.Path() / "Damaged.zar";
+    fixture::WriteZar(zar, BigGame());
+    // One byte changed in the middle: the archive still opens, but its SHA-256 differs.
+    std::vector<std::uint8_t> bytes = ReadBytes(zar);
+    bytes[bytes.size() / 3] ^= 0x10;
+    {
+        std::ofstream stream(zar, std::ios::binary | std::ios::trunc);
+        stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    JobControl extract;
+    const auto out = temp.Path() / "Damaged";
+    CHECK_THROWS(ExtractZarToFolder(zar, "", out, extract));
+    CHECK(!std::filesystem::exists(out));
+}
+
 TEST(ExtractsNestedArchiveWithoutTheTopFolder) {
     fixture::TempDir temp;
     const auto tree = fixture::Game("PPSA00021", "Nested");

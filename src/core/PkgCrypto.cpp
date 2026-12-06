@@ -5,6 +5,7 @@
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 #define LAUNCHER_AESNI 1
+#include <cpuid.h>
 #include <immintrin.h>
 #endif
 
@@ -16,10 +17,156 @@ extern "C" {
 
 namespace launcher {
 
-Digest Sha256(std::span<const std::uint8_t> data) {
+// ---- SHA-256 ----
+
+namespace {
+
+constexpr std::uint32_t RoundConstants[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
+    0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
+    0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85,
+    0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+    0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
+    0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+};
+
+inline std::uint32_t Rotate(std::uint32_t value, int bits) {
+    return (value >> bits) | (value << (32 - bits));
+}
+
+void CompressPlain(std::uint32_t* state, const std::uint8_t* data, std::size_t blocks) {
+    for (; blocks > 0; --blocks, data += 64) {
+        std::uint32_t w[64];
+        for (int i = 0; i < 16; ++i) {
+            w[i] = (std::uint32_t{data[i * 4]} << 24) | (std::uint32_t{data[i * 4 + 1]} << 16) | (std::uint32_t{data[i * 4 + 2]} << 8) | data[i * 4 + 3];
+        }
+        for (int i = 16; i < 64; ++i) {
+            const std::uint32_t s0 = Rotate(w[i - 15], 7) ^ Rotate(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            const std::uint32_t s1 = Rotate(w[i - 2], 17) ^ Rotate(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+        std::uint32_t a = state[0], b = state[1], c = state[2], d = state[3], e = state[4], f = state[5], g = state[6], h = state[7];
+        for (int i = 0; i < 64; ++i) {
+            const std::uint32_t t1 = h + (Rotate(e, 6) ^ Rotate(e, 11) ^ Rotate(e, 25)) + ((e & f) ^ (~e & g)) + RoundConstants[i] + w[i];
+            const std::uint32_t t2 = (Rotate(a, 2) ^ Rotate(a, 13) ^ Rotate(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+            h = g;
+            g = f;
+            f = e;
+            e = d + t1;
+            d = c;
+            c = b;
+            b = a;
+            a = t1 + t2;
+        }
+        state[0] += a;
+        state[1] += b;
+        state[2] += c;
+        state[3] += d;
+        state[4] += e;
+        state[5] += f;
+        state[6] += g;
+        state[7] += h;
+    }
+}
+
+#ifdef LAUNCHER_AESNI
+bool HasShaNi() {
+    static const bool has = [] {
+        unsigned a = 0, b = 0, c = 0, d = 0;
+        if (__get_cpuid_count(7, 0, &a, &b, &c, &d) == 0 || (b & (1u << 29)) == 0) return false;  // SHA
+        if (__get_cpuid(1, &a, &b, &c, &d) == 0) return false;
+        return (c & (1u << 19)) != 0 && (c & (1u << 9)) != 0;  // SSE4.1, SSSE3
+    }();
+    return has;
+}
+
+// The SHA extensions' rounds: the state kept as ABEF and CDGH, four rounds a step.
+__attribute__((target("sha,sse4.1,ssse3"))) void CompressShaNi(std::uint32_t* state, const std::uint8_t* data, std::size_t blocks) {
+    const __m128i order = _mm_set_epi64x(0x0c0d0e0f08090a0bULL, 0x0405060700010203ULL);
+    __m128i swapped = _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(state)), 0xB1);  // CDAB
+    __m128i cdgh = _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(state + 4)), 0x1B);  // EFGH
+    __m128i abef = _mm_alignr_epi8(swapped, cdgh, 8);
+    cdgh = _mm_blend_epi16(cdgh, swapped, 0xF0);
+    for (; blocks > 0; --blocks, data += 64) {
+        const __m128i abefStart = abef;
+        const __m128i cdghStart = cdgh;
+        __m128i w[4];
+        for (int i = 0; i < 4; ++i) w[i] = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(data + i * 16)), order);
+        for (int step = 0; step < 16; ++step) {
+            __m128i& current = w[step & 3];
+            if (step >= 4) {
+                // w[step] from the four before it (current still holds w[step - 4]).
+                const __m128i previous = w[(step - 1) & 3];
+                current = _mm_sha256msg1_epu32(current, w[(step - 3) & 3]);
+                current = _mm_add_epi32(current, _mm_alignr_epi8(previous, w[(step - 2) & 3], 4));
+                current = _mm_sha256msg2_epu32(current, previous);
+            }
+            __m128i message = _mm_add_epi32(current, _mm_loadu_si128(reinterpret_cast<const __m128i*>(RoundConstants + step * 4)));
+            cdgh = _mm_sha256rnds2_epu32(cdgh, abef, message);
+            message = _mm_shuffle_epi32(message, 0x0E);
+            abef = _mm_sha256rnds2_epu32(abef, cdgh, message);
+        }
+        abef = _mm_add_epi32(abef, abefStart);
+        cdgh = _mm_add_epi32(cdgh, cdghStart);
+    }
+    const __m128i feba = _mm_shuffle_epi32(abef, 0x1B);
+    const __m128i dchg = _mm_shuffle_epi32(cdgh, 0xB1);
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(state), _mm_blend_epi16(feba, dchg, 0xF0));          // DCBA
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(state + 4), _mm_alignr_epi8(dchg, feba, 8));         // HGFE
+}
+#endif
+
+void Compress(std::uint32_t* state, const std::uint8_t* data, std::size_t blocks) {
+#ifdef LAUNCHER_AESNI
+    if (HasShaNi()) {
+        CompressShaNi(state, data, blocks);
+        return;
+    }
+#endif
+    CompressPlain(state, data, blocks);
+}
+
+}
+
+Sha256Stream::Sha256Stream()
+    : state_{0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19} {}
+
+void Sha256Stream::Update(std::span<const std::uint8_t> data) {
+    total_ += data.size();
+    if (pendingSize_ > 0) {
+        const std::size_t take = std::min(data.size(), pending_.size() - pendingSize_);
+        std::copy_n(data.begin(), take, pending_.begin() + static_cast<std::ptrdiff_t>(pendingSize_));
+        pendingSize_ += take;
+        data = data.subspan(take);
+        if (pendingSize_ < pending_.size()) return;
+        Compress(state_.data(), pending_.data(), 1);
+        pendingSize_ = 0;
+    }
+    const std::size_t blocks = data.size() / 64;
+    if (blocks > 0) Compress(state_.data(), data.data(), blocks);
+    data = data.subspan(blocks * 64);
+    std::copy(data.begin(), data.end(), pending_.begin());
+    pendingSize_ = data.size();
+}
+
+Digest Sha256Stream::Finish() {
+    const std::uint64_t bits = total_ * 8;
+    std::array<std::uint8_t, 72> tail{};
+    tail[0] = 0x80;
+    const std::size_t padding = (pendingSize_ < 56 ? 56 : 120) - pendingSize_;
+    for (int i = 0; i < 8; ++i) tail[padding + i] = static_cast<std::uint8_t>(bits >> (56 - 8 * i));
+    Update(std::span(tail.data(), padding + 8));
     Digest digest{};
-    calc_sha_256(digest.data(), data.data(), data.size());
+    for (int i = 0; i < 8; ++i) {
+        for (int j = 0; j < 4; ++j) digest[i * 4 + j] = static_cast<std::uint8_t>(state_[i] >> (24 - 8 * j));
+    }
     return digest;
+}
+
+Digest Sha256(std::span<const std::uint8_t> data) {
+    Sha256Stream stream;
+    stream.Update(data);
+    return stream.Finish();
 }
 
 Digest HmacSha256(std::span<const std::uint8_t> key, std::span<const std::uint8_t> data) {

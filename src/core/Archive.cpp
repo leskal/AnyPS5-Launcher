@@ -13,7 +13,9 @@
 #include <zarchive/zarchivewriter.h>
 
 #include "core/FileOps.hpp"
+#include "core/GameCheck.hpp"
 #include "core/Package.hpp"
+#include "core/PkgCrypto.hpp"
 #include "core/Utf8.hpp"
 
 namespace launcher {
@@ -51,6 +53,7 @@ struct PackItem {
     std::filesystem::path source;
     bool isDirectory = false;
     std::uint64_t size = 0;
+    Digest digest{};  // of the bytes packed, taken while packing
 };
 
 std::vector<PackItem> CollectFolder(const std::filesystem::path& folder) {
@@ -64,7 +67,7 @@ std::vector<PackItem> CollectFolder(const std::filesystem::path& folder) {
         const auto& item = *walker;
         const auto relative = ToUtf8(item.path().lexically_relative(folder).generic_u8string());
         if (item.is_symlink(error)) throw std::runtime_error(relative + " is a link; packing links is not supported");
-        PackItem entry{relative, item.path(), false, 0};
+        PackItem entry{relative, item.path(), false, 0, {}};
         for (const auto& component : FromUtf8(relative)) {
             if (!IsSafeArchiveName(ToUtf8(component))) throw std::runtime_error("\"" + relative + "\" has a name that can't be packed (only printable ASCII names that Windows accepts are supported)");
         }
@@ -93,17 +96,50 @@ struct WriterContext {
     bool failed = false;
 };
 
-void VerifyArchive(const std::filesystem::path& file, const std::vector<PackItem>& items) {
+// The new .zar read back from the disk, every file unpacked again and its SHA-256
+// compared with the one taken from the folder while packing.
+void VerifyArchive(const std::filesystem::path& file, const std::vector<PackItem>& items, JobControl& control) {
     const auto archive = ZarArchive::Open(file);
     for (const auto& item : items) {
+        ThrowIfCancelled(control);
         if (item.isDirectory) {
-            if (!archive->IsDirectory(item.relative)) throw std::runtime_error("verification failed: folder " + item.relative + " is missing from the archive");
+            if (!archive->IsDirectory(item.relative)) throw std::runtime_error("check failed: folder " + item.relative + " is missing from the .zar");
             continue;
         }
         const auto size = archive->FileSize(item.relative);
-        if (!size) throw std::runtime_error("verification failed: " + item.relative + " is missing from the archive");
-        if (*size != item.size) throw std::runtime_error("verification failed: " + item.relative + " has " + std::to_string(*size) + " bytes instead of " + std::to_string(item.size));
+        if (!size) throw std::runtime_error("check failed: " + item.relative + " is missing from the .zar");
+        if (*size != item.size) throw std::runtime_error("check failed: " + item.relative + " has " + std::to_string(*size) + " bytes in the .zar instead of " + std::to_string(item.size));
+        Sha256Stream sha;
+        for (std::uint64_t offset = 0; offset < item.size;) {
+            const auto amount = std::min<std::uint64_t>(item.size - offset, ChunkSize);
+            const auto bytes = archive->ReadRange(item.relative, offset, amount);
+            if (bytes.size() != amount) throw std::runtime_error("check failed: " + item.relative + " can't be read back from the .zar");
+            sha.Update(bytes);
+            offset += amount;
+            control.Advance(amount);
+            ThrowIfCancelled(control);
+        }
+        if (sha.Finish() != item.digest) throw std::runtime_error("check failed: " + item.relative + " in the .zar isn't the same as in the folder");
     }
+}
+
+// A file just written, read back from the disk: its SHA-256.
+Digest HashFile(const std::filesystem::path& path, std::uint64_t size, std::vector<std::uint8_t>& buffer, JobControl& control) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) throw std::runtime_error("check failed: " + ToUtf8(path) + " can't be opened");
+    Sha256Stream sha;
+    std::uint64_t read = 0;
+    while (true) {
+        ThrowIfCancelled(control);
+        stream.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
+        const auto got = static_cast<std::size_t>(stream.gcount());
+        sha.Update(std::span(buffer.data(), got));
+        read += got;
+        control.Advance(got);
+        if (got < buffer.size()) break;
+    }
+    if (read != size) throw std::runtime_error("check failed: " + ToUtf8(path) + " has " + std::to_string(read) + " bytes instead of " + std::to_string(size));
+    return sha.Finish();
 }
 
 struct ExtractItem {
@@ -111,6 +147,7 @@ struct ExtractItem {
     std::filesystem::path relative;
     bool isDirectory = false;
     std::uint64_t size = 0;
+    Digest digest{};  // of the bytes unpacked, taken while writing them
 };
 
 void CollectArchive(ZarArchive& archive, const std::string& directory, const std::filesystem::path& relative, std::vector<ExtractItem>& items, int depth) {
@@ -123,7 +160,7 @@ void CollectArchive(ZarArchive& archive, const std::string& directory, const std
             throw std::runtime_error("\"" + found->second + "\" and \"" + entry.name + "\" in \"" + directory + "\" differ only in letter case");
         }
         const auto childRelative = relative / FromUtf8(entry.name);
-        items.push_back({shown, childRelative, entry.isDirectory, entry.size});
+        items.push_back({shown, childRelative, entry.isDirectory, entry.size, {}});
         if (entry.isDirectory) CollectArchive(archive, shown, childRelative, items, depth + 1);
     }
 }
@@ -156,10 +193,10 @@ bool IsSafeArchiveName(std::string_view name) {
 void PackFolderToZar(const std::filesystem::path& folder, const std::filesystem::path& output, JobControl& control) {
     const auto partial = WithSuffix(output, ".partial");
     RequireAbsentOutputs(output, partial);
-    const auto items = CollectFolder(folder);
+    auto items = CollectFolder(folder);
     std::uint64_t total = 0;
     for (const auto& item : items) total += item.size;
-    control.SetTotal(total);
+    control.SetTotal(total * 2);  // packing, then reading it all back
     RequireFreeSpace(output.parent_path(), total);
 
     WriterContext context{partial, {}, false};
@@ -184,11 +221,12 @@ void PackFolderToZar(const std::filesystem::path& folder, const std::filesystem:
             };
             check();
             std::vector<char> buffer(ChunkSize);
-            for (const auto& item : items) {
+            for (auto& item : items) {
                 if (item.isDirectory) {
                     if (!writer.MakeDir(item.relative.c_str(), false)) throw std::runtime_error("cannot add folder " + item.relative);
                     continue;
                 }
+                Sha256Stream sha;
                 if (!writer.StartNewFile(item.relative.c_str())) throw std::runtime_error("cannot add " + item.relative);
                 std::ifstream source(item.source, std::ios::binary);
                 if (!source) throw std::runtime_error("cannot open " + ToUtf8(item.source));
@@ -198,17 +236,19 @@ void PackFolderToZar(const std::filesystem::path& folder, const std::filesystem:
                     source.read(buffer.data(), static_cast<std::streamsize>(amount));
                     if (static_cast<std::size_t>(source.gcount()) != amount) throw std::runtime_error(item.relative + " changed or could not be read while packing");
                     writer.AppendData(buffer.data(), amount);
+                    sha.Update(std::span(reinterpret_cast<const std::uint8_t*>(buffer.data()), amount));
                     remaining -= amount;
                     control.Advance(amount);
                     check();
                 }
+                item.digest = sha.Finish();
             }
             writer.Finalize();
             check();
         }
         context.stream.close();
         if (!context.stream) throw std::runtime_error("cannot finish writing " + ToUtf8(partial));
-        VerifyArchive(partial, items);
+        VerifyArchive(partial, items, control);
         RenameNew(partial, output);
     } catch (...) {
         context.stream.close();
@@ -227,8 +267,20 @@ void ExtractZarToFolder(const std::filesystem::path& archivePath, std::string_vi
     CollectArchive(*archive, root, {}, items, 0);
     std::uint64_t total = 0;
     for (const auto& item : items) total += item.size;
-    control.SetTotal(total);
     RequireFreeSpace(output.parent_path(), total);
+    std::error_code sizeError;
+    const auto archiveSize = std::filesystem::file_size(archivePath, sizeError);
+
+    // First the .zar against the SHA-256 stored in it, so a damaged archive never
+    // becomes a folder that looks fine.
+    {
+        control.SetTotal((sizeError ? 0 : archiveSize) + total * 2);  // the check, extracting, reading it all back
+        const auto report = CheckZar(archivePath, control, false);
+        for (const auto& problem : report.problems) {
+            if (problem.kind == FileFinding::Kind::ArchiveChanged) throw std::runtime_error(ToUtf8(archivePath.filename()) + " doesn't match the SHA-256 stored in it: it is damaged; nothing was extracted");
+            throw std::runtime_error(ToUtf8(archivePath.filename()) + " is damaged (" + (problem.detail.empty() ? std::string("can't be read") : problem.detail) + "); nothing was extracted");
+        }
+    }
 
     // Written straight into the final folder, like ZArchive does: renaming a just-written
     // folder fails while the antivirus is still scanning its files, which takes long for
@@ -248,7 +300,7 @@ void ExtractZarToFolder(const std::filesystem::path& archivePath, std::string_vi
             if (!note) throw std::runtime_error("cannot create " + ToUtf8(marker));
         }
         std::vector<std::uint8_t> buffer;
-        for (const auto& item : items) {
+        for (auto& item : items) {
             ThrowIfCancelled(control);
             const auto target = output / item.relative;
             if (item.isDirectory) {
@@ -257,10 +309,13 @@ void ExtractZarToFolder(const std::filesystem::path& archivePath, std::string_vi
             }
             std::ofstream file(target, std::ios::binary | std::ios::trunc);
             if (!file) throw std::runtime_error("cannot create " + ToUtf8(target));
+            Sha256Stream sha;
             std::uint64_t offset = 0;
             while (offset < item.size) {
                 const auto amount = std::min<std::uint64_t>(item.size - offset, ChunkSize);
                 buffer = archive->ReadRange(item.archivePath, offset, amount);
+                if (buffer.size() != amount) throw std::runtime_error("cannot read " + item.archivePath + " from the .zar");
+                sha.Update(buffer);
                 file.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
                 if (!file) throw std::runtime_error("cannot write " + ToUtf8(target));
                 offset += amount;
@@ -269,6 +324,15 @@ void ExtractZarToFolder(const std::filesystem::path& archivePath, std::string_vi
             }
             file.close();
             if (!file) throw std::runtime_error("cannot write " + ToUtf8(target));
+            item.digest = sha.Finish();
+        }
+        // Every file read back from the disk and compared with what was unpacked.
+        buffer.resize(ChunkSize);
+        for (const auto& item : items) {
+            if (item.isDirectory) continue;
+            if (HashFile(output / item.relative, item.size, buffer, control) != item.digest) {
+                throw std::runtime_error("check failed: " + ToUtf8(item.relative.generic_u8string()) + " isn't the same on the disk as in the .zar");
+            }
         }
         RemoveTree(marker);  // waits for the antivirus if it is reading it
     } catch (...) {

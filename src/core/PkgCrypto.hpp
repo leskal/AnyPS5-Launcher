@@ -16,6 +16,21 @@ namespace launcher {
 using Digest = std::array<std::uint8_t, 32>;
 
 Digest Sha256(std::span<const std::uint8_t> data);
+
+// SHA-256 over data given in pieces (a whole game's files). Uses the CPU's SHA
+// instructions when it has them: several times faster, so the disk sets the pace.
+class Sha256Stream {
+public:
+    Sha256Stream();
+    void Update(std::span<const std::uint8_t> data);
+    Digest Finish();
+
+private:
+    std::array<std::uint32_t, 8> state_;
+    std::array<std::uint8_t, 64> pending_{};
+    std::size_t pendingSize_ = 0;
+    std::uint64_t total_ = 0;
+};
 Digest HmacSha256(std::span<const std::uint8_t> key, std::span<const std::uint8_t> data);
 
 // AES-128-CBC decryption in place; data's size is a multiple of 16.
