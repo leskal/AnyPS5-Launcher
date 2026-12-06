@@ -2536,6 +2536,11 @@ msgstr ""
 msgid "Cancelling..."
 msgstr ""
 
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Step {0} of {1}: {2}"
+msgstr ""
+
 #, c-format
 #: src/app/Main.cpp
 msgid "Playing %s"
@@ -3280,6 +3285,22 @@ msgstr ""
 #, c-format
 #: src/app/Main.cpp
 msgid "SDL_CreateRenderer failed: %s"
+msgstr ""
+
+#: src/core/Archive.cpp
+msgid "packing"
+msgstr ""
+
+#: src/core/Archive.cpp
+msgid "comparing"
+msgstr ""
+
+#: src/core/Archive.cpp
+msgid "checking the .zar"
+msgstr ""
+
+#: src/core/Archive.cpp
+msgid "extracting"
 msgstr ""
 
 #: src/core/Diagnosis.cpp

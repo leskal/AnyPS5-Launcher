@@ -6542,6 +6542,12 @@ private:
             fraction = static_cast<float>(static_cast<double>(std::min(done, total)) / static_cast<double>(total));
             const std::string percent = std::to_string(static_cast<int>(fraction * 100.0f)) + "%";
             amount = total != 1000 ? FormatBytes(done) + " / " + FormatBytes(total) + "  \xC2\xB7  " + percent : percent;
+            // A task in steps: the step, and its own amount (the bar is still the whole task).
+            if (const int step = control.StepNumber(); step > 0 && control.StepCount() > 1) {
+                const auto stepTotal = control.StepTotal();
+                amount = Fmt(T("Step {0} of {1}: {2}"), {std::to_string(step), std::to_string(control.StepCount()), T(control.StepName())});
+                if (stepTotal > 0) amount += "  \xC2\xB7  " + FormatBytes(std::min(control.StepDone(), stepTotal)) + " / " + FormatBytes(stepTotal);
+            }
         } else {
             amount = T("Working...");
         }

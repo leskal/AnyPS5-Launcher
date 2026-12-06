@@ -14,6 +14,7 @@
 
 #include "core/FileOps.hpp"
 #include "core/GameCheck.hpp"
+#include "core/I18n.hpp"
 #include "core/Package.hpp"
 #include "core/PkgCrypto.hpp"
 #include "core/Utf8.hpp"
@@ -197,6 +198,7 @@ void PackFolderToZar(const std::filesystem::path& folder, const std::filesystem:
     std::uint64_t total = 0;
     for (const auto& item : items) total += item.size;
     control.SetTotal(total * 2);  // packing, then reading it all back
+    control.BeginStep(1, 2, N("packing"), total);
     RequireFreeSpace(output.parent_path(), total);
 
     WriterContext context{partial, {}, false};
@@ -248,6 +250,7 @@ void PackFolderToZar(const std::filesystem::path& folder, const std::filesystem:
         }
         context.stream.close();
         if (!context.stream) throw std::runtime_error("cannot finish writing " + ToUtf8(partial));
+        control.BeginStep(2, 2, N("comparing"), total);
         VerifyArchive(partial, items, control);
         RenameNew(partial, output);
     } catch (...) {
@@ -275,6 +278,7 @@ void ExtractZarToFolder(const std::filesystem::path& archivePath, std::string_vi
     // becomes a folder that looks fine.
     {
         control.SetTotal((sizeError ? 0 : archiveSize) + total * 2);  // the check, extracting, reading it all back
+        control.BeginStep(1, 3, N("checking the .zar"), sizeError ? 0 : archiveSize);
         const auto report = CheckZar(archivePath, control, false);
         for (const auto& problem : report.problems) {
             if (problem.kind == FileFinding::Kind::ArchiveChanged) throw std::runtime_error(ToUtf8(archivePath.filename()) + " doesn't match the SHA-256 stored in it: it is damaged; nothing was extracted");
@@ -299,6 +303,7 @@ void ExtractZarToFolder(const std::filesystem::path& archivePath, std::string_vi
             note << "AnyPS5 Launcher is extracting " << ToUtf8(archivePath.filename()) << " here. If this file stays, the conversion was cut off: delete the folder.\n";
             if (!note) throw std::runtime_error("cannot create " + ToUtf8(marker));
         }
+        control.BeginStep(2, 3, N("extracting"), total);
         std::vector<std::uint8_t> buffer;
         for (auto& item : items) {
             ThrowIfCancelled(control);
@@ -327,6 +332,7 @@ void ExtractZarToFolder(const std::filesystem::path& archivePath, std::string_vi
             item.digest = sha.Finish();
         }
         // Every file read back from the disk and compared with what was unpacked.
+        control.BeginStep(3, 3, N("comparing"), total);
         buffer.resize(ChunkSize);
         for (const auto& item : items) {
             if (item.isDirectory) continue;

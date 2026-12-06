@@ -58,6 +58,11 @@ TEST(PacksFolderAndExtractsItBackIdentically) {
     CHECK(std::filesystem::is_regular_file(zar));
     CHECK(!std::filesystem::exists(temp.Path() / "games" / "Round Trip.zar.partial"));
     CHECK_EQ(pack.Done(), pack.Total());
+    // In steps: packing, then comparing, each with the folder's own size.
+    CHECK_EQ(pack.StepNumber(), 2);
+    CHECK_EQ(pack.StepCount(), 2);
+    CHECK_EQ(pack.StepDone(), pack.StepTotal());
+    CHECK_EQ(pack.StepTotal() * 2, pack.Total());
 
     const auto scan = launcher::Scan({.roots = {temp.Path() / "games"}});
     CHECK_EQ(scan.games.size(), std::size_t{2});
@@ -70,6 +75,9 @@ TEST(PacksFolderAndExtractsItBackIdentically) {
     CheckTree(out, tree);
     CHECK(std::filesystem::is_directory(out / "EmptyFolder"));
     CHECK_EQ(extract.Done(), extract.Total());
+    CHECK_EQ(extract.StepNumber(), 3);
+    CHECK_EQ(extract.StepDone(), extract.StepTotal());
+    CHECK_EQ(extract.StepTotal() * 2 + std::filesystem::file_size(zar), extract.Total());
 }
 
 TEST(ADamagedZarIsNotExtracted) {
