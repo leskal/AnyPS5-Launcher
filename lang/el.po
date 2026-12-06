@@ -3720,3 +3720,11 @@ msgstr ". Ένας φάκελος που βγήκε από αυτό το .zar, �
 #: src/app/Main.cpp
 msgid "Save fingerprint"
 msgstr "Αποθήκευση αποτυπώματος"
+
+#: src/app/Main.cpp
+msgid "SELF and ELF"
+msgstr "SELF και ELF"
+
+#: src/app/Main.cpp
+msgid ".zar and folder"
+msgstr ".zar και φάκελος"

@@ -6427,44 +6427,52 @@ private:
                               ToUtf8(FingerprintFolderFor(game, layout_.library)) + T(", so the next check lists what changed since."))) {
             StartCheckFiles(game);
         }
-        {
-            std::string reason = busy;
-            if (reason.empty() && game.format != PackageFormat::Folder) reason = T("The files are inside the archive; Install unwraps them while extracting");
-            if (reason.empty() && game.executable.kind != ExecutableKind::Self && game.modules.self == 0) reason = T("eboot.bin and the modules are already ELF");
-            if (MenuRow(T("Convert SELF to ELF"), MenuGlyph::Convert, reason,
-                           T("First stores the originals in ") + ToUtf8(OriginalsZipFor(game, layout_.library)) + T(", with their MD5, and checks the zip.\n"
-                           "Then replaces eboot.bin, the SELF modules (sce_module, sce_modules, prx, the title's module folders) and extra executables with their ELF.\n"
-                           "Same conversion as AnyPS5's unwrap_self.py. Install needs this done first."))) {
-                StartConvertSelf(game);
+        // SELF and ELF: converting the game's executables, and putting the originals back.
+        if (BeginMenuGroup(T("SELF and ELF"), MenuGlyph::Convert)) {
+            {
+                std::string reason = busy;
+                if (reason.empty() && game.format != PackageFormat::Folder) reason = T("The files are inside the archive; Install unwraps them while extracting");
+                if (reason.empty() && game.executable.kind != ExecutableKind::Self && game.modules.self == 0) reason = T("eboot.bin and the modules are already ELF");
+                if (MenuRow(T("Convert SELF to ELF"), MenuGlyph::Convert, reason,
+                               T("First stores the originals in ") + ToUtf8(OriginalsZipFor(game, layout_.library)) + T(", with their MD5, and checks the zip.\n"
+                               "Then replaces eboot.bin, the SELF modules (sce_module, sce_modules, prx, the title's module folders) and extra executables with their ELF.\n"
+                               "Same conversion as AnyPS5's unwrap_self.py. Install needs this done first."))) {
+                    StartConvertSelf(game);
+                }
             }
-        }
-        {
-            const auto zip = OriginalsZipFor(game, layout_.library);
-            std::string reason = busy;
-            if (reason.empty() && game.format != PackageFormat::Folder) reason = T("Only for game folders");
-            if (reason.empty() && !PathExists(zip)) reason = T("No ") + FileName(zip) + T(" in ") + ToUtf8(zip.parent_path());
-            if (MenuRow(T("Restore original SELF files"), MenuGlyph::Restore, reason, T("Puts every file from ") + FileName(zip) + T(" back, each checked against its MD5, then deletes the zip."))) {
-                StartRestoreOriginals(game);
+            {
+                const auto zip = OriginalsZipFor(game, layout_.library);
+                std::string reason = busy;
+                if (reason.empty() && game.format != PackageFormat::Folder) reason = T("Only for game folders");
+                if (reason.empty() && !PathExists(zip)) reason = T("No ") + FileName(zip) + T(" in ") + ToUtf8(zip.parent_path());
+                if (MenuRow(T("Restore original SELF files"), MenuGlyph::Restore, reason, T("Puts every file from ") + FileName(zip) + T(" back, each checked against its MD5, then deletes the zip."))) {
+                    StartRestoreOriginals(game);
+                }
             }
+            EndMenuGroup();
         }
-        {
-            const auto output = FolderOutputFor(game);
-            std::string reason = busy;
-            if (reason.empty() && game.format != PackageFormat::Zar) reason = T("This game is already a folder");
-            if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
-            if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the archive");
-            if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
-            if (MenuRow(T("Convert .zar to folder"), MenuGlyph::Convert, reason, T("First checks the .zar against the SHA-256 stored in it, then extracts to ") + ToUtf8(output) +
-                                                   T(" and reads every file back to compare. The .zar is kept."))) StartExtract(game, output);
-        }
-        {
-            const auto output = ZarOutputFor(game);
-            std::string reason = busy;
-            if (reason.empty() && game.format != PackageFormat::Folder) reason = T("This game is already a .zar");
-            if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
-            if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the folder");
-            if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
-            if (MenuRow(T("Convert folder to .zar"), MenuGlyph::Convert, reason, T("Packs into ") + ToUtf8(output) + T(", then unpacks every file from it again to compare with the folder. The folder is kept."))) StartPack(game, output);
+        // .zar and folder: one into the other.
+        if (BeginMenuGroup(T(".zar and folder"), MenuGlyph::Install)) {
+            {
+                const auto output = FolderOutputFor(game);
+                std::string reason = busy;
+                if (reason.empty() && game.format != PackageFormat::Zar) reason = T("This game is already a folder");
+                if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
+                if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the archive");
+                if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
+                if (MenuRow(T("Convert .zar to folder"), MenuGlyph::Convert, reason, T("First checks the .zar against the SHA-256 stored in it, then extracts to ") + ToUtf8(output) +
+                                                       T(" and reads every file back to compare. The .zar is kept."))) StartExtract(game, output);
+            }
+            {
+                const auto output = ZarOutputFor(game);
+                std::string reason = busy;
+                if (reason.empty() && game.format != PackageFormat::Folder) reason = T("This game is already a .zar");
+                if (reason.empty() && !game.home.empty()) reason = T("Remove the install first");
+                if (reason.empty() && PathExists(output)) reason = FileName(output) + T(" already exists next to the folder");
+                if (reason.empty() && PathExists(std::filesystem::path(output) += ".partial")) reason = FileName(output) + T(".partial is left from a conversion that was cut off; delete it first");
+                if (MenuRow(T("Convert folder to .zar"), MenuGlyph::Convert, reason, T("Packs into ") + ToUtf8(output) + T(", then unpacks every file from it again to compare with the folder. The folder is kept."))) StartPack(game, output);
+            }
+            EndMenuGroup();
         }
             ImGui::PopStyleVar();
         KeepMenuInWindow();

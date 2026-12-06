@@ -2442,6 +2442,10 @@ msgid ", so the next check lists what changed since."
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "SELF and ELF"
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "The files are inside the archive; Install unwraps them while extracting"
 msgstr ""
 
@@ -2478,6 +2482,10 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid " back, each checked against its MD5, then deletes the zip."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid ".zar and folder"
 msgstr ""
 
 #: src/app/Main.cpp
