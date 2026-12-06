@@ -150,3 +150,53 @@ TEST(Ps5AndPs4GamesFolders) {
     settings.ps4GamesFolder = (temp.Path() / "Games").string();
     CHECK(launcher::GameFolders(settings) == (std::vector<std::filesystem::path>{temp.Path() / "Games"}));
 }
+
+TEST(TheWindowOpensWhereItWasOrFitsTheScreen) {
+    using launcher::PlaceWindow;
+    using launcher::SavedWindow;
+    const std::vector<launcher::ScreenArea> laptop{{0, 0, 1366, 728}};
+    // First start: 1280x800 at 125% is too big for a small laptop screen.
+    auto placed = PlaceWindow(std::nullopt, laptop, 1600, 1000);
+    CHECK_EQ(placed.width, 1229);
+    CHECK_EQ(placed.height, 655);
+    CHECK_EQ(placed.x, (1366 - 1229) / 2);
+    CHECK_EQ(placed.y, (728 - 655) / 2);
+    // On a big screen the default size stays.
+    placed = PlaceWindow(std::nullopt, {{0, 0, 2560, 1400}}, 1600, 1000);
+    CHECK_EQ(placed.width, 1600);
+    CHECK_EQ(placed.x, 480);
+
+    // Where it was, as it was.
+    const std::vector<launcher::ScreenArea> two{{0, 0, 1920, 1040}, {1920, 0, 2560, 1400}};
+    placed = PlaceWindow(SavedWindow{2100, 100, 1500, 900, true}, two, 1280, 800);
+    CHECK_EQ(placed.x, 2100);
+    CHECK_EQ(placed.width, 1500);
+    CHECK(placed.maximized);
+    // Half off the screen: moved onto it.
+    placed = PlaceWindow(SavedWindow{1500, 500, 1000, 800, false}, {{0, 0, 1920, 1040}}, 1280, 800);
+    CHECK_EQ(placed.x, 920);
+    CHECK_EQ(placed.y, 240);
+    // Bigger than the screen it is on now: made to fit.
+    placed = PlaceWindow(SavedWindow{0, 0, 2500, 1400, false}, laptop, 1280, 800);
+    CHECK_EQ(placed.width, 1366);
+    CHECK_EQ(placed.height, 728);
+    // On a screen that is gone: the first start's place.
+    placed = PlaceWindow(SavedWindow{2100, 100, 1500, 900, false}, laptop, 1280, 800);
+    CHECK_EQ(placed.width, 1229);
+    CHECK_EQ(placed.x, (1366 - 1229) / 2);
+}
+
+TEST(TheWindowPlaceIsSavedWithTheSettings) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    SaveSettings(file, settings);
+    CHECK(!LoadSettings(file).settings.window.has_value());
+    settings.window = launcher::SavedWindow{-1200, 40, 1400, 860, true};
+    SaveSettings(file, settings);
+    const auto window = LoadSettings(file).settings.window;
+    CHECK(window.has_value());
+    CHECK_EQ(window->x, -1200);
+    CHECK_EQ(window->height, 860);
+    CHECK(window->maximized);
+}

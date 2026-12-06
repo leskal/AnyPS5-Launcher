@@ -73,6 +73,17 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     ReadString(*document, "language", result.settings.language, result.error);
     ReadString(*document, "syncFolder", result.settings.syncFolder, result.error);
     ReadString(*document, "view", result.settings.view, result.error);
+    if (const auto found = document->find("window"); found != document->end() && found->is_object()) {
+        SavedWindow window;
+        bool good = true;
+        for (const auto& [key, target] : {std::pair{"x", &window.x}, std::pair{"y", &window.y}, std::pair{"width", &window.width}, std::pair{"height", &window.height}}) {
+            const auto value = found->find(key);
+            if (value == found->end() || !value->is_number_integer()) good = false;
+            else *target = value->get<int>();
+        }
+        if (const auto value = found->find("maximized"); value != found->end() && value->is_boolean()) window.maximized = value->get<bool>();
+        if (good && window.width > 0 && window.height > 0) result.settings.window = window;
+    }
     if (result.settings.view != "home") result.settings.view = "grid";
     if (result.settings.theme != "dark" && result.settings.theme != "light") result.settings.theme = "system";
     for (const auto& [key, target] : {std::pair<const char*, bool*>{"onlineInfo", &result.settings.onlineInfo},
@@ -153,8 +164,53 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     else document.erase("intelFlag");
     if (settings.windowsFlag) document["windowsFlag"] = *settings.windowsFlag;
     else document.erase("windowsFlag");
+    if (settings.window) {
+        document["window"] = {{"x", settings.window->x}, {"y", settings.window->y}, {"width", settings.window->width},
+                              {"height", settings.window->height}, {"maximized", settings.window->maximized}};
+    }
     document.erase("python");
     WriteFileAtomically(file, document.dump(4) + "\n");
+}
+
+SavedWindow PlaceWindow(const std::optional<SavedWindow>& saved, const std::vector<ScreenArea>& screens, int defaultWidth, int defaultHeight) {
+    if (screens.empty()) return saved.value_or(SavedWindow{0, 0, defaultWidth, defaultHeight, false});
+    if (saved && saved->width > 0 && saved->height > 0) {
+        // The screen showing most of it.
+        const ScreenArea* best = nullptr;
+        long long bestArea = 0;
+        int bestWide = 0, bestTall = 0;
+        for (const auto& screen : screens) {
+            const int wide = std::min(saved->x + saved->width, screen.x + screen.width) - std::max(saved->x, screen.x);
+            const int tall = std::min(saved->y + saved->height, screen.y + screen.height) - std::max(saved->y, screen.y);
+            if (wide <= 0 || tall <= 0) continue;
+            const long long area = static_cast<long long>(wide) * tall;
+            if (area > bestArea) {
+                best = &screen;
+                bestArea = area;
+                bestWide = wide;
+                bestTall = tall;
+            }
+        }
+        // Enough of it to see and grab.
+        if (best != nullptr && bestWide >= 160 && bestTall >= 100) {
+            SavedWindow placed = *saved;
+            placed.width = std::min(placed.width, best->width);
+            placed.height = std::min(placed.height, best->height);
+            placed.x = std::clamp(placed.x, best->x, best->x + best->width - placed.width);
+            placed.y = std::clamp(placed.y, best->y, best->y + best->height - placed.height);
+            return placed;
+        }
+    }
+    // The first start (or a place no longer on any screen): the default size, at most
+    // nine tenths of the screen, in its middle.
+    const auto& screen = screens.front();
+    SavedWindow placed;
+    placed.width = std::min(defaultWidth, screen.width * 9 / 10);
+    placed.height = std::min(defaultHeight, screen.height * 9 / 10);
+    placed.x = screen.x + (screen.width - placed.width) / 2;
+    placed.y = screen.y + (screen.height - placed.height) / 2;
+    placed.maximized = saved && saved->maximized;
+    return placed;
 }
 
 std::filesystem::path EffectiveLibrary(const Settings& settings, const std::filesystem::path& launcherFolder) {

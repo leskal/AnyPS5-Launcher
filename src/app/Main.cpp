@@ -8187,15 +8187,50 @@ int main(int argc, char** argv) {
     // Rounded pictures are drawn with an anti-aliased edge whose texture coordinates go
     // a hair past 0..1; the default (wrap there) would paint the opposite edge as a thin line.
     SDL_SetRenderTextureAddressMode(renderer, SDL_TEXTURE_ADDRESS_CLAMP, SDL_TEXTURE_ADDRESS_CLAMP);
-    // After an update the new launcher opens where the old one was.
-    if (const auto placement = launcher::ParseWindowArgument(arguments)) {
-        SDL_SetWindowSize(window, placement->width, placement->height);
-        SDL_SetWindowPosition(window, placement->x, placement->y);
-        if (placement->maximized) SDL_MaximizeWindow(window);
-    } else {
-        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    // Where the window opens: after an update, where the old one was; else where it was
+    // when it last closed; on the first start, a size that fits the screen.
+    const auto settingsFile = launcher::FromUtf8([] {
+        const char* base = SDL_GetBasePath();
+        return std::string(base != nullptr ? base : "");
+    }()) / launcher::SettingsFileName;
+    {
+        std::optional<launcher::SavedWindow> wanted = launcher::LoadSettings(settingsFile).settings.window;
+        if (const auto placement = launcher::ParseWindowArgument(arguments)) {
+            wanted = launcher::SavedWindow{placement->x, placement->y, placement->width, placement->height, placement->maximized};
+        }
+        std::vector<launcher::ScreenArea> screens;
+        int count = 0;
+        if (SDL_DisplayID* displays = SDL_GetDisplays(&count)) {
+            // The main screen first: the first start opens there.
+            const SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+            for (int pass = 0; pass < 2; ++pass) {
+                for (int i = 0; i < count; ++i) {
+                    if ((displays[i] == primary) != (pass == 0)) continue;
+                    SDL_Rect area{};
+                    if (SDL_GetDisplayUsableBounds(displays[i], &area)) screens.push_back({area.x, area.y, area.w, area.h});
+                }
+            }
+            SDL_free(displays);
+        }
+        const auto placed = launcher::PlaceWindow(wanted, screens, static_cast<int>(1280 * scale), static_cast<int>(800 * scale));
+        SDL_SetWindowSize(window, placed.width, placed.height);
+        SDL_SetWindowPosition(window, placed.x, placed.y);
+        if (placed.maximized) SDL_MaximizeWindow(window);
     }
     SDL_ShowWindow(window);
+    // The window's place and size while it is neither maximized nor minimized: what is
+    // saved when it closes, so a maximized window comes back to its own size when restored.
+    launcher::SavedWindow normal;
+    const auto noteNormal = [&] {
+        if (SDL_GetWindowFlags(window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN)) return;
+        SDL_GetWindowPosition(window, &normal.x, &normal.y);
+        SDL_GetWindowSize(window, &normal.width, &normal.height);
+    };
+    noteNormal();
+    if (normal.width == 0) {
+        SDL_GetWindowPosition(window, &normal.x, &normal.y);
+        SDL_GetWindowSize(window, &normal.width, &normal.height);
+    }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -8223,6 +8258,7 @@ int main(int argc, char** argv) {
                 ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT && app.CloseRequested()) done = true;
                 if (event.type == SDL_EVENT_SYSTEM_THEME_CHANGED) app.ThemeChanged();
+                if ((event.type == SDL_EVENT_WINDOW_MOVED || event.type == SDL_EVENT_WINDOW_RESIZED) && event.window.windowID == SDL_GetWindowID(window)) noteNormal();
                 if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window) && app.CloseRequested()) done = true;
             }
             app.Tick();
@@ -8243,6 +8279,18 @@ int main(int argc, char** argv) {
             ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
             SDL_RenderPresent(renderer);
         }
+    }
+
+    // Where the window was, for the next start.
+    try {
+        auto loaded = launcher::LoadSettings(settingsFile);
+        // Only into a settings file there is: a first start closed before setting up stays a first start.
+        if (loaded.existed && loaded.error.empty() && normal.width > 0 && normal.height > 0) {
+            normal.maximized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+            loaded.settings.window = normal;
+            launcher::SaveSettings(settingsFile, loaded.settings);
+        }
+    } catch (const std::exception&) {
     }
 
     ImGui_ImplSDLRenderer3_Shutdown();

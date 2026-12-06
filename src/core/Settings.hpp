@@ -9,6 +9,30 @@ namespace launcher {
 
 inline constexpr const char* SettingsFileName = "anyps5-launcher.json";
 
+// The launcher window's place and size when it last closed (its size before it was
+// maximized, if it was).
+struct SavedWindow {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    bool maximized = false;
+};
+
+// A screen's usable area (without the taskbar), in the same units as SavedWindow.
+struct ScreenArea {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+};
+
+// Where the window opens. The saved place when enough of it is on one of the screens
+// (a screen unplugged since can't hide it), made no bigger than that screen and moved
+// onto it; otherwise, as on the first start, the default size, made to fit the first
+// screen, in its middle.
+SavedWindow PlaceWindow(const std::optional<SavedWindow>& saved, const std::vector<ScreenArea>& screens, int defaultWidth, int defaultHeight);
+
 struct Settings {
     std::string anyps5Folder;   // the chosen AnyPS5 version's folder
     std::string anyps5Version;  // its id in <launcher>/anyps5/versions.json
@@ -28,6 +52,7 @@ struct Settings {
     std::string syncFolder;        // saves shared with other PCs; empty: off
     std::string view = "grid";     // "grid" or "home" (a row of tiles)
     bool checkUpdates = true;      // look for a newer launcher at start
+    std::optional<SavedWindow> window;  // where the window was when it last closed
     // Relink games with AnyPS5's --to-intel. Unset: on for an Intel CPU, off otherwise.
     std::optional<bool> intelFlag;
     // Relink games with AnyPS5's --windows. Unset: on in the Windows launcher, off in the Linux one.
