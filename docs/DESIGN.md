@@ -2,7 +2,7 @@
 
 A desktop frontend for [AnyPS5](https://github.com/boykopovar/AnyPS5): it lists the user's PS5 games, converts each one with the AnyPS5 relinker, launches it, and keeps the player's saves, trophies and settings in one place.
 
-Status: implemented are the game scanner, the settings file, profiles, installing games with the relinker, launching them in their profile's run folder, and the right-click conversions (SELF to ELF, `.zar` to folder, folder to `.zar`). The AnyPS5 version manager is implemented too. The trophy viewer and the launcher's own updater are still plans; sections marked *(planned)* describe them.
+Status: implemented are the game scanner (a main games folder and an optional PS4 one), the settings file, profiles, installing games with the relinker, launching them in their profile's run folder, the right-click conversions (SELF to ELF, `.zar` to folder, folder to `.zar`), the AnyPS5 version manager with per-game pins, the trophy viewer with in-game trophy cards, controls, game settings, store info, save backups and sync, and the launcher's own updater on Windows and Linux. What is still open is listed under "Not done" in each section and under "Still to verify on Windows".
 
 ## Principles
 
@@ -62,28 +62,34 @@ The relinker's ordinary stdout is human text with no stability promise: show it 
 
 The launcher makes no links of any kind: no hard links, junctions or symbolic links. Files are only moved (renamed, or copied and deleted across drives) or extracted.
 
-Both default to folders beside the launcher (`library\`, `userdata\`), so a fresh launcher folder is self-contained. Planned: `<launcherdata>\anyps5\<source>\<tag>\` for AnyPS5 versions the launcher downloads itself.
+Both default to folders beside the launcher (`library\`, `userdata\`), so a fresh launcher folder is self-contained. AnyPS5 versions the launcher downloads itself go to `anyps5\<owner>\<repo>\<tag>\` beside the launcher (see "AnyPS5 versions").
 
 Settings live in `anyps5-launcher.json` next to the launcher's `.exe`, so the launcher is portable. That folder must be writable: don't install the launcher under `Program Files`. Today the file holds:
 
 | Key | Meaning |
 |---|---|
 | `anyps5Folder` | AnyPS5 clone with a full build, or an extracted release (see "Finding AnyPS5") |
-| `gamesFolder` | the folder scanned for games |
+| `gamesFolder` | the main folder scanned for games |
+| `ps4GamesFolder` | optional second folder for PS4 games; empty means none |
+| `anyps5Version` | the chosen AnyPS5 version (see "AnyPS5 versions") |
+| `ps4TrophyKey` | the user's own PS4 trophy key, for PS4 trophy texts; absent when not set |
+| `syncFolder` | the save sync folder; empty means no sync |
 | `libraryFolder` | empty means `library\` beside the launcher |
 | `userdataFolder` | empty means `userdata\` beside the launcher |
 | `profile` | the current profile |
 | `version` | file format version, currently 1 |
 
+It also keeps the launcher's own preferences: `theme`, `language`, `view`, `window`, `onlineInfo`, `trophyPopups`, `trophySound`, `trophyPosition`, `trophyAnimation`, `hideWhilePlaying`, `checkUpdates`, `intelFlag`, `windowsFlag`, `lastBackupFile` and `lastBackupTime`.
+
 A profile's own settings are in `profiles\<profile>\profile.json`: `name` and `language` (empty, `auto` or 0 to 30, passed as `ANYPS5_LANGUAGE`). Profile names become folder names, so characters Windows forbids are refused; non-Latin names are fine.
 
 Saving rewrites the file atomically (temporary file, then rename) and keeps keys it doesn't know. An unreadable file is reported at the top of the window and replaced on the next save.
 
-Planned: more than one games folder. Scans never write to games folders; only the conversions below do, and only when the user asks.
+There are two games folders: `gamesFolder` and the optional `ps4GamesFolder` (Settings > Library), both shown in one library (`GameFolders` in `src/core/Settings.cpp`). When one lies inside the other, only the wider one is scanned. Packages installed from a `.pkg` go to the PS4 folder for PS4 games when it is set, and to the main folder otherwise. Scans never write to games folders; only the conversions below do, and only when the user asks.
 
 Rules:
 
-- The library and userdata folders must not be inside the games folder (Settings refuses to save that), and scans skip them anyway: a converted game's `app0\` holds both `eboot.bin` and `sce_sys\param.json` and would be listed again.
+- The library and userdata folders must not be inside either games folder (Settings refuses to save that), and scans skip them anyway: a converted game's `app0\` holds both `eboot.bin` and `sce_sys\param.json` and would be listed again.
 - Keep userdata on the same drive as the games, so saves are renamed in and out for each run rather than copied.
 
 ## Who owns what
@@ -221,7 +227,7 @@ Implemented in `src/core/AnyPS5.cpp`. The AnyPS5 folder can be:
 
 The list shows "Reinstall" with a reason when the game's content version changed, or when AnyPS5's relinker revision differs from the one that converted it.
 
-Not done yet: an "extract fully" switch for `.zar` games, and pinning a game to an AnyPS5 version.
+Not done yet: an "extract fully" switch for `.zar` games. Pinning a game to an AnyPS5 version is done (see "Version pins" under "Around the launcher").
 
 Some games won't run from an archive: listing a folder that exists both on disk and in the archive is still unsupported. Each game gets an "extract fully" switch, and the list remembers which mode last worked. AnyPS5's `fix/libc-app0-zar-reads` branch extends archive reads to `fopen`, `access`, APR and `sceNgs2ParseWaveformFile`.
 
@@ -284,9 +290,9 @@ Text language: the profile's console language mapped as AnyPS5 maps it (0 `ja-JP
 - Locked hidden trophies show "Hidden trophy" unless "Show hidden trophies" is ticked.
 - The launcher never writes the unlock files: AnyPS5 stops a game on a damaged line.
 
-**While playing** (Settings → "Trophies while playing", on by default): the launcher polls the running game's `_trophy` folder twice a second. That file is AnyPS5's documented record (`docs/user/USAGE.md`, "unlock is stored in `_trophy/<user id>_<service label>.txt`"), written at the moment of the unlock. Each unlock that wasn't there when the game started gets a card: a small borderless, always-on-top window that can't take focus (`SDL_WINDOW_NOT_FOCUSABLE`, shown without activation), slid in at the top centre of the game's largest window (found through the job object on Windows; the primary display otherwise) for six seconds, with the trophy's icon, grade cup, name and description, and an optional two-note chime made in code. Several unlocks queue. The card has its own SDL renderer and ImGui context. It shows over windowed and borderless full-screen games (AnyPS5's full screen is `SDL_WINDOW_FULLSCREEN_DESKTOP`).
+**While playing** (Settings → "Trophies while playing", on by default): the launcher polls the running game's `_trophy` folder twice a second. That file is AnyPS5's documented record (`docs/user/USAGE.md`, "unlock is stored in `_trophy/<user id>_<service label>.txt`"), written at the moment of the unlock. Each unlock that wasn't there when the game started gets a card: a small borderless, always-on-top window that can't take focus (`SDL_WINDOW_NOT_FOCUSABLE`, shown without activation), shown at the top centre of the game's largest window by default (found through the job object on Windows; the primary display otherwise) for six seconds, with the trophy's icon, grade cup, name and description, and an optional two-note chime made in code. Settings chooses the corner or edge (`trophyPosition`: top or bottom, left, centre or right) and how it comes and goes (`trophyAnimation`: slide, fade or none). Several unlocks queue. The card has its own SDL renderer and ImGui context. It shows over windowed and borderless full-screen games (AnyPS5's full screen is `SDL_WINDOW_FULLSCREEN_DESKTOP`).
 
-Not done: PS4-style (`libSceNpTrophy`) trophy data.
+**PS4 games** keep their list in `sce_sys/trophy/trophyNN.trp` (`ReadTrp`, `ParsePs4TrophyXml`): PNG icons and encrypted XML (`.ESFM`). The XML's key comes from the user's own PS4 trophy key (`ps4TrophyKey`, 32 hex digits, Settings > Games); the launcher doesn't include one. Without it the list shows only how many trophies there are.
 
 ## Artwork
 
@@ -327,7 +333,7 @@ Download:
 
 At start, when no usable version is chosen, the launcher asks whether to download the latest official release, or to open the versions window. Selecting another version re-reads it (`relinker --version`, `titles.json`); games relinked with a different revision show "Reinstall" with the reason.
 
-Not done: per-game pinning, checking for updates in the background, release lists beyond the first 30, and the launcher updating itself. Anonymous GitHub API use is limited to 60 requests an hour per IP; the error says so when it's hit.
+Not done: checking for new AnyPS5 releases in the background, and release lists beyond the first 30. Per-game pinning and the launcher's own updates are done (see "Around the launcher"). Anonymous GitHub API use is limited to 60 requests an hour per IP; the error says so when it's hit.
 
 ## Store info (implemented)
 
@@ -335,7 +341,7 @@ Not done: per-game pinning, checking for updates in the background, release list
 
 From the game itself: the content ID (`param.json` `contentId`, `param.sfo` `CONTENT_ID`), whose prefix gives the region (EP Europe, UP USA, JP Japan, HP Asia, KP Korea), and `sce_sys/changeinfo/changeinfo.xml` (`<changes app_ver="...">`), read by the scanner from folders and `.zar` alike. The note matching the game's version is shown, the rest folded.
 
-From PROSPEROPatches.com, for the selected game only and only when "Look up game updates online" is on (default):
+From PROSPEROPatches.com for PS5 titles, or ORBISPatches.com for PS4 titles (where each update also carries its notes), for the selected game only and only when "Look up game updates online" is on (default):
 
 1. `GET https://prosperopatches.com/<titleId>`: the page gives publisher, region, content ID and a per-title key (`#dynpatch data-key`). A 404 means the site doesn't list the title.
 2. `POST https://prosperopatches.com/api/internal/loadpatches` with `{"titleid":..,"key":..}`: the update list (`content_ver`, `filesize`, `required_firmware`, `import_date`, `is_latest`).
@@ -356,7 +362,7 @@ This is the site's own internal endpoint, not a published API, so it may change;
 - **Version pins** (`versions.json` `pins`: title ID → version id). Install, Play's per-title flags, the Reinstall check and reports use the pinned version (read once with `LoadAnyPS5`); removing a version drops its pins. **Reinstall all** queues every installed game whose `relinkerVersion` differs from its version's, and installs them one per job.
 - **Save sync** (`src/core/SaveSync.cpp`): `<sync folder>/<profile>/<serial>/_sd|_sd_mem|_trophy`. The side whose newest file is newer (by more than 2 s, for FAT and network shares) wins. Pull runs as a job before Play; push after the run. What is replaced is zipped first: the local saves as `<stamp>-before-sync.zip`, the folder's as `<stamp>-sync-folder.zip`, both in the profile's save backups. Copies keep file times and go through `<folder>.partial`.
 - **Links** (`src/core/LaunchLinks.cpp`): `anyps5://play/<ID>`, `anyps5://game/<ID>`, and `--play <ID>` / `--game <ID>`. At start the launcher registers the scheme for the current user (`HKCU\Software\Classes\anyps5`, only when it doesn't already point at this exe). A named mutex per launcher folder keeps one launcher: a second one writes `anyps5-launcher.request` beside the exe, brings the first to the front and exits; the first reads the file twice a second.
-- **Self-update** (`src/core/SelfUpdate.cpp`): releases of `leskal/AnyPS5-Launcher` with `anyps5-launcher-<tag>-windows-x64.zip`. The zip is checked against GitHub's size and SHA-256, unpacked with the system `tar` into `<launcher>/update/<tag>/` in the background as soon as the check finds it (its own thread, not the job queue). The update window shows the release's notes (Markdown made plain by `ReleaseNoteLines`). **Restart now**, or closing the launcher, renames the running exe to `.old` (Windows allows that) and copies the new one in; on restart the new one gets `--updated`, `--window=x,y,w,h[,max]` and `--game <serial>`, waits for the old one to release the single-instance mutex, and opens in the same place on the same game. The next start deletes the `.old` and the update folder. `.github/workflows/release.yml` builds the zip with WinLibs GCC 15 for each `v*` tag whose number matches `project(... VERSION)`, runs the tests and publishes the release.
+- **Self-update** (`src/core/SelfUpdate.cpp`, checked at start unless Settings > Launcher turns `checkUpdates` off): releases of `leskal/AnyPS5-Launcher` with `anyps5-launcher-<tag>-windows-x64.zip` (Linux: `anyps5-launcher-<tag>-linux-x64.tar.gz`). The zip is checked against GitHub's size and SHA-256, unpacked with the system `tar` into `<launcher>/update/<tag>/` in the background as soon as the check finds it (its own thread, not the job queue). The update window shows the release's notes (Markdown made plain by `ReleaseNoteLines`). **Restart now**, or closing the launcher, renames the running exe to `.old` (Windows allows that) and copies the new one in; on restart the new one gets `--updated`, `--window=x,y,w,h[,max]` and `--game <serial>`, waits for the old one to release the single-instance mutex, and opens in the same place on the same game. The next start deletes the `.old` and the update folder. `.github/workflows/release.yml` builds the zip with WinLibs GCC 15 (and the Linux archive on Ubuntu 22.04) for each `v*` tag whose number matches `project(... VERSION)`, runs the tests and publishes the release.
 - **Issues**: `https://github.com/boykopovar/AnyPS5/issues/new?title=…&body=…` with the game, version, system, changed settings and the diagnosis, redacted; the report file is for the log.
 - **First-start setup** replaces opening Settings when there was no settings file. **Home view** is `settings.view = "home"`.
 
