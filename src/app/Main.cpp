@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -1351,6 +1352,33 @@ public:
             StartBackupAllSaves(FromUtf8(backupPick_));
             backupPick_.clear();
         }
+        // A backup zip to restore from: what it holds, read off the window's thread.
+        if (!restorePick_.empty() && !Picker().IsOpen()) {
+            const auto path = FromUtf8(restorePick_);
+            restorePick_.clear();
+            restoreReader_.Start([path] {
+                RestorePlan plan;
+                plan.zip = path;
+                try {
+                    plan.games = ReadSavesBackup(path);
+                } catch (const std::exception& failure) {
+                    plan.error = ReadableText(failure.what());
+                }
+                return plan;
+            });
+        }
+        if (auto plan = restoreReader_.Take()) {
+            restorePlan_ = std::move(*plan);
+            restorePlan_->chosen.assign(restorePlan_->games.size(), true);
+            for (const auto& game : restorePlan_->games) {
+                // Into the profile of the same name when there is one, else this one.
+                if (!restorePlan_->into.contains(game.profile)) {
+                    const bool exists = std::find(profiles_.begin(), profiles_.end(), game.profile) != profiles_.end();
+                    restorePlan_->into[game.profile] = exists ? game.profile : layout_.profile;
+                }
+            }
+            openRestore_ = true;
+        }
         if (!exportPick_.empty() && !Picker().IsOpen()) {
             ExportGameSettings(FromUtf8(exportPick_));
             exportPick_.clear();
@@ -1414,6 +1442,28 @@ public:
                 }
                 downloaded_.reset();
             }
+            // A backup or restore changes what the summary counts.
+            if (backupMade_ || restoreDone_) savesSummary_.reset();
+            if (backupMade_) {
+                if (outcome->succeeded && *backupMade_) {
+                    settings_.lastBackupFile = ToUtf8(**backupMade_);
+                    settings_.lastBackupTime = UnixNow();
+                    draft_.lastBackupFile = settings_.lastBackupFile;
+                    draft_.lastBackupTime = settings_.lastBackupTime;
+                    try {
+                        SaveSettings(settingsFile_, settings_);
+                    } catch (const std::exception&) {
+                    }
+                }
+                backupMade_.reset();
+            }
+            if (restoreDone_) {
+                if (outcome->succeeded) {
+                    profiles_ = ListProfiles(layout_.userdata);  // a restore may have made one
+                    rescanWanted_ = true;
+                }
+                restoreDone_ = false;
+            }
             if (checkResult_) {
                 if (outcome->succeeded && *checkResult_) {
                     filesCheck_ = std::move(**checkResult_);
@@ -1475,6 +1525,7 @@ public:
         DrawLauncherUpdate();
         DrawPackageDialog();
         DrawFilesCheck();
+        DrawRestoreDialog();
         DrawCloseConfirm();
         // Options on a controller opens Settings when nothing else is open.
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !session_) OpenSettings();
@@ -1946,10 +1997,279 @@ private:
         if (job_.Busy() || session_) return;
         if (target.extension() != ".zip") target += ".zip";
         const auto profiles = backupAllProfiles_ ? profiles_ : std::vector<std::string>{layout_.profile};
-        job_.Start(T("Back up saves"), true, [userdata = layout_.userdata, profiles, target](JobControl& control) {
+        backupMade_ = std::make_shared<std::optional<std::filesystem::path>>();
+        job_.Start(T("Back up saves"), true, [userdata = layout_.userdata, profiles, target, made = backupMade_](JobControl& control) {
             const auto result = BackUpAllSaves(userdata, profiles, target, control);
+            *made = target;
             return T("Saves of ") + std::to_string(result.games) + (result.games == 1 ? T(" game") : T(" games")) +
                    (result.profiles > 1 ? T(" from ") + std::to_string(result.profiles) + T(" profiles") : std::string()) + T(" in ") + ToUtf8(target);
+        });
+    }
+
+    // ---- Backup and restore of every game's saves ----
+
+    // A small box with an arrow going up (out of it) or down (into it).
+    void BoxArrow(ImVec2 at, float size, bool up, ImU32 ink) {
+        auto* draw = ImGui::GetWindowDrawList();
+        const float line = std::max(1.5f, size * 0.08f);
+        const ImVec2 c(at.x + size * 0.5f, at.y + size * 0.5f);
+        const float r = size * 0.5f;
+        draw->AddRect(ImVec2(c.x - r * 0.85f, c.y - r * 0.05f), ImVec2(c.x + r * 0.85f, c.y + r * 0.85f), ink, r * 0.2f, 0, line);
+        const float tip = up ? c.y - r * 0.95f : c.y + r * 0.45f;
+        const float tail = up ? c.y + r * 0.45f : c.y - r * 0.95f;
+        const float wing = up ? r * 0.38f : -r * 0.38f;
+        draw->AddLine(ImVec2(c.x, tail), ImVec2(c.x, tip), ink, line);
+        draw->AddLine(ImVec2(c.x - r * 0.38f, tip + wing), ImVec2(c.x, tip), ink, line);
+        draw->AddLine(ImVec2(c.x + r * 0.38f, tip + wing), ImVec2(c.x, tip), ink, line);
+    }
+
+    void DrawBackupCard() {
+        const float s = scale_;
+        const auto& style = ImGui::GetStyle();
+        // How much there is, for the profile or for every profile: counted again when
+        // the choice changes, or after a backup or restore.
+        if ((!savesSummary_ || savesSummary_->all != backupAllProfiles_) && !savesCounter_.Running()) {
+            const bool all = backupAllProfiles_;
+            const auto profiles = all ? profiles_ : std::vector<std::string>{layout_.profile};
+            savesCounter_.Start([all, profiles, userdata = layout_.userdata] { return SummaryCount{all, SummarizeSaves(userdata, profiles)}; });
+            savesSummary_.reset();
+        }
+        if (auto counted = savesCounter_.Take()) savesSummary_ = *counted;
+
+        CardBlock("backup", [&](float inner) {
+            // What there is to back up, and when it last was.
+            const std::string mine = T("This profile (") + layout_.profile + ")";
+            const std::string all = T("All profiles (") + std::to_string(profiles_.size()) + ")";
+            const char* labels[] = {mine.c_str(), all.c_str()};
+            int scope = backupAllProfiles_ ? 1 : 0;
+            if (Segmented("backup-scope", labels, 2, scope)) backupAllProfiles_ = scope == 1;
+            ImGui::Spacing();
+            std::string counted;
+            if (!savesSummary_ || savesSummary_->all != backupAllProfiles_) {
+                counted = T("Counting...");
+            } else if (savesSummary_->summary.games == 0) {
+                counted = backupAllProfiles_ ? T("No profile has saves yet") : T("This profile has no saves yet");
+            } else {
+                const auto& summary = savesSummary_->summary;
+                counted = (summary.games == 1 ? std::string(T("1 game")) : Fmt(T("{0} games"), {std::to_string(summary.games)})) + "  \xC2\xB7  " + FormatBytes(summary.bytes);
+                if (backupAllProfiles_) counted += "  \xC2\xB7  " + (summary.profiles == 1 ? std::string(T("1 profile")) : Fmt(T("{0} profiles"), {std::to_string(summary.profiles)}));
+            }
+            ImGui::TextUnformatted(counted.c_str());
+            if (!settings_.lastBackupFile.empty()) {
+                const auto file = FromUtf8(settings_.lastBackupFile);
+                std::error_code error;
+                const bool there = std::filesystem::exists(file, error);
+                ImGui::TextColored(there ? Dim : Amber, "%s",
+                                   (T("Last backup: ") + LocalDate(settings_.lastBackupTime) + "  \xC2\xB7  " + ToUtf8(file.filename()) + (there ? "" : T(" (no longer there)"))).c_str());
+                if (there) {
+                    ImGui::SameLine();
+                    if (ImGui::TextLink(T("Show"))) OpenPath(file.parent_path());
+                }
+            } else {
+                ImGui::TextColored(Amber, "%s", T("No backup made yet"));
+            }
+            ImGui::Spacing();
+            ImGui::Spacing();
+
+            // The two things to do: back up, restore.
+            const float gap = style.ItemSpacing.x * 1.5f;
+            const float half = (inner - gap) * 0.5f;
+            const float pad = 14.0f * s;
+            const float textWidth = half - pad * 2;
+            const char* backupNote = T("Every game's saves and trophies in one zip, a folder per profile and game. Keep it anywhere: another drive, a USB stick, the cloud.");
+            const char* restoreNote = T("Puts saves back from a backup zip, the games you choose. What each game has now is kept in its own backups first, so a restore can be undone.");
+            const float noteHeight = std::max(ImGui::CalcTextSize(backupNote, nullptr, false, textWidth).y, ImGui::CalcTextSize(restoreNote, nullptr, false, textWidth).y);
+            const bool blocked = job_.Busy() || session_ != nullptr || Picker().IsOpen() || restoreReader_.Running();
+            const auto tile = [&](const char* id, bool up, const char* title, const char* note, const char* button, bool primary) {
+                bool pressed = false;
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, WindowColor);
+                ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f * s);
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
+                ImGui::BeginChild(id, ImVec2(half, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+                const float icon = ImGui::GetFontSize() * 1.5f;
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + icon * 1.5f, at.y + icon * 1.5f), ImGui::GetColorU32(Fade(Accent, 0.18f)), 8.0f * s);
+                BoxArrow(ImVec2(at.x + icon * 0.25f, at.y + icon * 0.25f), icon, up, ImGui::GetColorU32(Accent));
+                ImGui::SetCursorScreenPos(ImVec2(at.x + icon * 1.5f + 10.0f * s, at.y + (icon * 1.5f - ImGui::GetFontSize() * 1.15f) * 0.5f));
+                ImGui::PushFont(nullptr, style.FontSizeBase * 1.15f);
+                ImGui::TextUnformatted(title);
+                ImGui::PopFont();
+                ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + icon * 1.5f + 8.0f * s));
+                const ImVec2 noteAt = ImGui::GetCursorScreenPos();
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
+                ImGui::TextColored(Dim, "%s", note);
+                ImGui::PopTextWrapPos();
+                ImGui::SetCursorScreenPos(ImVec2(noteAt.x, noteAt.y + noteHeight + 12.0f * s));
+                ImGui::BeginDisabled(blocked);
+                if (primary) {
+                    pressed = PrimaryButton(button, ImVec2(textWidth, ImGui::GetFrameHeight() * 1.2f));
+                } else {
+                    ImGui::PushStyleColor(ImGuiCol_Button, CardHover);
+                    pressed = ImGui::Button(button, ImVec2(textWidth, ImGui::GetFrameHeight() * 1.2f));
+                    ImGui::PopStyleColor();
+                }
+                ImGui::EndDisabled();
+                ImGui::EndChild();
+                ImGui::PopStyleVar(2);
+                ImGui::PopStyleColor();
+                return pressed;
+            };
+            if (tile("##backup-tile", true, T("Back up"), backupNote, T("Back up to a zip..."), true)) {
+                std::string day = LocalDate(UnixNow()).substr(0, 10);
+                backupPick_ = T("AnyPS5 saves ") + (backupAllProfiles_ ? std::string(T("all profiles")) : layout_.profile) + " " + day + ".zip";
+                Picker().SaveFile(window_, &backupPick_, T("Zip archive"), "zip");
+            }
+            ImGui::SameLine(0, gap);
+            if (tile("##restore-tile", false, T("Restore"), restoreNote, T("Restore from a zip..."), false)) {
+                Picker().OpenFile(window_, &restorePick_, T("Zip archive"), "zip");
+            }
+            if (session_ != nullptr) {
+                ImGui::TextColored(Dim, "%s", T("After the game closes: its saves are with it while it runs."));
+            } else if (job_.Busy() && (job_.Title().rfind(T("Back up saves"), 0) == 0 || job_.Title().rfind(T("Restore saves"), 0) == 0)) {
+                ImGui::TextColored(Dim, "%s", job_.Title().rfind(T("Back up saves"), 0) == 0 ? T("Backing up...") : T("Restoring..."));
+            } else if (restoreReader_.Running()) {
+                ImGui::TextColored(Dim, "%s", T("Reading the backup..."));
+            }
+        });
+    }
+
+    // What a backup zip holds, the games to put back and the profile each goes to.
+    void DrawRestoreDialog() {
+        if (openRestore_) {
+            ImGui::OpenPopup("###restore-saves");
+            openRestore_ = false;
+        }
+        if (!restorePlan_) return;
+        const auto& style = ImGui::GetStyle();
+        const float s = scale_;
+        const float font = ImGui::GetFontSize();
+        const auto* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowSize(ImVec2(std::min(font * 42.0f, viewport->WorkSize.x - 40.0f * s), 0));
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * s, 20.0f * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f * s);
+        const bool open = ImGui::BeginPopupModal("###restore-saves", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::PopStyleVar(2);
+        if (!open) {
+            restorePlan_.reset();
+            return;
+        }
+        auto& plan = *restorePlan_;
+        bool close = DialogHeader(T("Restore saves"), ToUtf8(plan.zip.filename()).c_str());
+        ImGui::PushTextWrapPos(0.0f);
+        int chosen = 0;
+        if (!plan.error.empty()) {
+            ImGui::TextColored(Red, "%s", (T("Can't restore from it: ") + plan.error).c_str());
+        } else {
+            std::error_code error;
+            const auto written = std::filesystem::last_write_time(plan.zip, error);
+            if (!error) {
+                const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::clock_cast<std::chrono::system_clock>(written).time_since_epoch()).count();
+                ImGui::TextColored(Dim, "%s", (T("Made ") + LocalDate(seconds)).c_str());
+            }
+            ImGui::TextColored(Dim, "%s", T("Each game you choose gets the backup's saves and trophies. What it has now is kept in its own backups first."));
+            ImGui::Dummy(ImVec2(0, 4.0f * s));
+
+            // The games, a group per profile in the zip.
+            const float listHeight = std::min(font * 20.0f, static_cast<float>(plan.games.size() + plan.into.size()) * ImGui::GetFrameHeightWithSpacing() + static_cast<float>(plan.into.size()) * 6.0f * s + style.WindowPadding.y * 2);
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, Card);
+            ImGui::BeginChild("##restore-games", ImVec2(0, listHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+            std::string current;
+            for (std::size_t index = 0; index < plan.games.size(); ++index) {
+                const auto& game = plan.games[index];
+                ImGui::PushID(static_cast<int>(index));
+                if (game.profile != current) {
+                    current = game.profile;
+                    if (index > 0) ImGui::Dummy(ImVec2(0, 6.0f * s));
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted((T("Profile ") + game.profile).c_str());
+                    ImGui::SameLine();
+                    ImGui::TextColored(Dim, "%s", T("into"));
+                    ImGui::SameLine();
+                    // Into which profile here: an existing one, or a new one of the zip's name.
+                    auto& into = plan.into[game.profile];
+                    ImGui::SetNextItemWidth(font * 11.0f);
+                    const bool exists = std::find(profiles_.begin(), profiles_.end(), into) != profiles_.end();
+                    const std::string shown = exists ? into : into + T(" (new)");
+                    if (ImGui::BeginCombo("##into", shown.c_str())) {
+                        for (const auto& profile : profiles_) {
+                            if (ImGui::Selectable(profile.c_str(), profile == into)) into = profile;
+                        }
+                        if (std::find(profiles_.begin(), profiles_.end(), game.profile) == profiles_.end()) {
+                            if (ImGui::Selectable((game.profile + T(" (new)")).c_str(), into == game.profile)) into = game.profile;
+                        }
+                        ImGui::EndCombo();
+                    }
+                    // All or none of the profile's games.
+                    ImGui::SameLine();
+                    bool every = true;
+                    for (std::size_t other = 0; other < plan.games.size(); ++other) {
+                        if (plan.games[other].profile == game.profile && !plan.chosen[other]) every = false;
+                    }
+                    if (ImGui::TextLink(every ? T("None") : T("All"))) {
+                        for (std::size_t other = 0; other < plan.games.size(); ++other) {
+                            if (plan.games[other].profile == game.profile) plan.chosen[other] = !every;
+                        }
+                    }
+                }
+                bool on = plan.chosen[index];
+                // The game's name from the library, when it's there.
+                std::string name = game.serial;
+                for (const auto& entry : result_.games) {
+                    if (entry.metadata.titleId == game.serial && !entry.metadata.name.empty()) {
+                        name = entry.metadata.name;
+                        break;
+                    }
+                }
+                if (ImGui::Checkbox(("##game" + std::to_string(index)).c_str(), &on)) plan.chosen[index] = on;
+                ImGui::SameLine();
+                ImGui::TextUnformatted(name.c_str());
+                ImGui::SameLine();
+                std::string facts = name != game.serial ? game.serial + "  \xC2\xB7  " : std::string();
+                facts += game.saves && game.trophies ? T("saves and trophies") : game.saves ? T("saves") : T("trophies");
+                facts += "  \xC2\xB7  " + FormatBytes(game.size);
+                ImGui::TextColored(Dim, "%s", facts.c_str());
+                if (plan.chosen[index]) ++chosen;
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+            if (job_.Busy()) ImGui::TextColored(Amber, "%s", T("Another task is running; restore when it ends."));
+            if (session_ != nullptr) ImGui::TextColored(Amber, "%s", T("After the game closes: its saves are with it while it runs."));
+        }
+        ImGui::PopTextWrapPos();
+
+        ImGui::Dummy(ImVec2(0, 10.0f * s));
+        const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
+        const std::string go = chosen == 1 ? std::string(T("Restore 1 game")) : Fmt(T("Restore {0} games"), {std::to_string(chosen)});
+        const float buttonWidth = std::max(font * 8.0f, ImGui::CalcTextSize(go.c_str()).x + style.FramePadding.x * 4);
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
+        if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+        ImGui::SameLine();
+        ImGui::BeginDisabled(chosen == 0 || job_.Busy() || session_ != nullptr || !plan.error.empty());
+        if (PrimaryButton(go.c_str(), ImVec2(buttonWidth, buttonHeight))) {
+            std::vector<RestoreChoice> choices;
+            for (std::size_t index = 0; index < plan.games.size(); ++index) {
+                if (plan.chosen[index]) choices.push_back({plan.games[index], plan.into[plan.games[index].profile]});
+            }
+            StartRestore(plan.zip, std::move(choices));
+            close = true;
+        }
+        ImGui::EndDisabled();
+        if (close) {
+            ImGui::CloseCurrentPopup();
+            restorePlan_.reset();
+        }
+        ImGui::EndPopup();
+    }
+
+    void StartRestore(std::filesystem::path zip, std::vector<RestoreChoice> choices) {
+        if (job_.Busy() || session_) return;
+        restoreDone_ = true;
+        job_.Start(T("Restore saves"), true, [userdata = layout_.userdata, zip, choices](JobControl& control) {
+            const int restored = RestoreFromBackup(userdata, zip, choices, control);
+            return restored == 1 ? std::string(T("Restored the saves of 1 game; what it had is in its backups"))
+                                 : Fmt(T("Restored the saves of {0} games; what they had is in their backups"), {std::to_string(restored)});
         });
     }
 
@@ -7819,36 +8139,8 @@ private:
                 if (draft_.syncFolder.empty()) ImGui::TextColored(Dim, "%s", T("Off"));
                 else ImGui::TextColored(Green, "%s", T("On: saves of each profile go to <folder>\\<profile>\\<title ID>"));
             });
-            GroupLabel(T("Backup"));
-            CardBlock("allsaves", [&](float) {
-                ImGui::TextUnformatted(T("Back up saves to a zip"));
-                ImGui::TextColored(Dim, "%s",
-                                   T("One zip with the saves and trophies of every game, in a folder per profile and game (<profile>\\<title ID>\\_sd, _sd_mem, _trophy), "
-                                   "the same layout as a game's own backups. Keep it anywhere: another drive, a USB stick, the cloud."));
-                ImGui::Spacing();
-                const std::string mine = T("This profile (") + layout_.profile + ")";
-                const std::string all = T("All profiles (") + std::to_string(profiles_.size()) + ")";
-                const char* labels[] = {mine.c_str(), all.c_str()};
-                int scope = backupAllProfiles_ ? 1 : 0;
-                if (Segmented("backup-scope", labels, 2, scope)) backupAllProfiles_ = scope == 1;
-                ImGui::Spacing();
-                ImGui::BeginDisabled(job_.Busy() || session_ != nullptr || Picker().IsOpen());
-                if (PrimaryButton(T("Back up to a zip..."))) {
-                    std::string day = LocalDate(UnixNow()).substr(0, 10);
-                    backupPick_ = T("AnyPS5 saves ") + (backupAllProfiles_ ? std::string(T("all profiles")) : layout_.profile) + " " + day + ".zip";
-                    Picker().SaveFile(window_, &backupPick_, T("Zip archive"), "zip");
-                }
-                ImGui::EndDisabled();
-                if (session_ != nullptr) {
-                    ImGui::SameLine();
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextColored(Dim, "%s", T("After the game closes: its saves are with it while it runs."));
-                } else if (job_.Busy() && job_.Title().rfind(T("Back up saves"), 0) == 0) {
-                    ImGui::SameLine();
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextColored(Dim, "%s", T("Backing up..."));
-                }
-            });
+            GroupLabel(T("Backup and restore"));
+            DrawBackupCard();
             break;
         case SettingsPage::Playing:
             ToggleRow("hide", T("Minimize the launcher"), T("Once the game's window shows. It comes back when the game ends."), &draft_.hideWhilePlaying);
@@ -8168,6 +8460,26 @@ private:
     Background<GameFacts> factsLoader_;
     std::string exportPick_;
     std::string backupPick_;          // where Back up to a zip writes
+    std::string restorePick_;         // the zip Restore reads
+    std::shared_ptr<std::optional<std::filesystem::path>> backupMade_;
+    bool restoreDone_ = false;
+    // What the profiles have saved, for the backup card: counted off the window's thread.
+    struct SummaryCount {
+        bool all = false;
+        SavesSummary summary;
+    };
+    Background<SummaryCount> savesCounter_;
+    std::optional<SummaryCount> savesSummary_;
+    struct RestorePlan {
+        std::filesystem::path zip;
+        std::vector<BackupGame> games;
+        std::string error;
+        std::vector<bool> chosen;
+        std::map<std::string, std::string> into;  // profile in the zip -> profile here
+    };
+    Background<RestorePlan> restoreReader_;
+    std::optional<RestorePlan> restorePlan_;
+    bool openRestore_ = false;
     bool backupAllProfiles_ = false;
     bool showTrophyKey_ = false;
     std::string importPick_;

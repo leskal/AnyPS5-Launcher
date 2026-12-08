@@ -260,6 +260,182 @@ msgid " in "
 msgstr ""
 
 #: src/app/Main.cpp
+msgid "This profile ("
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "All profiles ("
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Counting..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "No profile has saves yet"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "This profile has no saves yet"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "1 game"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} games"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "1 profile"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} profiles"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Last backup: "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid " (no longer there)"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Show"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "No backup made yet"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Every game's saves and trophies in one zip, a folder per profile and game. Keep it anywhere: another drive, a USB stick, the cloud."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Puts saves back from a backup zip, the games you choose. What each game has now is kept in its own backups first, so a restore can be undone."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Back up"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Back up to a zip..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "AnyPS5 saves "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "all profiles"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Zip archive"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Restore"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Restore from a zip..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "After the game closes: its saves are with it while it runs."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Restore saves"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Backing up..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Restoring..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Reading the backup..."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Can't restore from it: "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Made "
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Each game you choose gets the backup's saves and trophies. What it has now is kept in its own backups first."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "into"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid " (new)"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "None"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "All"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "saves and trophies"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "saves"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "trophies"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Another task is running; restore when it ends."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Restore 1 game"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Restore {0} games"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Cancel"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Restored the saves of 1 game; what it had is in its backups"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Restored the saves of {0} games; what they had is in their backups"
+msgstr ""
+
+#: src/app/Main.cpp
 msgid "SELF to ELF: "
 msgstr ""
 
@@ -404,10 +580,6 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid "Another task is running; install when it ends."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Cancel"
 msgstr ""
 
 #: src/app/Main.cpp
@@ -1744,10 +1916,6 @@ msgstr ""
 msgid "No backups yet."
 msgstr ""
 
-#: src/app/Main.cpp
-msgid "Restore"
-msgstr ""
-
 #, c-format
 #: src/app/Main.cpp
 msgid "Put the saves and trophies of %s back?"
@@ -1855,10 +2023,6 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid "Can't delete"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "All"
 msgstr ""
 
 #: src/app/Main.cpp
@@ -3134,47 +3298,7 @@ msgid "On: saves of each profile go to <folder>\\<profile>\\<title ID>"
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Backup"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Back up saves to a zip"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "One zip with the saves and trophies of every game, in a folder per profile and game (<profile>\\<title ID>\\_sd, _sd_mem, _trophy), the same layout as a game's own backups. Keep it anywhere: another drive, a USB stick, the cloud."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "This profile ("
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "All profiles ("
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Back up to a zip..."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "AnyPS5 saves "
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "all profiles"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Zip archive"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "After the game closes: its saves are with it while it runs."
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "Backing up..."
+msgid "Backup and restore"
 msgstr ""
 
 #: src/app/Main.cpp
@@ -3211,10 +3335,6 @@ msgstr ""
 
 #: src/app/Main.cpp
 msgid "Fade in"
-msgstr ""
-
-#: src/app/Main.cpp
-msgid "None"
 msgstr ""
 
 #: src/app/Main.cpp

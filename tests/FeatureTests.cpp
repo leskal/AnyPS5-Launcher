@@ -281,6 +281,66 @@ TEST(AllSavesGoInOneZip) {
     CHECK(!std::filesystem::exists(temp.Path() / "out" / "saves.zip.partial"));
 }
 
+TEST(ABackupZipIsReadAndRestoredGameByGame) {
+    fixture::TempDir temp;
+    const auto userdata = temp.Path() / "userdata";
+    launcher::Layout player{userdata, temp.Path() / "library", "Player"};
+    launcher::Layout guest{userdata, temp.Path() / "library", "Guest"};
+    launcher::CreateProfile(player);
+    WriteText(player.Saves("PPSA00001") / "_sd" / "SAVE0" / "data", "one");
+    WriteText(player.Trophies("PPSA00002") / "1_0.txt", "3 63000000000000000\n");
+    WriteText(guest.Saves("PPSA00001") / "_sd_mem" / "mem.bin", "guest");
+    launcher::JobControl control;
+    const auto zip = temp.Path() / "saves.zip";
+    launcher::BackUpAllSaves(userdata, {"Guest", "Player"}, zip, control);
+
+    // What it holds.
+    const auto games = launcher::ReadSavesBackup(zip);
+    CHECK_EQ(games.size(), std::size_t{3});
+    CHECK_EQ(games[0].profile, std::string("Guest"));
+    CHECK_EQ(games[0].serial, std::string("PPSA00001"));
+    CHECK(games[0].saves && !games[0].trophies);
+    CHECK_EQ(games[2].serial, std::string("PPSA00002"));
+    CHECK(!games[2].saves && games[2].trophies);
+    CHECK_EQ(games[1].size, std::uint64_t{3});
+
+    // Played on since: the restore puts the backup's back, and keeps what was there.
+    WriteText(player.Saves("PPSA00001") / "_sd" / "SAVE0" / "data", "later");
+    WriteText(player.Saves("PPSA00001") / "_sd" / "SAVE1" / "data", "new slot");
+    launcher::JobControl restore;
+    CHECK_EQ(launcher::RestoreFromBackup(userdata, zip, {{games[1], "Player"}}, restore), 1);
+    CHECK_EQ(ReadText(player.Saves("PPSA00001") / "_sd" / "SAVE0" / "data"), std::string("one"));
+    CHECK(!std::filesystem::exists(player.Saves("PPSA00001") / "_sd" / "SAVE1"));
+    CHECK_EQ(launcher::ListSaveBackups(player, "PPSA00001").size(), std::size_t{1});
+    CHECK_EQ(restore.Done(), restore.Total());
+
+    // Into another profile, one that doesn't exist yet: it is made.
+    launcher::JobControl into;
+    CHECK_EQ(launcher::RestoreFromBackup(userdata, zip, {{games[0], "Friend"}, {games[2], "Friend"}}, into), 2);
+    const launcher::Layout friendLayout{userdata, {}, "Friend"};
+    CHECK(std::filesystem::exists(friendLayout.ProfileFile()));
+    CHECK_EQ(ReadText(friendLayout.Saves("PPSA00001") / "_sd_mem" / "mem.bin"), std::string("guest"));
+    CHECK(std::filesystem::exists(friendLayout.Trophies("PPSA00002") / "1_0.txt"));
+
+    // A game's own backup is read too: its folders say which profile and game.
+    const auto own = launcher::ListSaveBackups(player, "PPSA00001").front().file;
+    const auto ownGames = launcher::ReadSavesBackup(own);
+    CHECK_EQ(ownGames.size(), std::size_t{1});
+    CHECK_EQ(ownGames[0].profile, std::string("Player"));
+    CHECK_EQ(ownGames[0].serial, std::string("PPSA00001"));
+    CHECK_EQ(ownGames[0].prefix, std::string());
+
+    // Any other zip isn't a backup.
+    const auto other = temp.Path() / "other.zip";
+    {
+        launcher::ZipWriter writer(other);
+        const std::string text = "hello";
+        writer.AddBytes("readme.txt", std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+        writer.Finish();
+    }
+    CHECK_THROWS(launcher::ReadSavesBackup(other));
+}
+
 TEST(ReleaseNotesBecomePlainLines) {
     const auto lines = launcher::ReleaseNoteLines(
         "## What's Changed\r\n* **Faster** Game settings by [leskal](https://github.com/leskal)\r\n- Fix uninstall\r\n\r\n\r\n"

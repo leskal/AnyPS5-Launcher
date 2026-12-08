@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -57,6 +58,8 @@ struct Settings {
     std::string view = "grid";     // "grid" or "home" (a row of tiles)
     bool checkUpdates = true;      // look for a newer launcher at start
     std::optional<SavedWindow> window;  // where the window was when it last closed
+    std::string lastBackupFile;          // the last zip "Back up" made, and when
+    std::int64_t lastBackupTime = 0;
     // Relink games with AnyPS5's --to-intel. Unset: on for an Intel CPU, off otherwise.
     std::optional<bool> intelFlag;
     // Relink games with AnyPS5's --windows. Unset: on in the Windows launcher, off in the Linux one.

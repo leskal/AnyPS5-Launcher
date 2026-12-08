@@ -46,6 +46,14 @@ struct AllSavesBackup {
 AllSavesBackup BackUpAllSaves(const std::filesystem::path& userdata, const std::vector<std::string>& profiles, const std::filesystem::path& target,
                               JobControl& control);
 
+// How much the given profiles have saved: for the backup's summary.
+struct SavesSummary {
+    int profiles = 0;  // that have anything saved
+    int games = 0;
+    std::uint64_t bytes = 0;
+};
+SavesSummary SummarizeSaves(const std::filesystem::path& userdata, const std::vector<std::string>& profiles);
+
 // True when the profile has anything saved for the game.
 bool HasSaves(const Layout& layout, std::string_view serial);
 
@@ -58,6 +66,36 @@ std::vector<SaveBackup> ListSaveBackups(const Layout& layout, std::string_view s
 // Puts a backup's saves and trophies in place of the current ones, after backing
 // those up first (returned, or nullopt when there was nothing to keep). Every
 // file is checked against its CRC-32 before anything current is replaced.
-std::optional<std::filesystem::path> RestoreSaves(const Layout& layout, std::string_view serial, const std::filesystem::path& backup, JobControl& control);
+// prefix: where the game's _sd, _sd_mem and _trophy are in the zip ("" for a
+// game's own backup, "<profile>/<title ID>/" in a zip of every game's).
+std::optional<std::filesystem::path> RestoreSaves(const Layout& layout, std::string_view serial, const std::filesystem::path& backup, JobControl& control,
+                                                  std::string_view prefix = {});
+
+// What a backup zip holds: one entry per profile and game.
+struct BackupGame {
+    std::string profile;  // as in the zip
+    std::string serial;
+    std::string prefix;   // the game's folder in the zip ("" for a game's own backup)
+    bool saves = false;
+    bool trophies = false;
+    std::uint64_t files = 0;
+    std::uint64_t size = 0;
+};
+
+// Reads a zip that BackUpAllSaves made (<profile>/<title ID>/_sd, ...), or a game's
+// own backup (<userdata>/backups/<profile>/<title ID>/<date>.zip with _sd, ... at its
+// top, the profile and title ID taken from its folders). Throws for any other zip.
+std::vector<BackupGame> ReadSavesBackup(const std::filesystem::path& zip);
+
+// A game of a backup to put back, and the profile it goes to.
+struct RestoreChoice {
+    BackupGame game;
+    std::string intoProfile;
+};
+
+// Restores each chosen game in turn, as RestoreSaves (current saves kept in the
+// game's own backups first). A profile that doesn't exist yet is made. Returns how
+// many games were restored.
+int RestoreFromBackup(const std::filesystem::path& userdata, const std::filesystem::path& zip, const std::vector<RestoreChoice>& choices, JobControl& control);
 
 }

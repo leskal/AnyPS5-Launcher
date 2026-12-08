@@ -3805,3 +3805,135 @@ msgstr "Ένα δείγμα τροπαίου"
 #: src/app/Main.cpp
 msgid "This is how a trophy card looks"
 msgstr "Έτσι φαίνεται μια κάρτα τροπαίου"
+
+#: src/app/Main.cpp
+msgid "Counting..."
+msgstr "Μέτρηση..."
+
+#: src/app/Main.cpp
+msgid "No profile has saves yet"
+msgstr "Κανένα προφίλ δεν έχει ακόμα αποθηκεύσεις"
+
+#: src/app/Main.cpp
+msgid "This profile has no saves yet"
+msgstr "Αυτό το προφίλ δεν έχει ακόμα αποθηκεύσεις"
+
+#: src/app/Main.cpp
+msgid "1 game"
+msgstr "1 παιχνίδι"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} games"
+msgstr "{0} παιχνίδια"
+
+#: src/app/Main.cpp
+msgid "1 profile"
+msgstr "1 προφίλ"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "{0} profiles"
+msgstr "{0} προφίλ"
+
+#: src/app/Main.cpp
+msgid "Last backup: "
+msgstr "Τελευταίο αντίγραφο: "
+
+#: src/app/Main.cpp
+msgid " (no longer there)"
+msgstr " (δεν υπάρχει πια)"
+
+#: src/app/Main.cpp
+msgid "Show"
+msgstr "Εμφάνιση"
+
+#: src/app/Main.cpp
+msgid "No backup made yet"
+msgstr "Δεν έχει γίνει ακόμα αντίγραφο ασφαλείας"
+
+#: src/app/Main.cpp
+msgid "Every game's saves and trophies in one zip, a folder per profile and game. Keep it anywhere: another drive, a USB stick, the cloud."
+msgstr "Οι αποθηκεύσεις και τα τρόπαια κάθε παιχνιδιού σε ένα zip, ένας φάκελος ανά προφίλ και παιχνίδι. Κρατήστε το όπου θέλετε: άλλο δίσκο, USB stick, cloud."
+
+#: src/app/Main.cpp
+msgid "Puts saves back from a backup zip, the games you choose. What each game has now is kept in its own backups first, so a restore can be undone."
+msgstr "Επαναφέρει αποθηκεύσεις από ένα zip αντιγράφου, για τα παιχνίδια που διαλέγετε. Ό,τι έχει τώρα κάθε παιχνίδι κρατιέται πρώτα στα δικά του αντίγραφα, οπότε η επαναφορά αναιρείται."
+
+#: src/app/Main.cpp
+msgid "Back up"
+msgstr "Αντίγραφο ασφαλείας"
+
+#: src/app/Main.cpp
+msgid "Restore from a zip..."
+msgstr "Επαναφορά από zip..."
+
+#: src/app/Main.cpp
+msgid "Restore saves"
+msgstr "Επαναφορά αποθηκεύσεων"
+
+#: src/app/Main.cpp
+msgid "Restoring..."
+msgstr "Επαναφορά..."
+
+#: src/app/Main.cpp
+msgid "Reading the backup..."
+msgstr "Ανάγνωση του αντιγράφου..."
+
+#: src/app/Main.cpp
+msgid "Can't restore from it: "
+msgstr "Δεν γίνεται επαναφορά από αυτό: "
+
+#: src/app/Main.cpp
+msgid "Made "
+msgstr "Δημιουργήθηκε "
+
+#: src/app/Main.cpp
+msgid "Each game you choose gets the backup's saves and trophies. What it has now is kept in its own backups first."
+msgstr "Κάθε παιχνίδι που διαλέγετε παίρνει τις αποθηκεύσεις και τα τρόπαια του αντιγράφου. Ό,τι έχει τώρα κρατιέται πρώτα στα δικά του αντίγραφα."
+
+#: src/app/Main.cpp
+msgid "into"
+msgstr "στο"
+
+#: src/app/Main.cpp
+msgid " (new)"
+msgstr " (νέο)"
+
+#: src/app/Main.cpp
+msgid "saves and trophies"
+msgstr "αποθηκεύσεις και τρόπαια"
+
+#: src/app/Main.cpp
+msgid "saves"
+msgstr "αποθηκεύσεις"
+
+#: src/app/Main.cpp
+msgid "trophies"
+msgstr "τρόπαια"
+
+#: src/app/Main.cpp
+msgid "Another task is running; restore when it ends."
+msgstr "Εκτελείται άλλη εργασία· κάντε την επαναφορά όταν τελειώσει."
+
+#: src/app/Main.cpp
+msgid "Restore 1 game"
+msgstr "Επαναφορά 1 παιχνιδιού"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Restore {0} games"
+msgstr "Επαναφορά {0} παιχνιδιών"
+
+#: src/app/Main.cpp
+msgid "Restored the saves of 1 game; what it had is in its backups"
+msgstr "Επαναφέρθηκαν οι αποθηκεύσεις 1 παιχνιδιού· ό,τι είχε βρίσκεται στα αντίγραφά του"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/Main.cpp
+msgid "Restored the saves of {0} games; what they had is in their backups"
+msgstr "Επαναφέρθηκαν οι αποθηκεύσεις {0} παιχνιδιών· ό,τι είχαν βρίσκεται στα αντίγραφά τους"
+
+#: src/app/Main.cpp
+msgid "Backup and restore"
+msgstr "Αντίγραφα και επαναφορά"

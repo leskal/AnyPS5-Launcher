@@ -85,6 +85,8 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         if (good && window.width > 0 && window.height > 0) result.settings.window = window;
     }
     if (result.settings.view != "home") result.settings.view = "grid";
+    ReadString(*document, "lastBackupFile", result.settings.lastBackupFile, result.error);
+    if (const auto found = document->find("lastBackupTime"); found != document->end() && found->is_number_integer()) result.settings.lastBackupTime = found->get<std::int64_t>();
     ReadString(*document, "trophyPosition", result.settings.trophyPosition, result.error);
     ReadString(*document, "trophyAnimation", result.settings.trophyAnimation, result.error);
     static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
@@ -161,6 +163,13 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["onlineInfo"] = settings.onlineInfo;
     document["trophyPopups"] = settings.trophyPopups;
     document["trophySound"] = settings.trophySound;
+    if (settings.lastBackupFile.empty()) {
+        document.erase("lastBackupFile");
+        document.erase("lastBackupTime");
+    } else {
+        document["lastBackupFile"] = settings.lastBackupFile;
+        document["lastBackupTime"] = settings.lastBackupTime;
+    }
     document["trophyPosition"] = settings.trophyPosition;
     document["trophyAnimation"] = settings.trophyAnimation;
     document["hideWhilePlaying"] = settings.hideWhilePlaying;

@@ -5,6 +5,7 @@
 #include <ctime>
 #include <stdexcept>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 #include "core/FileOps.hpp"
@@ -115,6 +116,42 @@ void ZipFoldersTo(const std::vector<std::pair<std::string, std::filesystem::path
     control.Advance(1);
 }
 
+namespace {
+
+// The games a profile has anything saved for.
+std::vector<std::string> SavedGames(const Layout& layout) {
+    std::vector<std::string> serials;
+    std::error_code error;
+    for (const auto& folder : {layout.Profile() / "saves", layout.Profile() / "_trophy"}) {
+        for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+            if (it->is_directory(error)) serials.push_back(ToUtf8(it->path().filename()));
+        }
+        error.clear();
+    }
+    std::sort(serials.begin(), serials.end());
+    serials.erase(std::unique(serials.begin(), serials.end()), serials.end());
+    std::erase_if(serials, [&](const std::string& serial) { return serial.ends_with(".restoring") || !HasSaves(layout, serial); });
+    return serials;
+}
+
+}
+
+SavesSummary SummarizeSaves(const std::filesystem::path& userdata, const std::vector<std::string>& profiles) {
+    SavesSummary summary;
+    for (const auto& profile : profiles) {
+        const Layout layout{userdata, {}, profile};
+        const auto serials = SavedGames(layout);
+        if (serials.empty()) continue;
+        ++summary.profiles;
+        summary.games += static_cast<int>(serials.size());
+        for (const auto& serial : serials) {
+            std::error_code error;
+            for (const auto& [name, file] : FilesIn(layout, serial)) summary.bytes += std::filesystem::file_size(file, error);
+        }
+    }
+    return summary;
+}
+
 AllSavesBackup BackUpAllSaves(const std::filesystem::path& userdata, const std::vector<std::string>& profiles, const std::filesystem::path& target,
                               JobControl& control) {
     AllSavesBackup result;
@@ -171,27 +208,31 @@ std::vector<SaveBackup> ListSaveBackups(const Layout& layout, std::string_view s
     return backups;
 }
 
-std::optional<std::filesystem::path> RestoreSaves(const Layout& layout, std::string_view serial, const std::filesystem::path& backup, JobControl& control) {
+namespace {
+
+// One game's restore, its progress counted into control's total by the caller.
+std::optional<std::filesystem::path> RestoreGame(const Layout& layout, std::string_view serial, ZipReader& reader, std::string_view prefix, JobControl& control) {
     const auto roots = SaveRoots(layout, serial);
     const auto staging = layout.Saves(serial).parent_path() / (std::string(serial) + ".restoring");
     std::error_code error;
     std::filesystem::remove_all(staging, error);
 
     // 1. Unpack the backup beside the saves, every file checked.
-    {
-        ZipReader reader(backup);
-        std::uint64_t total = 0;
-        for (const auto& entry : reader.Entries()) total += entry.size;
-        control.SetTotal(total + 1);
+    try {
         for (const auto& entry : reader.Entries()) {
-            if (!SafeEntry(entry.name)) throw std::runtime_error("the backup holds an unsafe name: " + entry.name);
-            const auto slash = entry.name.find('/');
-            const auto root = entry.name.substr(0, slash);
+            if (!entry.name.starts_with(prefix)) continue;
+            const auto name = entry.name.substr(prefix.size());
+            if (!SafeEntry(entry.name) || !SafeEntry(name)) throw std::runtime_error("the backup holds an unsafe name: " + entry.name);
+            const auto slash = name.find('/');
+            const auto root = name.substr(0, slash);
             if (std::none_of(roots.begin(), roots.end(), [&](const auto& known) { return known.first == root; })) continue;
-            const auto target = staging / FromUtf8(entry.name);
+            const auto target = staging / FromUtf8(name);
             std::filesystem::create_directories(target.parent_path());
             reader.Extract(entry, target, control);
         }
+    } catch (...) {
+        std::filesystem::remove_all(staging, error);
+        throw;
     }
 
     // 2. Keep what is there now.
@@ -216,6 +257,92 @@ std::optional<std::filesystem::path> RestoreSaves(const Layout& layout, std::str
     std::filesystem::remove_all(staging, error);
     control.Advance(1);
     return kept;
+}
+
+std::uint64_t SizeUnder(const ZipReader& reader, std::string_view prefix) {
+    std::uint64_t total = 0;
+    for (const auto& entry : reader.Entries()) {
+        if (entry.name.starts_with(prefix)) total += entry.size;
+    }
+    return total;
+}
+
+bool IsSaveRoot(std::string_view name) {
+    return name == "_sd" || name == "_sd_mem" || name == "_trophy";
+}
+
+}
+
+std::optional<std::filesystem::path> RestoreSaves(const Layout& layout, std::string_view serial, const std::filesystem::path& backup, JobControl& control,
+                                                  std::string_view prefix) {
+    ZipReader reader(backup);
+    control.SetTotal(SizeUnder(reader, prefix) + 1);
+    return RestoreGame(layout, serial, reader, prefix, control);
+}
+
+std::vector<BackupGame> ReadSavesBackup(const std::filesystem::path& zip) {
+    ZipReader reader(zip);
+    std::vector<BackupGame> games;
+    const auto add = [&](const std::string& profile, const std::string& serial, const std::string& prefix, std::string_view root, std::uint64_t size) {
+        auto found = std::find_if(games.begin(), games.end(), [&](const BackupGame& game) { return game.prefix == prefix; });
+        if (found == games.end()) {
+            games.push_back({profile, serial, prefix});
+            found = games.end() - 1;
+        }
+        if (root == "_trophy") found->trophies = true;
+        else found->saves = true;
+        ++found->files;
+        found->size += size;
+    };
+    bool own = false;
+    for (const auto& entry : reader.Entries()) {
+        if (!SafeEntry(entry.name)) throw std::runtime_error("the backup holds an unsafe name: " + entry.name);
+        const auto first = entry.name.find('/');
+        if (first == std::string::npos) continue;
+        const auto top = entry.name.substr(0, first);
+        if (IsSaveRoot(top)) {
+            own = true;
+            continue;
+        }
+        const auto second = entry.name.find('/', first + 1);
+        const auto third = second == std::string::npos ? std::string::npos : entry.name.find('/', second + 1);
+        if (third == std::string::npos) continue;
+        const auto serial = entry.name.substr(first + 1, second - first - 1);
+        const auto root = entry.name.substr(second + 1, third - second - 1);
+        if (!IsSaveRoot(root) || !IsValidProfileName(top)) continue;
+        add(top, serial, top + "/" + serial + "/", root, entry.size);
+    }
+    // A game's own backup: <profile>/<title ID>/<date>.zip.
+    if (own && games.empty()) {
+        const auto serial = ToUtf8(zip.parent_path().filename());
+        const auto profile = ToUtf8(zip.parent_path().parent_path().filename());
+        if (serial.empty() || !IsValidProfileName(profile)) throw std::runtime_error("this is a game's own backup, but its folder doesn't say which game: keep it in backups\\<profile>\\<title ID>");
+        for (const auto& entry : reader.Entries()) {
+            const auto top = entry.name.substr(0, entry.name.find('/'));
+            if (IsSaveRoot(top) && entry.name.find('/') != std::string::npos) add(profile, serial, "", top, entry.size);
+        }
+    }
+    if (games.empty()) throw std::runtime_error("this zip holds no saves or trophies made by the launcher");
+    std::sort(games.begin(), games.end(), [](const BackupGame& a, const BackupGame& b) { return std::tie(a.profile, a.serial) < std::tie(b.profile, b.serial); });
+    return games;
+}
+
+int RestoreFromBackup(const std::filesystem::path& userdata, const std::filesystem::path& zip, const std::vector<RestoreChoice>& choices, JobControl& control) {
+    ZipReader reader(zip);
+    std::uint64_t total = 0;
+    for (const auto& choice : choices) total += SizeUnder(reader, choice.game.prefix) + 1;
+    control.SetTotal(total);
+    int restored = 0;
+    for (const auto& choice : choices) {
+        ThrowIfCancelled(control);
+        if (!IsValidProfileName(choice.intoProfile)) throw std::runtime_error("\"" + choice.intoProfile + "\" isn't a profile name");
+        const Layout layout{userdata, {}, choice.intoProfile};
+        std::error_code error;
+        if (!std::filesystem::exists(layout.ProfileFile(), error)) CreateProfile(layout);
+        RestoreGame(layout, choice.game.serial, reader, choice.game.prefix, control);
+        ++restored;
+    }
+    return restored;
 }
 
 }
