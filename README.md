@@ -107,7 +107,7 @@ build/release/anyps5-launcher
 | Path | Contents |
 |---|---|
 | `src/core/` | Scanner, metadata parsers, executable check, folder and `.zar` readers. No UI. |
-| `src/app/` | SDL3 + Dear ImGui window |
+| `src/app/` | SDL3 + Dear ImGui window: `LauncherApp` and one file per view (`SettingsView.cpp`, `TrophiesView.cpp`, ...) |
 | `tests/` | Core tests; they build real `.zar` files with ZArchive's writer |
 | `docs/DESIGN.md` | The full plan: folders, launching, saves, trophies, conversion, updates |
 | `lang/` | The texts for translation: `launcher.pot` and a `.po` per language |

@@ -85,6 +85,16 @@ target_compile_options(launcher_core PRIVATE
 if(LAUNCHER_BUILD_APP)
     add_executable(anyps5-launcher WIN32
         src/app/Main.cpp
+        src/app/LauncherApp.cpp
+        src/app/ControlsView.cpp
+        src/app/GameSettingsView.cpp
+        src/app/ScreenshotsView.cpp
+        src/app/SettingsView.cpp
+        src/app/SetupView.cpp
+        src/app/TrophiesView.cpp
+        src/app/VersionsView.cpp
+        src/app/Fonts.cpp
+        src/app/Platform.cpp
         src/app/FolderPicker.cpp
         src/app/IconCache.cpp
         src/app/Processes.cpp

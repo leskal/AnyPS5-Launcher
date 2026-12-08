@@ -1,0 +1,1100 @@
+#pragma once
+
+// The launcher's window: LauncherApp holds its state and draws it. Its member functions are
+// spread over LauncherApp.cpp (state, actions, library, details, menus) and one file
+// per view (SettingsView.cpp, TrophiesView.cpp, ControlsView.cpp and so on).
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <filesystem>
+#include <chrono>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <cmath>
+#include <ctime>
+#include <fstream>
+#include <iterator>
+#include <deque>
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#include <SDL3/SDL.h>
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include <nlohmann/json.hpp>
+
+#include "app/BackgroundJob.hpp"
+#include "app/Fonts.hpp"
+#include "app/FolderPicker.hpp"
+#include "app/IconCache.hpp"
+#include "app/Platform.hpp"
+#include "app/Processes.hpp"
+#include "app/TrophyToast.hpp"
+#include "app/Ui.hpp"
+#include "core/AnyPS5.hpp"
+#include "core/Archive.hpp"
+#include "core/Diagnosis.hpp"
+#include "core/FileOps.hpp"
+#include "core/GameSettings.hpp"
+#include "core/GameCheck.hpp"
+#include "core/I18n.hpp"
+#include "core/PkgInstall.hpp"
+#include "core/InputMapping.hpp"
+#include "core/Install.hpp"
+#include "core/Launch.hpp"
+#include "core/Modules.hpp"
+#include "core/PatchInfo.hpp"
+#include "core/Playtime.hpp"
+#include "core/Profiles.hpp"
+#include "core/LaunchLinks.hpp"
+#include "core/SaveBackup.hpp"
+#include "core/SaveSync.hpp"
+#include "core/SelfUpdate.hpp"
+#include "core/Scanner.hpp"
+#include "core/Session.hpp"
+#include "core/Settings.hpp"
+#include "core/Trophies.hpp"
+#include "core/Unwrap.hpp"
+#include "core/Utf8.hpp"
+#include "core/Versions.hpp"
+
+#ifdef _WIN32
+#include "core/WinShim.hpp"
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
+namespace app {
+
+using namespace launcher;
+
+template <typename Result>
+class Background {
+public:
+    template <typename Work>
+    void Start(Work work) {
+        if (running_) return;
+        if (worker_.joinable()) worker_.join();
+        running_ = true;
+        worker_ = std::thread([this, work = std::move(work)]() mutable {
+            auto result = work();
+            std::lock_guard lock(mutex_);
+            finished_ = std::move(result);
+            running_ = false;
+        });
+    }
+
+    std::optional<Result> Take() {
+        std::lock_guard lock(mutex_);
+        auto result = std::move(finished_);
+        finished_.reset();
+        return result;
+    }
+
+    bool Running() const { return running_; }
+
+    ~Background() {
+        if (worker_.joinable()) worker_.join();
+    }
+
+private:
+    std::thread worker_;
+    std::atomic<bool> running_ = false;
+    std::mutex mutex_;
+    std::optional<Result> finished_;
+};
+
+// What the game settings window shows from disk, read in the background: a shader
+// cache can hold thousands of files, and walking it held up the window opening.
+struct GameFacts {
+    std::string serial;
+    std::string cacheSize;  // empty when there's no cache
+    bool hasSaves = false;
+    std::vector<SaveBackup> backups;
+};
+
+// A game's trophies as read in the background; set is empty when it has none.
+struct TrophyLoad {
+    std::string key;
+    std::optional<TrophySet> set;
+};
+
+// A game's background (sce_sys/pic0.png, else pic1.png), read in the background; empty when it has none.
+struct ArtLoad {
+    std::string key;
+    std::vector<std::uint8_t> png;
+};
+
+// The answer for one title from PROSPEROPatches or ORBISPatches, or why there is none.
+struct OnlineLookup {
+    std::string titleId;
+    std::optional<TitleOnlineInfo> info;
+    std::string error;
+};
+
+// Answers are kept for a day; a refresh asks again at once.
+constexpr std::int64_t OnlineCacheAge = 24 * 60 * 60;
+
+struct ReleaseList {
+    std::string repository;
+    std::vector<Release> releases;
+    std::string error;
+};
+
+// A launcher update downloaded and unpacked in the background, waiting to be put in place.
+struct StagedLauncher {
+    std::string tag;
+    std::filesystem::path exe;  // empty when it failed
+    std::string error;
+};
+
+struct AnyPS5State {
+    AnyPS5Probe probe;
+    std::string version;
+    std::string versionError;
+    std::map<std::string, TitleEntry> titles;
+    std::string titlesError;
+};
+
+inline AnyPS5State LoadAnyPS5(const std::string& folder, const std::filesystem::path& scratch) {
+    AnyPS5State state;
+    state.probe = ProbeAnyPS5(folder);
+    if (!state.probe.runtime) return state;
+    try {
+        state.version = QueryRelinkerVersion(*state.probe.runtime, RunToFile, scratch);
+    } catch (const std::exception& failure) {
+        state.versionError = failure.what();
+    }
+    if (state.probe.runtime->titleCatalog) {
+        try {
+            state.titles = LoadTitleCatalog(*state.probe.runtime->titleCatalog);
+        } catch (const std::exception& failure) {
+            state.titlesError = failure.what();
+        }
+    }
+    return state;
+}
+
+class LauncherApp {
+public:
+    LauncherApp(SDL_Window* window, SDL_Renderer* renderer, float scale);
+
+    // Windows switched between light and dark.
+    void ThemeChanged();
+
+    ~LauncherApp();
+
+    void Frame();
+
+    bool TakeEvent(const SDL_Event& event);
+
+    // Runs every loop, even while the launcher is minimized: trophy cards over the game.
+    // While a pad's test is on screen the pad only shows there: it doesn't move
+    // around Settings or press anything (the mouse and keyboard still do).
+    void BeforeFrame();
+
+    void Tick();
+
+private:
+    // ---- state -------------------------------------------------------------------
+
+    void ApplySettings();
+
+    void LoadCurrentProfile();
+
+    // ---- play time: from the game's window showing to its exit, saved every minute ----
+
+    void TrackPlaytime();
+
+    // Adds the time not yet counted to the profile's file.
+    void FlushPlaytime();
+
+    // Counted time plus what the running session has added since.
+    std::uint64_t PlayedSeconds(const std::string& serial) const;
+
+    void SwitchProfile(const std::string& name);
+
+    void RefreshInstalls();
+
+    // Saves left beside an exe because the launcher or the PC stopped during a game.
+    void RecoverSessions();
+
+    // The system's preferred languages, best first ("el-GR", "en-US").
+    static std::vector<std::string> PreferredLanguages();
+
+    // The language "Same as Windows" picks (asked once, the system's choice doesn't change while we run).
+    std::string SystemLanguage();
+
+    void ApplyLanguage();
+
+    // The launcher language list: "Same as Windows (...)" (empty), then each language
+    // in its own name. True when the choice changed.
+    bool LanguageCombo(const char* id, std::string& value, float width);
+
+    void StartScan();
+
+    // The AnyPS5 version a game uses: the one it's pinned to, else the selected one.
+    const AnyPS5State& StateFor(const std::string& serial) const;
+
+    const TitleEntry* TitleFor(const std::string& serial) const;
+
+    std::string VersionLabelFor(const std::string& serial);
+
+    // Installed games whose relinker isn't the one they'd use now.
+    std::vector<const GameEntry*> GamesToReinstall();
+
+    void ReinstallAll();
+
+    const InstallManifest* InstallFor(const GameEntry& game) const;
+
+    // A job on this copy of the game (install, remove, sync before play). Jobs for a
+    // title rather than a copy (a save backup) count for every copy of it.
+    bool JobOn(const GameEntry& game) const;
+
+    // By the copy, not the title ID: two copies of a game (a .zar and a folder) share the ID.
+    bool IsRunning(const GameEntry& game) const;
+
+    // ---- actions -----------------------------------------------------------------
+
+    std::string InstallBlocker(const GameEntry& game) const;
+
+    std::string PlayBlocker(const GameEntry& game) const;
+
+    void StartInstall(const GameEntry& game);
+
+    void StartRemoveInstall(const GameEntry& game);
+
+    // Starts a game; with save sync on, newer saves from the sync folder come in first.
+    void Play(const GameEntry& game);
+
+    void StartGame(const GameEntry& game);
+
+    void FinishSession();
+
+    // With save sync on, this PC's newer saves go to the sync folder after a run.
+    void PushAfterRun(const std::string& serial);
+
+    void StartBackupAllSaves(std::filesystem::path target);
+
+    // ---- Backup and restore of every game's saves ----
+
+    // A small box with an arrow going up (out of it) or down (into it).
+    void BoxArrow(ImVec2 at, float size, bool up, ImU32 ink);
+
+    void DrawBackupCard();
+
+    // What a backup zip holds, the games to put back and the profile each goes to.
+    void DrawRestoreDialog();
+
+    void StartRestore(std::filesystem::path zip, std::vector<RestoreChoice> choices);
+
+    void StartConvertSelf(const GameEntry& game);
+
+    void StartRestoreOriginals(const GameEntry& game);
+
+    void StartExtract(const GameEntry& game, std::filesystem::path output);
+
+    struct PackageCheck {
+        std::filesystem::path path;
+        PackageInfo info;
+        std::string error;
+    };
+
+    // Where a package's game goes: the PS4 games folder for PS4 games (the main one when
+    // there is none), the main games folder for PS5 games.
+    std::filesystem::path PackageFolder(const PackageInfo& info) const;
+
+    // <serial>\app0 or <serial>\app0.zar: the layout AnyPS5 runs games from.
+    std::filesystem::path PackageOutput(const PackageInfo& info, bool asZar) const;
+
+    void StartPackageInstall(const PackageCheck& check, bool asZar);
+
+    // The package's game, and how to install it: as a .zar or a folder.
+    void DrawPackageDialog();
+
+    // ---- Checking a game's files ----
+
+    struct FilesCheck {
+        std::string title;
+        GameEntry game;
+        GameCheckReport report;
+    };
+
+    void StartCheckFiles(const GameEntry& game, bool fingerprintZar = false);
+
+    // The outcome of Check files, kept open until closed.
+    void DrawFilesCheck();
+
+    void StartPack(const GameEntry& game, std::filesystem::path output);
+
+    // ---- drawing -----------------------------------------------------------------
+
+    // The profile as a pill: avatar, name and a chevron; a menu lists the others.
+    static const char* PadTypeName(SDL_GamepadType type);
+
+    // The connected pads with their kind, connection and battery; a live test and vibration.
+    void DrawControllers(float width);
+
+    // A live picture of the pad: face buttons, shoulders, d-pad, both sticks and the triggers.
+    void DrawPadTest(SDL_Gamepad* pad);
+
+    // The search box: rounded, a magnifier on the left, a clear button once something is typed.
+    void DrawSearchField(float width, float height);
+
+    float ProfileSelectorWidth() const;
+
+    void DrawProfileSelector();
+
+    void DrawTopBar();
+
+    int FooterLines() const;
+
+    float FooterHeight() const;
+
+    float JobRowHeight() const;
+
+    struct Badge {
+        const char* text = nullptr;
+        ImVec4 color;
+    };
+
+    // "PS5" or "PS4" in a small dark tag, as the console's own home screen marks games.
+    // right: the tag's top-right corner. height: the tag's height.
+    void DrawPlatformTag(ImDrawList* draw, const GameEntry& game, ImVec2 topRight, float height) const;
+
+    Badge BadgeFor(const GameEntry& game) const;
+
+    const GameEntry* SelectedGame() const;
+
+    void ActivateGame(const GameEntry& game);
+
+    void DrawLibrary();
+
+    void DrawEmptyDetails();
+
+    void DrawGrid();
+
+    std::filesystem::path OnlineCacheFolder() const;
+
+    // Looks up the selected game on PROSPEROPatches (PS5) or ORBISPatches (PS4), one title at a time.
+    void StartOnlineLookup();
+
+    // ORBISPatches sends the start of long notes: the length says there's more.
+    static bool PatchNotesCut(const PatchRelease& patch);
+
+    void DrawStore(const GameEntry& game);
+
+    static void DrawChanges(const GameEntry& game);
+
+    // ---- first start ------------------------------------------------------------------
+
+    void OpenSetup();
+
+    // ---- first start: a sidebar with the steps, the step itself on the right -------------
+
+    static constexpr int SetupSteps = 4;
+
+    struct SetupStepText {
+        const char* title;
+        const char* subtitle;
+    };
+
+    static constexpr SetupStepText SetupStepTexts[SetupSteps] = {
+        {N("Look and feel"), N("Theme and library view")},
+        {N("Your games"), N("Where your dumps are")},
+        {"AnyPS5", N("Relinker and libraries")},
+        {N("Your profile"), N("Saves, trophies, controls")},
+    };
+
+    static ImU32 Col(int rgb, float alpha = 1.0f);
+
+    // A check mark inside a box of this size.
+    static void DrawCheck(ImDrawList* draw, ImVec2 center, float size, ImU32 color, float thickness);
+
+    // The app's mark: a rounded square in the accent with a play triangle.
+    // The launcher's icon (assets/icon.png), smooth at the size drawn.
+    void DrawLogo(ImDrawList* draw, ImVec2 at, float size);
+
+    // A card to pick: hover and selected states, a check badge when selected. paint draws inside.
+    template <typename Paint>
+    bool ChoiceCard(const char* id, ImVec2 size, bool selected, Paint paint) {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton(id, size);
+        const bool hovered = ImGui::IsItemHovered();
+        auto* draw = ImGui::GetWindowDrawList();
+        const float rounding = 12.0f * scale_;
+        const ImVec2 end(at.x + size.x, at.y + size.y);
+        draw->AddRectFilled(at, end, ImGui::GetColorU32(hovered ? CardHover : Card), rounding);
+        paint(draw, at, end);
+        if (selected) {
+            draw->AddRect(at, end, ImGui::GetColorU32(Accent), rounding, 0, 2.0f * scale_);
+            const float badge = 20.0f * scale_;
+            const ImVec2 c(end.x - badge * 0.5f - 8.0f * scale_, at.y + badge * 0.5f + 8.0f * scale_);
+            draw->AddCircleFilled(c, badge * 0.5f, ImGui::GetColorU32(Accent));
+            DrawCheck(draw, c, badge * 0.8f, IM_COL32_WHITE, 2.0f * scale_);
+        } else {
+            draw->AddRect(at, end, ImGui::GetColorU32(hovered ? Fade(Accent, 0.5f) : ImGui::GetStyle().Colors[ImGuiCol_Border]), rounding, 0, 1.0f * scale_);
+        }
+        return clicked;
+    }
+
+    // A small window in a palette: title bar, a side panel and three tiles.
+    void DrawMiniWindow(ImDrawList* draw, ImVec2 at, ImVec2 end, const Palette& p);
+
+    void DrawSetupSidebar(float width);
+
+    // Counts the games in the chosen folder in the background, so the step can say what it found.
+    void CountSetupGames();
+
+    void DrawSetupStep(float width);
+
+    void DrawSetup();
+
+    // ---- home view: a row of tiles, the selected one large ---------------------------
+
+    void DrawHome();
+
+    // The console's main button: white and fully rounded, dark text; a play mark when it plays.
+    bool HeroButton(const char* label, ImVec2 size, bool disabled, bool play);
+
+    // A round, see-through button with three dots.
+    bool RoundButton(const char* id, float size);
+
+    // A card along the bottom of the home view: an icon, a title and a line; share >= 0 adds a progress bar.
+    bool HomeCard(const char* title, const char* line, DetailGlyph glyph, ImVec2 size, float share = -1.0f);
+
+    // ---- links, requests from a second launcher, self-update, issues -----------------
+
+public:
+    bool QuitRequested() const;
+
+    // The window's X: closes at once, unless a task (an install, a conversion...) is
+    // running; then the user is asked first.
+    bool CloseRequested();
+
+    void SetStartRequest(std::optional<LaunchRequest> request);
+
+    // Started by an update: say so once.
+    void SetJustUpdated();
+
+private:
+    std::filesystem::path RequestFile() const;
+
+    // A link opened while the launcher runs reaches it through a small file the
+    // second launcher writes (it then exits); checked twice a second.
+    void HandleRequests();
+
+    void CopyLink(const GameEntry& game, LaunchRequest::Kind kind);
+
+    void CheckLauncherUpdate();
+
+    std::filesystem::path LauncherExe() const;
+
+    // Opens the update dialog; the download starts (or starts again) if it isn't there yet.
+    void StartLauncherUpdate();
+
+    // Downloads and unpacks the update in the background, off the job queue, so it never
+    // gets in the way of installs or games.
+    void StageLauncher();
+
+    bool LauncherUpdateReady() const;
+
+    int StagePercent() const;
+
+    // Puts the downloaded exe in place of this one; with restart, starts it where this window is.
+    void ApplyLauncherUpdate(bool restart);
+
+    // Starts the (new) launcher in this window's place, on the same game, and closes this one.
+    void RestartLauncher();
+
+    // "A task is running": keep it, or stop it and close once it has stopped.
+    void DrawCloseConfirm();
+
+    void DrawLauncherUpdate();
+
+    static std::string UrlEncode(std::string_view text);
+
+    // Opens a new issue on upstream AnyPS5 with the run's facts filled in; you read it and submit it.
+    void OpenIssue(const GameEntry& game);
+
+    // ---- game settings, saves, screenshots, reports ---------------------------------
+
+    void StartBackUpSaves(const std::string& serial);
+
+    void StartRestoreSaves(const std::string& serial, const std::filesystem::path& backup);
+
+    void ClearShaderCache(const std::string& serial);
+
+    static std::string FolderSize(const std::filesystem::path& folder);
+
+    // One text file with what a bug report needs, in <library>\reports.
+    void MakeReport(const GameEntry& game);
+
+    // Asks for the game settings' disk facts again; StartGameFacts reads them off the UI thread.
+    void RefreshGameFacts();
+
+    void StartGameFacts();
+
+    void OpenGameSettings(const GameEntry& game);
+
+    // A labelled row of the game settings: the label and its note on the left, the control on the right.
+    template <typename Control>
+    void SettingRow(const char* label, const char* note, Control control) {
+        ImGui::PushID(label);
+        const float split = ImGui::GetContentRegionAvail().x * 0.42f;
+        const float top = ImGui::GetCursorPosY();
+        ImGui::BeginGroup();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + split - ImGui::GetFontSize());
+        ImGui::TextUnformatted(label);
+        if (note != nullptr && note[0] != 0) ImGui::TextColored(Dim, "%s", note);
+        ImGui::PopTextWrapPos();
+        ImGui::EndGroup();
+        const float bottom = ImGui::GetCursorPosY();
+        ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + split, top));
+        ImGui::BeginGroup();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        control();
+        ImGui::EndGroup();
+        ImGui::SetCursorPosY(std::max(bottom, ImGui::GetCursorPosY()));
+        ImGui::Spacing();
+        ImGui::PopID();
+    }
+
+    // A choice from a few values, stored as AnyPS5 wants it.
+    static void ChoiceCombo(const char* id, std::string& value, std::initializer_list<std::pair<const char*, const char*>> choices);
+
+    void DrawGameSettings();
+
+    // Writes the game's settings and own controls as one JSON file.
+    void ExportGameSettings(const std::filesystem::path& file);
+
+    // Reads an exported file into the open window (Save keeps it) and the game's controls.
+    void ImportGameSettings(const std::filesystem::path& file);
+
+    void OpenScreenshots(const GameEntry& game);
+
+    // A screenshot as a texture, read from disk the first time it's needed (at most a few per frame).
+    SDL_Texture* ShotTexture(const std::filesystem::path& file, int& budget);
+
+    void DrawScreenshots();
+
+    // "Starting <game>" until its window shows (or 25 s, where the window can't be found).
+    void DrawLaunchScreen();
+
+    // ---- trophies while playing ---------------------------------------------------
+
+    // Polls the running game's _trophy folder (AnyPS5 writes each unlock there at
+    // once) and shows a card for every unlock that wasn't there at the start.
+    void WatchTrophies(bool now);
+
+    // ---- artwork and trophies -----------------------------------------------------
+
+    static std::string GameKey(const GameEntry& game);
+
+    std::filesystem::path TrophyRecordsFor(const GameEntry& game) const;
+
+    // Reads the selected game's artwork and trophies, one game at a time.
+    void StartGameLoads();
+
+    // The game's pic0.png behind the details panel, faded into the card toward the bottom.
+    void DrawArtwork(const GameEntry& game, ImVec2 at, ImVec2 size);
+
+    const TrophySet* TrophiesOf(const GameEntry& game, bool& loading) const;
+
+    static void ProgressBar(float fraction, float width, ImVec4 color);
+
+    void DrawGradeCounts(const TrophySet& set);
+
+    void DrawTrophySummary(const GameEntry& game);
+
+    // A PS4 list without the key: how many there are, and where the key goes.
+    void DrawLockedTrophies(const TrophySet& set);
+
+    void OpenTrophies();
+
+    void DrawTrophies();
+
+    // ---- controls -------------------------------------------------------------------
+
+    std::string ProfileInputHeader() const;
+
+    std::string GameInputHeader() const;
+
+    // One game's own controls; the keys of every game are edited from Settings.
+    void OpenControls(const GameEntry& game);
+
+    // The keys of every game of the profile, opened from Settings (and drawn over it).
+    void OpenProfileControls();
+
+    InputFile& ControlsTarget();
+
+    // What an action does in the scope being edited, and where that comes from.
+    std::vector<std::string> ControlsEffective(const InputActionInfo& action, const char** origin);
+
+    // Called with each SDL event while the controls window waits for a key. True when it took the event.
+    bool CaptureEvent(const SDL_Event& event);
+
+    void AssignSource(const InputActionInfo& action, const std::string& source);
+
+    // A pad button, stick or touchpad as a drawn symbol, size by size, at the cursor.
+    // False for actions that have no symbol (shake, AnyPS5's own keys).
+    static bool PadGlyph(std::string_view name, float size);
+
+    // A key as a keycap. Returns true when clicked.
+    static bool Keycap(const char* id, const std::string& text, bool clash, bool removable);
+
+    static std::string LowerText(std::string text);
+
+    // One action as a card: its symbol (or name), then its keys as keycaps. Clicking the
+    // card waits for a new key; + adds one; a keycap removes itself.
+    void DrawControlRow(const InputActionInfo& action, const std::map<std::string, std::vector<std::string>>& conflicts, InputFile& target);
+
+    void DrawControls();
+
+    void DrawDetails(const GameEntry& game);
+
+    void DrawDetailsBody(const GameEntry& game);
+
+    // The details' small icons, centred on c, u half their size.
+    void DrawDetailGlyph(ImDrawList* draw, DetailGlyph glyph, ImVec2 c, float u, ImU32 ink) const;
+
+    // A button with an icon and its label on the left, for the details panel's tiles.
+    bool ActionTile(const char* label, DetailGlyph glyph, ImVec2 size);
+
+    // A rounded card in the details panel: a small dim title over its contents.
+    template <typename Body>
+    void InfoCard(const char* id, const char* title, Body body) {
+        const float s = scale_;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, Fade(WindowColor, 0.55f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f * s, 12.0f * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12.0f * s);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+        ImGui::BeginChild(id, ImVec2(-FLT_MIN, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.92f);
+        ImGui::TextColored(Dim, "%s", title);
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, 2.0f * s));
+        body();
+        ImGui::PopTextWrapPos();
+        ImGui::EndChild();
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor();
+        ImGui::Dummy(ImVec2(0, 4.0f * s));
+    }
+
+    static void DrawExecutable(const GameEntry& game);
+
+    void DrawStatus(const GameEntry& game);
+
+    // The last run of a game, from its newest log and that run's report.
+    void Diagnose(const std::string& serial);
+
+    void OpenLatestLog(const std::string& serial);
+
+    // The game menu, drawn like the console's options menu: a rounded panel with the
+    // game on top, and rows with an icon whose focus is a solid pill in the text colour.
+    bool BeginGameMenu(const char* id, bool contextItem = false);
+
+    void DrawMenuGlyph(ImDrawList* draw, MenuGlyph glyph, ImVec2 c, float u, ImU32 ink) const;
+
+    // The game's name at the top of its menu.
+    void MenuHeader(const GameEntry& game);
+
+    void MenuDivider();
+
+    // A row of the game menu that opens a few more rows beside it, like Open folder.
+    // ImGui's own menu does the opening and closing; the row is drawn like the others.
+    // Between BeginMenuGroup returning true and EndMenuGroup, the rows go into the group.
+    bool BeginMenuGroup(const char* label, MenuGlyph glyph);
+
+    void EndMenuGroup();
+
+    // A row of the game menu. Disabled rows stay readable and say why on hover.
+    bool MenuRow(const char* label, MenuGlyph glyph, const std::string& disabledReason = "", const std::string& tooltip = "", bool keepOpen = false);
+
+    void DrawActionItems(const GameEntry& game);
+
+    // "More options" makes the open menu taller: it moves up so all of it stays in the window.
+    void KeepMenuInWindow();
+
+    // The running task: a spinner and its name, a slim rounded bar that glides to the
+    // progress (a sliding light while the size isn't known), the amount done, and Cancel.
+    void DrawJobRow();
+
+    void DrawFooter();
+
+    void DrawNewProfile();
+
+    // A game whose run didn't finish still has the profile's saves beside its exe,
+    // recorded by folder path: renaming or deleting the profile now would lose them.
+    std::string ProfileBusyReason() const;
+
+    void OpenEditProfile();
+
+    void DrawEditProfile();
+
+    // Switches to another profile, then deletes (or recycles) this one.
+    bool DeleteCurrentProfile();
+
+    void ApplyCurrentTheme();
+
+    // ---- AnyPS5 versions ----------------------------------------------------------
+
+    // A folder set in an older launcher, or by hand, becomes a local version.
+    void AdoptConfiguredFolder();
+
+    std::string CurrentVersionLabel() const;
+
+    void SelectVersion(const std::string& id);
+
+    void OpenVersions();
+
+    void LoadReleases(const std::string& repository, bool downloadNewest);
+
+    void StartDownload(const std::string& repository, const Release& release);
+
+    const AnyPS5Probe& ProbeFor(const VersionEntry& entry);
+
+    bool IsInstalled(const std::string& repository, const std::string& tag) const;
+
+    void DrawMissingRelinker();
+
+    // One installed AnyPS5 as a card: an icon, its name and state, Use and a menu.
+    void DrawVersionCard(const VersionEntry& entry, bool busy, std::string& remove);
+
+    // The releases of the chosen repository: one row each, newest first.
+    void DrawReleaseList(float inner, bool busy);
+
+    void DrawVersions();
+
+    void OpenSettings();
+
+    // Sizes the next window to a share of the launcher's window, kept on screen and centred.
+    void FollowWindow(float widthShare, float heightShare);
+
+    // width: the whole row, field and Browse... together; 0: up to the window's edge.
+    void FolderField(const char* label, const char* note, const char* id, const std::string& hint, std::string& value, float width = 0.0f);
+
+    // ---- settings: pages in a sidebar, each setting a row with its control on the right ----
+
+    enum class SettingsPage { Library, Games, Appearance, Controls, Saves, Playing, Launcher };
+
+    struct SettingsPageText {
+        SettingsPage page;
+        const char* title;
+        const char* note;
+    };
+
+    static constexpr SettingsPageText SettingsPages[] = {
+        {SettingsPage::Library, N("Library"), N("Where your games are, and where the launcher keeps its own files.")},
+        {SettingsPage::Games, N("Games"), N("How games are converted, and what the launcher looks up about them.")},
+        {SettingsPage::Appearance, N("Appearance"), N("How the launcher looks. A theme shows at once; Save keeps it.")},
+        {SettingsPage::Controls, N("Controls"), N("Keys for every game of this profile, and the pads the launcher sees.")},
+        {SettingsPage::Saves, N("Saves"), N("Keep saves and trophies the same on your other PCs.")},
+        {SettingsPage::Playing, N("While playing"), N("What the launcher does while a game runs.")},
+        {SettingsPage::Launcher, N("About"), N("This launcher's version and its updates.")},
+    };
+
+    // A small line icon for each page, drawn in code like the top bar's.
+    void DrawPageGlyph(ImDrawList* draw, SettingsPage page, ImVec2 c, float r, ImU32 ink);
+
+    // A square button with an eye: open when shown is true, struck through when not.
+    bool EyeButton(const char* id, bool shown);
+
+    // An on/off switch with a short slide. Returns true when flipped.
+    bool Toggle(const char* id, bool* value);
+
+    // A rounded card behind whatever body draws, as wide as the page.
+    template <typename Body>
+    void CardBlock(const char* id, Body body) {
+        const float s = scale_;
+        const float pad = 16.0f * s;
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImGui::PushID(id);
+        draw->ChannelsSplit(2);
+        draw->ChannelsSetCurrent(1);
+        ImGui::SetCursorScreenPos(ImVec2(at.x + pad, at.y + pad));
+        ImGui::BeginGroup();
+        ImGui::PushItemWidth(width - pad * 2);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - pad * 2);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, WindowColor);
+        ImGui::PushStyleColor(ImGuiCol_Button, WindowColor);
+        body(width - pad * 2);
+        ImGui::PopStyleColor(2);
+        ImGui::PopTextWrapPos();
+        ImGui::PopItemWidth();
+        ImGui::EndGroup();
+        const float bottom = ImGui::GetItemRectMax().y + pad;
+        draw->ChannelsSetCurrent(0);
+        draw->AddRectFilled(at, ImVec2(at.x + width, bottom), ImGui::GetColorU32(CardHover), 12.0f * s);
+        draw->ChannelsMerge();
+        ImGui::PopID();
+        ImGui::SetCursorScreenPos(ImVec2(at.x, bottom));
+        ImGui::Dummy(ImVec2(width, 10.0f * s));
+    }
+
+    // One setting: its name and a line about it on the left, its control on the right.
+    template <typename Control>
+    void SettingRow(const char* id, const char* title, const char* note, float controlWidth, Control control) {
+        const float s = scale_;
+        const float pad = 16.0f * s;
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImGui::PushID(id);
+        draw->ChannelsSplit(2);
+        draw->ChannelsSetCurrent(1);
+        const float textWidth = width - pad * 3 - controlWidth;
+        const float textHeight = ImGui::GetTextLineHeight() + (note != nullptr && note[0] != 0 ? ImGui::CalcTextSize(note, nullptr, false, textWidth).y + 3.0f * s : 0.0f);
+        const float inner = std::max(textHeight, ImGui::GetFrameHeight());
+        ImGui::SetCursorScreenPos(ImVec2(at.x + pad, at.y + pad + (inner - textHeight) * 0.5f));
+        ImGui::BeginGroup();
+        ImGui::TextUnformatted(title);
+        if (note != nullptr && note[0] != 0) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
+            ImGui::TextColored(Dim, "%s", note);
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::EndGroup();
+        ImGui::SetCursorScreenPos(ImVec2(at.x + width - pad - controlWidth, at.y + pad + (inner - ImGui::GetFrameHeight()) * 0.5f));
+        ImGui::BeginGroup();
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, WindowColor);
+        ImGui::PushStyleColor(ImGuiCol_Button, WindowColor);
+        control();
+        ImGui::PopStyleColor(2);
+        ImGui::EndGroup();
+        const float bottom = at.y + pad * 2 + inner;
+        draw->ChannelsSetCurrent(0);
+        draw->AddRectFilled(at, ImVec2(at.x + width, bottom), ImGui::GetColorU32(CardHover), 12.0f * s);
+        draw->ChannelsMerge();
+        ImGui::PopID();
+        ImGui::SetCursorScreenPos(ImVec2(at.x, bottom));
+        ImGui::Dummy(ImVec2(width, 8.0f * s));
+    }
+
+    void ToggleRow(const char* id, const char* title, const char* note, bool* value);
+
+    // A label above a group of rows.
+    void GroupLabel(const char* text);
+
+    void DrawSettingsNav(float width);
+
+    // One width for the About page's buttons: the widest label fits.
+    static float AboutButtonWidth();
+
+    void DrawSettingsPage(float width);
+
+    void DrawSettings();
+
+    SDL_Window* window_;
+    std::unique_ptr<IconCache> icons_;
+    float scale_;
+    std::filesystem::path launcherFolder_;
+    std::filesystem::path settingsFile_;
+    Settings settings_;
+    const bool hostIntel_ = HostIsIntel();
+    const std::string cpuName_ = HostCpuName();
+    std::string settingsError_;
+    Layout layout_;
+    std::vector<std::string> profiles_;
+    ProfileSettings profileSettings_;
+    std::string profileError_;
+    AnyPS5State anyps5_;
+    Background<AnyPS5State> anyps5Loader_;
+    bool anyps5Pending_ = false;
+    std::map<std::string, InstallManifest> installs_;
+    std::map<std::string, RunReport> lastRuns_;
+    Settings draft_;
+    ProfileSettings draftProfile_;
+    std::string saveError_;
+    bool openSettings_ = false;
+    std::string search_;
+    float gridZoom_ = 1.0f;
+    std::string selected_;
+    std::filesystem::path versionsRoot_;
+    VersionStore versions_;
+    Background<ReleaseList> releasesLoader_;
+    std::optional<ReleaseList> releases_;
+    std::string releasesRepository_ = OfficialRepository;
+    std::string newRepository_;
+    std::string versionsError_;
+    std::string localPick_;
+    std::string renamingVersion_;  // the local version being named in AnyPS5 versions
+    std::string renameText_;
+    bool renameFocus_ = false;
+    SettingsPage settingsPage_ = SettingsPage::Library;
+    bool versionsInSettings_ = false;
+    bool addingFork_ = false;
+    float homeWheel_ = 0.0f;  // wheel notches not yet turned into a move along the home row  // the "Add a fork" line shows its field
+    bool forkFocus_ = false;
+    std::map<std::string, AnyPS5Probe> versionProbes_;
+    std::shared_ptr<std::optional<VersionEntry>> downloaded_;
+    // Check files: the worker's result, then what the result window shows.
+    std::shared_ptr<std::optional<FilesCheck>> checkResult_;
+    std::optional<FilesCheck> filesCheck_;
+    bool openFilesCheck_ = false;
+    bool openVersions_ = false;
+    bool openMissing_ = false;
+    bool missingAsked_ = false;
+    bool latestWanted_ = false;
+    bool openNewProfile_ = false;
+    bool openEditProfile_ = false;
+    std::string editName_;
+    ProfileSettings editProfile_;
+    std::string editError_;
+    std::string newProfileName_;
+    std::string newProfileError_;
+    std::unique_ptr<TrophyToast> toast_;
+    std::map<std::pair<std::uint32_t, std::int32_t>, std::uint64_t> seenUnlocks_;
+    std::optional<TrophySet> runTrophies_;  // the running game's list, for the cards
+    bool watchPrimed_ = false;
+    Uint64 nextWatch_ = 0;
+    Background<TrophyLoad> trophyLoader_;
+    std::map<std::string, std::optional<TrophySet>> trophies_;  // by game location
+    std::set<std::string> trophyAsked_;
+    Background<ArtLoad> artLoader_;
+    std::map<std::string, std::vector<std::uint8_t>> art_;
+    std::set<std::string> artAsked_;
+    bool openTrophies_ = false;
+    int trophyFilter_ = 0;
+    bool showHidden_ = false;
+    bool openControls_ = false;
+    std::string controlsSerial_;
+    std::string controlsName_;
+    int controlsScope_ = 0;  // 0: this game, 1: every game of the profile
+    InputFile controlsProfile_;
+    InputFile controlsGame_;
+    std::string capture_;  // the action waiting for a key
+    bool captureReplace_ = false;
+    std::string captureNote_;
+    std::string controlsError_;
+    std::map<std::string, RunDiagnosis> diagnoses_;
+    mutable std::map<std::string, AnyPS5State> pinnedStates_;  // versions games are pinned to, by id
+    std::vector<std::string> reinstallQueue_;                  // game locations, installed one after another
+    std::string pendingPlay_;                                  // a game waiting for its saves to sync
+    std::optional<LaunchRequest> pendingRequest_;              // from a link, handled once the games are scanned
+    Background<ReleaseList> launcherReleases_;
+    std::optional<LauncherUpdate> launcherUpdate_;
+    Background<StagedLauncher> launcherStager_;
+    std::shared_ptr<JobControl> stageControl_;      // the background download's progress
+    std::optional<StagedLauncher> stagedLauncher_;  // ready, or failed
+    bool updateApplied_ = false;                    // the new exe is in place
+    bool openLauncherUpdate_ = false;
+    bool quitRequested_ = false;
+    std::string systemLanguage_;  // see SystemLanguage()
+    std::string trophyLanguage_;  // the launcher language the trophy lists were read in
+    bool languageWanted_ = false;  // Settings changed the language: switch before the next frame
+    std::optional<std::string> languagePreview_;
+    bool menuMore_ = false;  // the game menu shows its less used actions too
+    float jobShown_ = 0.0f;  // the bottom bar's drawn progress, gliding to the real one
+    float menuMinWidth_ = 270.0f;  // the game menu's narrowest rows (unscaled); its groups' are narrower  // the setup's choice, shown before it is saved
+    bool askClose_ = false;       // the window's X was pressed while a task runs
+    bool closeAfterJob_ = false;  // close as soon as the running task has ended
+    bool launcherChecked_ = false;
+    bool openSetup_ = false;
+    int setupStep_ = 0;
+    std::string setupProfile_;
+    std::string setupError_;
+    bool setupCanGoOn_ = true;
+    Background<int> setupCounter_;     // games found in the chosen folder; -1: can't read it
+    std::string setupCounted_;         // the folder it counted
+    std::optional<int> setupGameCount_;
+    std::string setupSeen_;            // the path as last typed, and when
+    std::uint64_t setupSeenAt_ = 0;
+    std::string launcherCheckError_;
+    Uint64 nextRequestCheck_ = 0;  // the last run of each game, by serial
+    // Game settings window.
+    bool openGameSettings_ = false;
+    std::string settingsSerial_;
+    std::string settingsName_;
+    GameSettings gameSettings_;
+    std::vector<SaveBackup> backups_;
+    std::string gameSettingsError_;
+    std::string gamePin_;
+    std::string cacheSize_;  // read in the background when the window opens
+    bool hasSaves_ = false;
+    bool factsReady_ = false;
+    bool factsWanted_ = false;
+    Background<GameFacts> factsLoader_;
+    std::string exportPick_;
+    std::string backupPick_;          // where Back up to a zip writes
+    std::string restorePick_;         // the zip Restore reads
+    std::shared_ptr<std::optional<std::filesystem::path>> backupMade_;
+    bool restoreDone_ = false;
+    // What the profiles have saved, for the backup card: counted off the window's thread.
+    struct SummaryCount {
+        bool all = false;
+        SavesSummary summary;
+    };
+    Background<SummaryCount> savesCounter_;
+    std::optional<SummaryCount> savesSummary_;
+    struct RestorePlan {
+        std::filesystem::path zip;
+        std::vector<BackupGame> games;
+        std::string error;
+        std::vector<bool> chosen;
+        std::map<std::string, std::string> into;  // profile in the zip -> profile here
+    };
+    Background<RestorePlan> restoreReader_;
+    std::optional<RestorePlan> restorePlan_;
+    bool openRestore_ = false;
+    bool backupAllProfiles_ = false;
+    bool showTrophyKey_ = false;
+    std::string importPick_;
+    // Installing a package: the file picked, what it holds, and the new game to select.
+    std::string packagePick_;
+    Background<PackageCheck> packageReader_;
+    std::optional<PackageCheck> packageCheck_;
+    bool openPackageDialog_ = false;
+    bool packageAsZar_ = true;
+    std::string selectAfterScan_;
+    // Screenshots window.
+    bool openScreenshots_ = false;
+    std::vector<std::filesystem::path> shots_;
+    std::set<std::filesystem::path> shotLoaded_;
+    int shotViewed_ = -1;
+    // The launch screen, until the game's window shows.
+    bool launching_ = false;
+    Uint64 launchStarted_ = 0;
+    bool minimizedForGame_ = false;
+    // Controllers in Settings.
+    std::map<SDL_JoystickID, SDL_Gamepad*> pads_;
+    SDL_JoystickID padTest_ = 0;
+    bool padTestDrawn_ = false;  // the test was on screen in the last frame
+    Background<OnlineLookup> onlineLoader_;
+    std::map<std::string, TitleOnlineInfo> online_;
+    std::map<std::string, std::string> onlineErrors_;
+    std::set<std::string> onlineAsked_;  // titles looked up (or being looked up) this session
+    std::string onlineRefresh_;          // a title whose cached answer should be ignored
+    Background<ScanResult> scan_;
+    BackgroundJob job_;
+    std::string jobSerial_;
+    std::string jobLocation_;  // the copy the job works on; empty: every copy of jobSerial_
+    std::unique_ptr<GameSession> session_;
+    std::string sessionLocation_;  // the copy that runs (its location), as two copies share a title ID
+    Playtimes playtimes_;           // the current profile's
+    std::uint64_t sessionStartedAt_ = 0;  // SDL ticks
+    std::uint64_t windowSeenAt_ = 0;      // 0: no window yet
+    std::uint64_t windowCheckedAt_ = 0;
+    std::uint64_t countedUntil_ = 0;      // counted up to here; 0: nothing yet
+    bool sessionCounted_ = false;         // this session is in the session count
+    ScanResult result_;
+    bool scanned_ = false;
+    bool rescanWanted_ = false;
+    std::optional<Message> message_;
+};
+
+}  // namespace app
