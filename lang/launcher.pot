@@ -3190,11 +3190,63 @@ msgid "Trophy cards"
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "A card at the top of the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."
+msgid "A card over the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."
 msgstr ""
 
 #: src/app/Main.cpp
 msgid "Play a sound with it"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Top centre"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Bottom centre"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Slide in"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Fade in"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "None"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Where it shows"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "In the game's window."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "How it comes and goes"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Try it"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Shows a card on this screen as set above, before you save."
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "Show a sample card"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "A sample trophy"
+msgstr ""
+
+#: src/app/Main.cpp
+msgid "This is how a trophy card looks"
 msgstr ""
 
 #, c-format

@@ -818,10 +818,13 @@ public:
     TrophyToast(const TrophyToast&) = delete;
     TrophyToast& operator=(const TrophyToast&) = delete;
 
-    // area: the game's window, or empty for the primary display.
-    void Push(ToastItem item, std::optional<SDL_Rect> area, bool sound) {
+    // area: the game's window, or empty for the primary display. position and animation
+    // as in the settings (trophyPosition, trophyAnimation).
+    void Push(ToastItem item, std::optional<SDL_Rect> area, bool sound, const std::string& position, const std::string& animation) {
         queue_.push_back(std::move(item));
-        if (area) area_ = area;
+        area_ = area;
+        position_ = position;
+        animation_ = animation;
         if (queue_.size() == 1) shownAt_ = 0;
         if (sound) Chime();
     }
@@ -849,10 +852,12 @@ public:
             shownAt_ = 0;
             return;
         }
-        // Slide down from above, stay, slide back up.
+        // Coming in, staying, going: slid in from the nearest edge, faded, or just shown.
         const float in = std::clamp(elapsed / Slide, 0.0f, 1.0f);
         const float out = std::clamp((Duration - elapsed) / Slide, 0.0f, 1.0f);
-        const float shown = 1.0f - std::pow(1.0f - std::min(in, out), 3.0f);
+        const float shown = animation_ == "none" ? 1.0f : 1.0f - std::pow(1.0f - std::min(in, out), 3.0f);
+        const bool slide = animation_ == "slide";
+        const bool bottom = position_.rfind("bottom", 0) == 0;
 
         SDL_Rect area{};
         if (area_) {
@@ -863,15 +868,19 @@ public:
         const int width = static_cast<int>(CardWidth * scale_);
         const int height = static_cast<int>(CardHeight * scale_);
         const int margin = static_cast<int>(28 * scale_);
-        const int x = area.x + (area.w - width) / 2;
-        const int y = area.y + margin - static_cast<int>((1.0f - shown) * static_cast<float>(height + margin));
+        const bool left = position_.ends_with("left");
+        const bool right = position_.ends_with("right");
+        const int x = left ? area.x + margin : right ? area.x + area.w - width - margin : area.x + (area.w - width) / 2;
+        int y = bottom ? area.y + area.h - height - margin : area.y + margin;
+        const int away = slide ? static_cast<int>((1.0f - shown) * static_cast<float>(height + margin)) : 0;
+        y += bottom ? away : -away;
         SDL_SetWindowSize(window_, width, height);
         SDL_SetWindowPosition(window_, x, y);
         if (!visible_) {
             SDL_ShowWindow(window_);
             visible_ = true;
         }
-        Draw(queue_.front(), elapsed);
+        Draw(queue_.front(), elapsed, animation_ == "fade" ? shown : 1.0f);
     }
 
 private:
@@ -934,6 +943,8 @@ private:
             context_ = nullptr;
         }
         icons_.reset();
+        if (canvas_ != nullptr) SDL_DestroyTexture(canvas_);
+        canvas_ = nullptr;
         if (renderer_ != nullptr) SDL_DestroyRenderer(renderer_);
         if (window_ != nullptr) SDL_DestroyWindow(window_);
         renderer_ = nullptr;
@@ -943,7 +954,8 @@ private:
         audio_ = nullptr;
     }
 
-    void Draw(const ToastItem& item, float elapsed) {
+    // opacity: 0 to 1, for fading in and out.
+    void Draw(const ToastItem& item, float elapsed, float opacity) {
         auto* previous = ImGui::GetCurrentContext();
         ImGui::SetCurrentContext(context_);
         ImGui_ImplSDLRenderer3_NewFrame();
@@ -997,11 +1009,35 @@ private:
         ImGui::End();
         ImGui::Render();
         SDL_SetRenderScale(renderer_, ImGui::GetIO().DisplayFramebufferScale.x, ImGui::GetIO().DisplayFramebufferScale.y);
-        // Outside the card, nothing: the game shows through the round corners.
+        // Outside the card, nothing: the game shows through the round corners. Fading: the
+        // card is drawn once into a picture that is then put on the window see-through
+        // (or, on a window that can't be see-through, the whole window is).
+        int pixelsWide = 0;
+        int pixelsTall = 0;
+        SDL_GetWindowSizeInPixels(window_, &pixelsWide, &pixelsTall);
+        const bool fading = opacity < 0.999f && transparent_;
+        if (fading && (canvas_ == nullptr || canvasWide_ != pixelsWide || canvasTall_ != pixelsTall)) {
+            if (canvas_ != nullptr) SDL_DestroyTexture(canvas_);
+            canvas_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, pixelsWide, pixelsTall);
+            canvasWide_ = pixelsWide;
+            canvasTall_ = pixelsTall;
+            if (canvas_ != nullptr) SDL_SetTextureBlendMode(canvas_, SDL_BLENDMODE_BLEND);
+        }
+        const bool throughCanvas = fading && canvas_ != nullptr;
+        if (!transparent_) SDL_SetWindowOpacity(window_, opacity);
+        if (throughCanvas) SDL_SetRenderTarget(renderer_, canvas_);
         if (transparent_) SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 0);
         else SDL_SetRenderDrawColor(renderer_, 30, 32, 38, 255);
         SDL_RenderClear(renderer_);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
+        if (throughCanvas) {
+            SDL_SetRenderTarget(renderer_, nullptr);
+            SDL_SetRenderScale(renderer_, 1.0f, 1.0f);
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 0);
+            SDL_RenderClear(renderer_);
+            SDL_SetTextureAlphaModFloat(canvas_, opacity);
+            SDL_RenderTexture(renderer_, canvas_, nullptr, nullptr);
+        }
         SDL_RenderPresent(renderer_);
         ImGui::SetCurrentContext(previous);
     }
@@ -1042,6 +1078,11 @@ private:
     bool visible_ = false;
     bool failed_ = false;
     bool transparent_ = false;  // the window shows what is behind it outside the card
+    std::string position_ = "top-center";
+    std::string animation_ = "slide";
+    SDL_Texture* canvas_ = nullptr;  // the card, drawn once, while it fades
+    int canvasWide_ = 0;
+    int canvasTall_ = 0;
 };
 
 bool PathExists(const std::filesystem::path& path) {
@@ -5046,7 +5087,7 @@ private:
             std::optional<SDL_Rect> area;
             SDL_Rect rect{};
             if (session_->WindowRect(rect.x, rect.y, rect.w, rect.h) && rect.w > 0 && rect.h > 0) area = rect;
-            toast_->Push(std::move(item), area, settings_.trophySound);
+            toast_->Push(std::move(item), area, settings_.trophySound, settings_.trophyPosition, settings_.trophyAnimation);
         }
     }
 
@@ -7812,9 +7853,44 @@ private:
         case SettingsPage::Playing:
             ToggleRow("hide", T("Minimize the launcher"), T("Once the game's window shows. It comes back when the game ends."), &draft_.hideWhilePlaying);
             GroupLabel(T("Trophies"));
-            ToggleRow("cards", T("Trophy cards"), T("A card at the top of the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."), &draft_.trophyPopups);
+            ToggleRow("cards", T("Trophy cards"), T("A card over the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."), &draft_.trophyPopups);
             ImGui::BeginDisabled(!draft_.trophyPopups);
             ToggleRow("sound", T("Play a sound with it"), nullptr, &draft_.trophySound);
+            {
+                // Where it shows, and how it comes and goes.
+                static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
+                const char* positionNames[] = {T("Top left"), T("Top centre"), T("Top right"), T("Bottom left"), T("Bottom centre"), T("Bottom right")};
+                static constexpr const char* animations[] = {"slide", "fade", "none"};
+                const char* animationNames[] = {T("Slide in"), T("Fade in"), T("None")};
+                const float width = 190.0f * s;
+                const auto choose = [&](const char* id, const char* const* values, const char* const* names, int count, std::string& value) {
+                    int current = 0;
+                    for (int i = 0; i < count; ++i) {
+                        if (value == values[i]) current = i;
+                    }
+                    ImGui::SetNextItemWidth(width);
+                    if (ImGui::BeginCombo(id, names[current])) {
+                        for (int i = 0; i < count; ++i) {
+                            if (ImGui::Selectable(names[i], i == current)) value = values[i];
+                        }
+                        ImGui::EndCombo();
+                    }
+                };
+                SettingRow("position", T("Where it shows"), T("In the game's window."), width,
+                           [&] { choose("##position", positions, positionNames, 6, draft_.trophyPosition); });
+                SettingRow("animation", T("How it comes and goes"), nullptr, width,
+                           [&] { choose("##animation", animations, animationNames, 3, draft_.trophyAnimation); });
+                SettingRow("sample", T("Try it"), T("Shows a card on this screen as set above, before you save."), width, [&] {
+                    if (ImGui::Button(T("Show a sample card"), ImVec2(width, 0))) {
+                        ToastItem item;
+                        item.grade = TrophyGrade::Gold;
+                        item.name = T("A sample trophy");
+                        item.detail = T("This is how a trophy card looks");
+                        item.icon.assign(LauncherIconPng, LauncherIconPng + sizeof(LauncherIconPng));
+                        toast_->Push(std::move(item), std::nullopt, draft_.trophySound, draft_.trophyPosition, draft_.trophyAnimation);
+                    }
+                });
+            }
             ImGui::EndDisabled();
             break;
         case SettingsPage::Launcher: {

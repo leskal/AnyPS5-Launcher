@@ -3749,3 +3749,59 @@ msgstr "έλεγχος του .zar"
 #: src/core/Archive.cpp
 msgid "extracting"
 msgstr "εξαγωγή"
+
+#: src/app/Main.cpp
+msgid "A card over the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."
+msgstr "Μια κάρτα πάνω από το παράθυρο του παιχνιδιού όταν κερδίζεται ένα τρόπαιο. Δεν παίρνει ποτέ το πληκτρολόγιο ή το ποντίκι από το παιχνίδι."
+
+#: src/app/Main.cpp
+msgid "Top centre"
+msgstr "Πάνω στο κέντρο"
+
+#: src/app/Main.cpp
+msgid "Bottom centre"
+msgstr "Κάτω στο κέντρο"
+
+#: src/app/Main.cpp
+msgid "Slide in"
+msgstr "Ολίσθηση"
+
+#: src/app/Main.cpp
+msgid "Fade in"
+msgstr "Σταδιακή εμφάνιση"
+
+#: src/app/Main.cpp
+msgid "None"
+msgstr "Κανένα"
+
+#: src/app/Main.cpp
+msgid "Where it shows"
+msgstr "Πού εμφανίζεται"
+
+#: src/app/Main.cpp
+msgid "In the game's window."
+msgstr "Στο παράθυρο του παιχνιδιού."
+
+#: src/app/Main.cpp
+msgid "How it comes and goes"
+msgstr "Πώς εμφανίζεται και φεύγει"
+
+#: src/app/Main.cpp
+msgid "Try it"
+msgstr "Δοκιμή"
+
+#: src/app/Main.cpp
+msgid "Shows a card on this screen as set above, before you save."
+msgstr "Δείχνει μια κάρτα σε αυτή την οθόνη με τις ρυθμίσεις από πάνω, πριν την αποθήκευση."
+
+#: src/app/Main.cpp
+msgid "Show a sample card"
+msgstr "Δείξε ένα δείγμα"
+
+#: src/app/Main.cpp
+msgid "A sample trophy"
+msgstr "Ένα δείγμα τροπαίου"
+
+#: src/app/Main.cpp
+msgid "This is how a trophy card looks"
+msgstr "Έτσι φαίνεται μια κάρτα τροπαίου"

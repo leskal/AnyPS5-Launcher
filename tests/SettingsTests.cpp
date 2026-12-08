@@ -200,3 +200,25 @@ TEST(TheWindowPlaceIsSavedWithTheSettings) {
     CHECK_EQ(window->height, 860);
     CHECK(window->maximized);
 }
+
+TEST(TrophyCardPlaceAndAnimationAreSavedAndChecked) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK_EQ(settings.trophyPosition, std::string("top-center"));
+    CHECK_EQ(settings.trophyAnimation, std::string("slide"));
+    settings.trophyPosition = "bottom-left";
+    settings.trophyAnimation = "fade";
+    SaveSettings(file, settings);
+    auto loaded = LoadSettings(file).settings;
+    CHECK_EQ(loaded.trophyPosition, std::string("bottom-left"));
+    CHECK_EQ(loaded.trophyAnimation, std::string("fade"));
+    // Anything else: the defaults.
+    {
+        std::ofstream stream(file, std::ios::trunc);
+        stream << R"({"trophyPosition": "middle", "trophyAnimation": "spin"})";
+    }
+    loaded = LoadSettings(file).settings;
+    CHECK_EQ(loaded.trophyPosition, std::string("top-center"));
+    CHECK_EQ(loaded.trophyAnimation, std::string("slide"));
+}

@@ -85,6 +85,11 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         if (good && window.width > 0 && window.height > 0) result.settings.window = window;
     }
     if (result.settings.view != "home") result.settings.view = "grid";
+    ReadString(*document, "trophyPosition", result.settings.trophyPosition, result.error);
+    ReadString(*document, "trophyAnimation", result.settings.trophyAnimation, result.error);
+    static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
+    if (std::find(std::begin(positions), std::end(positions), result.settings.trophyPosition) == std::end(positions)) result.settings.trophyPosition = "top-center";
+    if (result.settings.trophyAnimation != "fade" && result.settings.trophyAnimation != "none") result.settings.trophyAnimation = "slide";
     if (result.settings.theme != "dark" && result.settings.theme != "light") result.settings.theme = "system";
     for (const auto& [key, target] : {std::pair<const char*, bool*>{"onlineInfo", &result.settings.onlineInfo},
                                       std::pair<const char*, bool*>{"trophyPopups", &result.settings.trophyPopups},
@@ -156,6 +161,8 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["onlineInfo"] = settings.onlineInfo;
     document["trophyPopups"] = settings.trophyPopups;
     document["trophySound"] = settings.trophySound;
+    document["trophyPosition"] = settings.trophyPosition;
+    document["trophyAnimation"] = settings.trophyAnimation;
     document["hideWhilePlaying"] = settings.hideWhilePlaying;
     document["checkUpdates"] = settings.checkUpdates;
     document["syncFolder"] = settings.syncFolder;

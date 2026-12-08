@@ -48,6 +48,10 @@ struct Settings {
     bool onlineInfo = true;        // look up each game's update list on PROSPEROPatches / ORBISPatches
     bool trophyPopups = true;      // a card over the game when it earns a trophy
     bool trophySound = true;       // and a short chime with it
+    // Where the card shows: "top-left", "top-center", "top-right", "bottom-left",
+    // "bottom-center" or "bottom-right" of the game's window.
+    std::string trophyPosition = "top-center";
+    std::string trophyAnimation = "slide";  // how it comes and goes: "slide", "fade" or "none"
     bool hideWhilePlaying = false; // minimize the launcher once the game's window is up
     std::string syncFolder;        // saves shared with other PCs; empty: off
     std::string view = "grid";     // "grid" or "home" (a row of tiles)
