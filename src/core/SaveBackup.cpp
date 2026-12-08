@@ -93,18 +93,39 @@ void ZipFoldersTo(const std::vector<std::pair<std::string, std::filesystem::path
     std::uint64_t total = 0;
     std::error_code error;
     for (const auto& [name, file] : files) total += std::filesystem::file_size(file, error);
-    control.SetTotal(control.Total() + total + 1);
+    control.SetTotal(control.Total() + total * 2 + 1);  // copying in, then reading it all back
     auto partial = target;
     partial += ".partial";
     try {
+        // Each file's size and MD5, taken from the original as it is copied in.
+        struct Copied {
+            std::string name;
+            std::uint64_t size = 0;
+            std::string md5;
+        };
+        std::vector<Copied> copied;
         {
             ZipWriter writer(partial);
-            for (const auto& [name, file] : files) writer.AddFile(name, file, control);
+            for (const auto& [name, file] : files) {
+                const auto md5 = writer.AddFile(name, file, control);
+                copied.push_back({name, std::filesystem::file_size(file, error), md5});
+                if (error) throw std::system_error(error, "cannot read " + ToUtf8(file));
+            }
             writer.Finish();
         }
+        // A backup that can't be read back is no backup: every file read back from the
+        // zip on the disk, its CRC-32 checked and its MD5 compared with the original's.
         {
-            ZipReader check(partial);  // a backup that can't be read back is no backup
-            if (check.Entries().size() != files.size()) throw std::runtime_error("the backup zip didn't read back whole");
+            ZipReader check(partial);
+            if (check.Entries().size() != copied.size()) {
+                throw std::runtime_error("the backup zip holds " + std::to_string(check.Entries().size()) + " files instead of " + std::to_string(copied.size()));
+            }
+            for (const auto& file : copied) {
+                const auto* entry = check.Find(file.name);
+                if (entry == nullptr) throw std::runtime_error(file.name + " is missing from the backup zip");
+                if (entry->size != file.size) throw std::runtime_error(file.name + " has " + std::to_string(entry->size) + " bytes in the backup zip instead of " + std::to_string(file.size));
+                if (check.Md5Of(*entry, control) != file.md5) throw std::runtime_error(file.name + " in the backup zip isn't the same as the original");
+            }
         }
         // The user may pick an existing file to overwrite: it goes only once the new one reads back.
         std::filesystem::remove(target, error);

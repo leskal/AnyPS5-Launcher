@@ -259,7 +259,11 @@ TEST(AllSavesGoInOneZip) {
     WriteText(guest.Saves("PPSA00001") / "_sd_mem" / "mem.bin", "guest");
     std::filesystem::create_directories(guest.Saves("PPSA00009"));  // an empty folder isn't a game with saves
 
-    auto result = launcher::BackUpAllSaves(userdata, {"Player"}, zip, control);
+    launcher::JobControl progress;
+    auto result = launcher::BackUpAllSaves(userdata, {"Player"}, zip, progress);
+    // Copied in, then read back whole and compared: the progress counts both.
+    CHECK_EQ(progress.Done(), progress.Total());
+    CHECK(progress.Total() >= 2 * (std::string("one").size() + std::string("3 63000000000000000\n").size()));
     CHECK_EQ(result.profiles, 1);
     CHECK_EQ(result.games, 2);
     {
