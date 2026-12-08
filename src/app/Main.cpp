@@ -860,8 +860,8 @@ public:
         } else if (!SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area)) {
             area = SDL_Rect{0, 0, 1280, 720};
         }
-        const int width = static_cast<int>(440 * scale_);
-        const int height = static_cast<int>(96 * scale_);
+        const int width = static_cast<int>(CardWidth * scale_);
+        const int height = static_cast<int>(CardHeight * scale_);
         const int margin = static_cast<int>(28 * scale_);
         const int x = area.x + (area.w - width) / 2;
         const int y = area.y + margin - static_cast<int>((1.0f - shown) * static_cast<float>(height + margin));
@@ -877,14 +877,22 @@ public:
 private:
     static constexpr float Duration = 6.0f;
     static constexpr float Slide = 0.35f;
+    static constexpr float CardWidth = 420.0f;
+    static constexpr float CardHeight = 74.0f;
+    static constexpr float CardRounding = 16.0f;
 
     bool Open() {
         if (window_ != nullptr) return true;
         if (failed_) return false;
         SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
-        window_ = SDL_CreateWindow("Trophy", static_cast<int>(440 * scale_), static_cast<int>(96 * scale_),
-                                   SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_UTILITY | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_HIDDEN |
-                                       SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        // A see-through window, so the card's round corners show the game behind them;
+        // where the system can't, a plain one (with Windows' own round corners).
+        const auto flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_UTILITY | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        const int width = static_cast<int>(CardWidth * scale_);
+        const int height = static_cast<int>(CardHeight * scale_);
+        window_ = SDL_CreateWindow("Trophy", width, height, flags | SDL_WINDOW_TRANSPARENT);
+        transparent_ = window_ != nullptr;
+        if (window_ == nullptr) window_ = SDL_CreateWindow("Trophy", width, height, flags);
         if (window_ != nullptr) renderer_ = SDL_CreateRenderer(window_, nullptr);
         if (renderer_ != nullptr) SDL_SetRenderTextureAddressMode(renderer_, SDL_TEXTURE_ADDRESS_CLAMP, SDL_TEXTURE_ADDRESS_CLAMP);
         if (window_ == nullptr || renderer_ == nullptr) {
@@ -893,7 +901,7 @@ private:
             return false;
         }
 #ifdef _WIN32
-        win::RoundWindowCorners(SDL_GetPointerProperty(SDL_GetWindowProperties(window_), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+        if (!transparent_) win::RoundWindowCorners(SDL_GetPointerProperty(SDL_GetWindowProperties(window_), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 #endif
         icons_ = std::make_unique<IconCache>(renderer_);
         auto* previous = ImGui::GetCurrentContext();
@@ -948,40 +956,50 @@ private:
         auto* draw = ImGui::GetWindowDrawList();
         const ImVec2 at = viewport->Pos;
         const ImVec2 size = viewport->Size;
-        const float pad = 14.0f * scale_;
-        const ImU32 grade = ImGui::GetColorU32(GradeColor(item.grade));
-        draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), IM_COL32(24, 26, 32, 255));
-        draw->AddRectFilled(at, ImVec2(at.x + 5.0f * scale_, at.y + size.y), grade);
-        // Time left, as a thin line along the bottom.
-        const float left = std::clamp(1.0f - elapsed / Duration, 0.0f, 1.0f);
-        draw->AddRectFilled(ImVec2(at.x, at.y + size.y - 3.0f * scale_), ImVec2(at.x + size.x * left, at.y + size.y), ImGui::GetColorU32(Fade(GradeColor(item.grade), 0.6f)));
+        const float pad = 12.0f * scale_;
+        // The card: dark, a shade lighter at the top, with a fine light edge.
+        const float rounding = transparent_ ? CardRounding * scale_ : 0.0f;
+        const ImVec2 end(at.x + size.x, at.y + size.y);
+        draw->AddRectFilled(at, end, IM_COL32(30, 32, 38, 250), rounding);
+        draw->AddRectFilledMultiColor(ImVec2(at.x + rounding * 0.5f, at.y + 1.0f), ImVec2(end.x - rounding * 0.5f, at.y + size.y * 0.5f),
+                                      IM_COL32(255, 255, 255, 14), IM_COL32(255, 255, 255, 14), IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0));
+        draw->AddRect(ImVec2(at.x + 0.5f, at.y + 0.5f), ImVec2(end.x - 0.5f, end.y - 0.5f), IM_COL32(255, 255, 255, 34), rounding, 0, 1.0f * scale_);
+        (void)elapsed;
 
+        // The trophy's picture (or its grade's cup).
         const float icon = size.y - pad * 2;
-        const ImVec2 iconAt(at.x + pad + 5.0f * scale_, at.y + pad);
+        const ImVec2 iconAt(at.x + pad, at.y + pad);
         if (auto* texture = icons_->Get(std::filesystem::path("toast"), item.icon)) {
             draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), iconAt, ImVec2(iconAt.x + icon, iconAt.y + icon), ImVec2(0, 0),
-                                  ImVec2(1, 1), IM_COL32_WHITE, 8.0f * scale_);
+                                  ImVec2(1, 1), IM_COL32_WHITE, 9.0f * scale_);
         } else {
-            draw->AddRectFilled(iconAt, ImVec2(iconAt.x + icon, iconAt.y + icon), IM_COL32(48, 52, 62, 255), 8.0f * scale_);
+            draw->AddRectFilled(iconAt, ImVec2(iconAt.x + icon, iconAt.y + icon), IM_COL32(48, 52, 62, 255), 9.0f * scale_);
             ImGui::SetCursorScreenPos(ImVec2(iconAt.x + icon * 0.2f, iconAt.y + icon * 0.2f));
             TrophyIcon(item.grade, icon * 0.6f);
         }
+
+        // Its grade's cup and name, then what it was for.
         const float textX = iconAt.x + icon + pad;
-        const float textWidth = at.x + size.x - pad - textX;
-        ImGui::SetCursorScreenPos(ImVec2(textX, at.y + pad - 1.0f * scale_));
-        TrophyIcon(item.grade, ImGui::GetFontSize());
-        ImGui::SameLine(0, 6.0f * scale_);
-        ImGui::TextColored(GradeColor(item.grade), "%s", T("Trophy earned"));
-        ImGui::SetCursorScreenPos(ImVec2(textX, ImGui::GetCursorScreenPos().y));
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
-        ImGui::TextUnformatted(Elide(item.name.empty() ? std::string(T("A trophy")) : item.name, textWidth).c_str());
+        const float textWidth = end.x - pad * 1.5f - textX;
+        const float titleSize = ImGui::GetStyle().FontSizeBase * 1.2f;
+        const float lineGap = 3.0f * scale_;
+        const float textHeight = titleSize * scale_ + lineGap + ImGui::GetFontSize();
+        const float top = at.y + (size.y - textHeight) * 0.5f;
+        ImGui::SetCursorScreenPos(ImVec2(textX, top + (titleSize * scale_ - ImGui::GetFontSize()) * 0.5f));
+        const float cup = ImGui::GetFontSize();
+        TrophyIcon(item.grade, cup);
+        ImGui::SetCursorScreenPos(ImVec2(textX + cup + 6.0f * scale_, top));
+        ImGui::PushFont(nullptr, titleSize);
+        ImGui::TextUnformatted(Elide(item.name.empty() ? std::string(T("A trophy")) : item.name, textWidth - cup - 6.0f * scale_).c_str());
         ImGui::PopFont();
-        ImGui::SetCursorScreenPos(ImVec2(textX, ImGui::GetCursorScreenPos().y));
-        ImGui::TextColored(ImVec4(0.62f, 0.65f, 0.72f, 1.0f), "%s", Elide(item.detail.empty() ? item.game : item.detail, textWidth).c_str());
+        ImGui::SetCursorScreenPos(ImVec2(textX, top + titleSize * scale_ + lineGap));
+        ImGui::TextColored(ImVec4(0.66f, 0.68f, 0.74f, 1.0f), "%s", Elide(item.detail.empty() ? item.game : item.detail, textWidth).c_str());
         ImGui::End();
         ImGui::Render();
         SDL_SetRenderScale(renderer_, ImGui::GetIO().DisplayFramebufferScale.x, ImGui::GetIO().DisplayFramebufferScale.y);
-        SDL_SetRenderDrawColor(renderer_, 24, 26, 32, 255);
+        // Outside the card, nothing: the game shows through the round corners.
+        if (transparent_) SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 0);
+        else SDL_SetRenderDrawColor(renderer_, 30, 32, 38, 255);
         SDL_RenderClear(renderer_);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
         SDL_RenderPresent(renderer_);
@@ -1023,6 +1041,7 @@ private:
     Uint64 shownAt_ = 0;
     bool visible_ = false;
     bool failed_ = false;
+    bool transparent_ = false;  // the window shows what is behind it outside the card
 };
 
 bool PathExists(const std::filesystem::path& path) {

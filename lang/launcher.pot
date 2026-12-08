@@ -14,10 +14,6 @@ msgid "English"
 msgstr ""
 
 #: src/app/Main.cpp
-msgid "Trophy earned"
-msgstr ""
-
-#: src/app/Main.cpp
 msgid "A trophy"
 msgstr ""
 
