@@ -45,6 +45,9 @@ public:
         if (sound) Chime();
     }
 
+    // A card is showing or waiting to: it slides and fades, so it wants every frame.
+    bool Busy() const { return !queue_.empty() || visible_; }
+
     void Frame() {
         if (queue_.empty()) {
             if (window_ != nullptr && visible_) {

@@ -32,6 +32,30 @@
 
 using namespace app;
 
+namespace {
+
+// The window draws only while something changes. A second after the last event it
+// waits for the next one (input, or a background task finishing), waking this often
+// anyway for what is checked on a clock: links handed over, trophies, the game's exit.
+constexpr Uint64 BusyAfterInput = 1000;
+constexpr Sint32 IdleWait = 250;
+
+// A mouse button or a pad's button held, or a widget being dragged: ImGui repeats
+// and scrolls on its own then, with no new events.
+bool InputHeld() {
+    const ImGuiIO& io = ImGui::GetIO();
+    for (const bool down : io.MouseDown) {
+        if (down) return true;
+    }
+    if (ImGui::IsAnyItemActive()) return true;
+    for (int key = ImGuiKey_GamepadStart; key <= ImGuiKey_GamepadRStickDown; ++key) {
+        if (ImGui::IsKeyDown(static_cast<ImGuiKey>(key))) return true;
+    }
+    return false;
+}
+
+}
+
 int main(int argc, char** argv) {
     const std::vector<std::string> arguments(argv, argv + argc);
     const auto request = launcher::ParseArguments(arguments);
@@ -162,9 +186,15 @@ int main(int argc, char** argv) {
         app.SetStartRequest(request);
         if (std::find(arguments.begin(), arguments.end(), "--updated") != arguments.end()) app.SetJustUpdated();
         bool done = false;
+        Uint64 busyUntil = 0;
         while (!done) {
+            const bool minimized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
+            if (!app.Animating() && (minimized || SDL_GetTicks() >= busyUntil) && !InputHeld()) {
+                SDL_WaitEventTimeout(nullptr, IdleWait);
+            }
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
+                busyUntil = SDL_GetTicks() + BusyAfterInput;
                 if (app.TakeEvent(event)) continue;  // a key for the controls window
                 ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT && app.CloseRequested()) done = true;
@@ -175,7 +205,7 @@ int main(int argc, char** argv) {
             app.Tick();
             if (app.QuitRequested()) done = true;
             if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
-                SDL_Delay(10);
+                if (app.Animating()) SDL_Delay(10);  // a trophy card over the game; else the wait above
                 continue;
             }
             ImGui_ImplSDLRenderer3_NewFrame();

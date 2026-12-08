@@ -333,6 +333,10 @@ void LauncherApp::Tick() {
     toast_->Frame();
 }
 
+bool LauncherApp::Animating() const {
+    return job_.Busy() || scan_.Running() || launching_ || toast_->Busy();
+}
+
 void LauncherApp::ApplySettings() {
     layout_.library = EffectiveLibrary(settings_, launcherFolder_);
     layout_.userdata = EffectiveUserdata(settings_, launcherFolder_);
@@ -1790,6 +1794,7 @@ void LauncherApp::DrawGrid() {
         ImGui::PushID(key.c_str());
         const ImVec2 at = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("tile", ImVec2(tile, tile + textBlock));
+        const bool visible = ImGui::IsItemVisible();
         const bool hovered = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) selected_ = key;
         // With a controller or the arrow keys: moving onto a tile selects it, ✕ (or Enter) plays it, △ opens its actions.
@@ -1803,6 +1808,11 @@ void LauncherApp::DrawGrid() {
         if (BeginGameMenu("actions", true)) {
             DrawActionItems(game);
             ImGui::EndPopup();
+        }
+        // Scrolled out of view: nothing to draw (a big library has most of its tiles there).
+        if (!visible) {
+            ImGui::PopID();
+            continue;
         }
         const bool selected = selected_ == key;
 

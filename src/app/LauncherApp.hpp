@@ -91,6 +91,10 @@ public:
             std::lock_guard lock(mutex_);
             finished_ = std::move(result);
             running_ = false;
+            // Wakes the window's loop, which waits for events while nothing changes.
+            SDL_Event wake{};
+            wake.type = SDL_EVENT_USER;
+            SDL_PushEvent(&wake);
         });
     }
 
@@ -204,6 +208,11 @@ public:
     void BeforeFrame();
 
     void Tick();
+
+    // Something on screen moves without input (a task's progress, a scan's spinner, the
+    // "Starting" screen, a trophy card): the window keeps drawing every frame rather
+    // than waiting for events.
+    bool Animating() const;
 
 private:
     // ---- state -------------------------------------------------------------------
