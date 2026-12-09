@@ -479,7 +479,7 @@ void LauncherApp::DrawSetupStep(float width) {
         const char* positionNames[] = {T("top left"), T("top centre"), T("top right"), T("bottom left"), T("bottom centre"), T("bottom right")};
         std::string cards = T("off");
         if (draft_.trophyPopups) {
-            const char* where = positionNames[1];
+            const char* where = positionNames[2];
             for (int i = 0; i < 6; ++i) {
                 if (draft_.trophyPosition == positions[i]) where = positionNames[i];
             }

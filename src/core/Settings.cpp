@@ -90,7 +90,7 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     ReadString(*document, "trophyPosition", result.settings.trophyPosition, result.error);
     ReadString(*document, "trophyAnimation", result.settings.trophyAnimation, result.error);
     static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
-    if (std::find(std::begin(positions), std::end(positions), result.settings.trophyPosition) == std::end(positions)) result.settings.trophyPosition = "top-center";
+    if (std::find(std::begin(positions), std::end(positions), result.settings.trophyPosition) == std::end(positions)) result.settings.trophyPosition = Settings().trophyPosition;
     if (result.settings.trophyAnimation != "fade" && result.settings.trophyAnimation != "none") result.settings.trophyAnimation = "slide";
     if (result.settings.theme != "dark" && result.settings.theme != "light") result.settings.theme = "system";
     for (const auto& [key, target] : {std::pair<const char*, bool*>{"onlineInfo", &result.settings.onlineInfo},
