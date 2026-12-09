@@ -59,6 +59,10 @@ void FolderPicker::Callback(void* userdata, const char* const* files, int) {
     std::lock_guard lock(picker->mutex_);
     if (files != nullptr && files[0] != nullptr) picker->chosen_ = files[0];
     picker->finished_ = true;
+    // Wakes the window's loop, which waits for events while nothing changes.
+    SDL_Event wake{};
+    wake.type = SDL_EVENT_USER;
+    SDL_PushEvent(&wake);
 }
 
 }
