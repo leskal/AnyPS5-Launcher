@@ -176,7 +176,7 @@ void LauncherApp::DrawSetupStep(float width) {
     };
     bool canGoOn = true;
     if (setupStep_ == 0) {
-        title(T("Welcome"), T("Your PS5 game dumps, converted with AnyPS5 and ready to play, with saves, trophies and controls per profile. Four quick steps; first, how it should look."));
+        title(T("Welcome"), T("Your PS5 game dumps, converted with AnyPS5 and ready to play, with saves, trophies and controls per profile. Five quick steps; first, how it should look."));
         // The language first, so the rest of the setup reads in it: it shows at once.
         // On one row with its label, so the whole step fits without scrolling.
         ImGui::AlignTextToFramePadding();
@@ -328,25 +328,7 @@ void LauncherApp::DrawSetupStep(float width) {
         } else {
             ImGui::TextColored(Amber, "%s", T("No games there yet. You can still go on and add them later."));
         }
-        // PS4 trophy lists are encrypted: the user's own key opens them. Optional,
-        // and it can be set later in Settings > Games.
-        ImGui::Dummy(ImVec2(0, 16 * s));
-        label(T("PS4 trophy key (optional)"));
-        const bool keyValid = draft_.ps4TrophyKey.empty() || ParseTrophyKey(draft_.ps4TrophyKey).has_value();
-        {
-            const char* note = draft_.ps4TrophyKey.empty() ? T("Opens the encrypted trophy lists of PS4 games: your console's key, 32 hex digits. The launcher doesn't include one. Leave it empty to skip; Settings > Games has it too.")
-                               : keyValid                 ? T("Set. PS4 trophy lists will show their names and grades.")
-                                                          : T("Not a key: it needs 32 hex digits (0-9, A-F). Fix it or empty it to go on.");
-            const float field = std::min(ImGui::GetFontSize() * 17.0f, width * 0.45f);
-            SettingRow("setup-ps4key", T("Trophy key"), note, field, [&] {
-                const float eye = ImGui::GetFrameHeight();
-                ImGui::SetNextItemWidth(field - eye - style.ItemSpacing.x);
-                ImGui::InputTextWithHint("##setup-ps4key", T("32 hex digits"), &draft_.ps4TrophyKey, showTrophyKey_ ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_Password);
-                ImGui::SameLine();
-                if (EyeButton("##setup-eye", showTrophyKey_)) showTrophyKey_ = !showTrophyKey_;
-            });
-        }
-        canGoOn = !draft_.gamesFolder.empty() && keyValid;
+        canGoOn = !draft_.gamesFolder.empty();
     } else if (setupStep_ == 2) {
         title("AnyPS5", T("The relinker that converts games, and the libraries they run on. Get the official release, or point to a build of your own. More versions can be added later."));
         const bool busy = job_.Busy() || releasesLoader_.Running();
@@ -442,6 +424,29 @@ void LauncherApp::DrawSetupStep(float width) {
             ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + h));
             ImGui::Dummy(ImVec2(width, 0));
         }
+    } else if (setupStep_ == 3) {
+        title(T("Trophies"), T("When a game earns a trophy, a card can show over its window. Choose how it looks, and try it here."));
+        label(T("While you play"));
+        DrawTrophyCardSettings();
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        // PS4 trophy lists are encrypted: the user's own key opens them. Optional,
+        // and it can be set later in Settings > Games.
+        label(T("PS4 trophy key (optional)"));
+        const bool keyValid = draft_.ps4TrophyKey.empty() || ParseTrophyKey(draft_.ps4TrophyKey).has_value();
+        {
+            const char* note = draft_.ps4TrophyKey.empty() ? T("Opens the encrypted trophy lists of PS4 games: your console's key, 32 hex digits. The launcher doesn't include one. Leave it empty to skip; Settings > Games has it too.")
+                               : keyValid                 ? T("Set. PS4 trophy lists will show their names and grades.")
+                                                          : T("Not a key: it needs 32 hex digits (0-9, A-F). Fix it or empty it to go on.");
+            const float field = std::min(ImGui::GetFontSize() * 17.0f, width * 0.45f);
+            SettingRow("setup-ps4key", T("Trophy key"), note, field, [&] {
+                const float eye = ImGui::GetFrameHeight();
+                ImGui::SetNextItemWidth(field - eye - style.ItemSpacing.x);
+                ImGui::InputTextWithHint("##setup-ps4key", T("32 hex digits"), &draft_.ps4TrophyKey, showTrophyKey_ ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_Password);
+                ImGui::SameLine();
+                if (EyeButton("##setup-eye", showTrophyKey_)) showTrophyKey_ = !showTrophyKey_;
+            });
+        }
+        canGoOn = keyValid;
     } else {
         title(T("Your profile"), T("A profile keeps its own saves, trophies, controls, screenshots and console language. Add more later from the profile button in the top bar."));
         const float avatar = 72.0f * s;
@@ -470,13 +475,24 @@ void LauncherApp::DrawSetupStep(float width) {
         const std::string look = std::string(draft_.theme == "dark" ? T("Dark") : draft_.theme == "light" ? T("Light") : T("Follows Windows")) + ", " +
                                  (draft_.view == "home" ? T("home row") : "grid");
         const std::string key = draft_.ps4TrophyKey.empty() ? std::string(T("not set (optional; Settings > Games)")) : std::string("set");
-        const std::pair<const char*, std::string> rows[] = {{T("Games"), games + found}, {"AnyPS5", version}, {T("Look"), look}, {T("PS4 trophies"), key}};
-        constexpr int rowCount = 4;
+        static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
+        const char* positionNames[] = {T("top left"), T("top centre"), T("top right"), T("bottom left"), T("bottom centre"), T("bottom right")};
+        std::string cards = T("off");
+        if (draft_.trophyPopups) {
+            const char* where = positionNames[2];
+            for (int i = 0; i < 6; ++i) {
+                if (draft_.trophyPosition == positions[i]) where = positionNames[i];
+            }
+            cards = std::string(T("on, ")) + where + (draft_.trophySound ? T(", with a sound") : T(", silent"));
+        }
+        const std::pair<const char*, std::string> rows[] = {
+            {T("Games"), games + found}, {"AnyPS5", version}, {T("Look"), look}, {T("Trophy cards"), cards}, {T("PS4 trophies"), key}};
+        constexpr int rowCount = 5;
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(at, ImVec2(at.x + width, at.y + row * rowCount + 12 * s), ImGui::GetColorU32(Card), 12 * s);
         for (int i = 0; i < rowCount; ++i) {
             const float y = at.y + 6 * s + static_cast<float>(i) * row;
-            const bool skipped = i == 3 && draft_.ps4TrophyKey.empty();  // optional: a dim dot, not a warning
+            const bool skipped = (i == 3 && !draft_.trophyPopups) || (i == 4 && draft_.ps4TrophyKey.empty());  // optional: a dim dot, not a warning
             const bool ok = i != 1 || anyps5_.probe.runtime;
             const ImVec2 c(at.x + 22 * s, y + row * 0.5f);
             draw->AddCircleFilled(c, 8 * s, ImGui::GetColorU32(skipped ? Fade(Dim, 0.5f) : ok ? Fade(Green, 0.9f) : Fade(Amber, 0.9f)));

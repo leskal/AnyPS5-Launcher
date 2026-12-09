@@ -205,7 +205,7 @@ TEST(TrophyCardPlaceAndAnimationAreSavedAndChecked) {
     fixture::TempDir temp;
     const auto file = temp.Path() / "anyps5-launcher.json";
     launcher::Settings settings;
-    CHECK_EQ(settings.trophyPosition, std::string("top-center"));
+    CHECK_EQ(settings.trophyPosition, std::string("top-right"));
     CHECK_EQ(settings.trophyAnimation, std::string("slide"));
     settings.trophyPosition = "bottom-left";
     settings.trophyAnimation = "fade";
@@ -219,6 +219,6 @@ TEST(TrophyCardPlaceAndAnimationAreSavedAndChecked) {
         stream << R"({"trophyPosition": "middle", "trophyAnimation": "spin"})";
     }
     loaded = LoadSettings(file).settings;
-    CHECK_EQ(loaded.trophyPosition, std::string("top-center"));
+    CHECK_EQ(loaded.trophyPosition, std::string("top-right"));
     CHECK_EQ(loaded.trophyAnimation, std::string("slide"));
 }

@@ -533,45 +533,7 @@ void LauncherApp::DrawSettingsPage(float width) {
     case SettingsPage::Playing:
         ToggleRow("hide", T("Minimize the launcher"), T("Once the game's window shows. It comes back when the game ends."), &draft_.hideWhilePlaying);
         GroupLabel(T("Trophies"));
-        ToggleRow("cards", T("Trophy cards"), T("A card over the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."), &draft_.trophyPopups);
-        ImGui::BeginDisabled(!draft_.trophyPopups);
-        ToggleRow("sound", T("Play a sound with it"), nullptr, &draft_.trophySound);
-        {
-            // Where it shows, and how it comes and goes.
-            static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
-            const char* positionNames[] = {T("Top left"), T("Top centre"), T("Top right"), T("Bottom left"), T("Bottom centre"), T("Bottom right")};
-            static constexpr const char* animations[] = {"slide", "fade", "none"};
-            const char* animationNames[] = {T("Slide in"), T("Fade in"), T("None")};
-            const float width = 190.0f * s;
-            const auto choose = [&](const char* id, const char* const* values, const char* const* names, int count, std::string& value) {
-                int current = 0;
-                for (int i = 0; i < count; ++i) {
-                    if (value == values[i]) current = i;
-                }
-                ImGui::SetNextItemWidth(width);
-                if (ImGui::BeginCombo(id, names[current])) {
-                    for (int i = 0; i < count; ++i) {
-                        if (ImGui::Selectable(names[i], i == current)) value = values[i];
-                    }
-                    ImGui::EndCombo();
-                }
-            };
-            SettingRow("position", T("Where it shows"), T("In the game's window."), width,
-                       [&] { choose("##position", positions, positionNames, 6, draft_.trophyPosition); });
-            SettingRow("animation", T("How it comes and goes"), nullptr, width,
-                       [&] { choose("##animation", animations, animationNames, 3, draft_.trophyAnimation); });
-            SettingRow("sample", T("Try it"), T("Shows a card on this screen as set above, before you save."), width, [&] {
-                if (ImGui::Button(T("Show a sample card"), ImVec2(width, 0))) {
-                    ToastItem item;
-                    item.grade = TrophyGrade::Gold;
-                    item.name = T("A sample trophy");
-                    item.detail = T("This is how a trophy card looks");
-                    item.icon.assign(LauncherIcon().begin(), LauncherIcon().end());
-                    toast_->Push(std::move(item), std::nullopt, draft_.trophySound, draft_.trophyPosition, draft_.trophyAnimation);
-                }
-            });
-        }
-        ImGui::EndDisabled();
+        DrawTrophyCardSettings();
         break;
     case SettingsPage::Launcher: {
         CardBlock("about", [&](float inner) {
@@ -714,6 +676,50 @@ void LauncherApp::DrawSettings() {
         if (!openVersions_ && !ImGui::IsPopupOpen("AnyPS5 versions")) versionsInSettings_ = false;
     }
     ImGui::EndPopup();
+}
+
+// The trophy card rows: on Settings > Playing and in the first-time setup.
+void LauncherApp::DrawTrophyCardSettings() {
+    const float s = scale_;
+    ToggleRow("cards", T("Trophy cards"), T("A card over the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."), &draft_.trophyPopups);
+    ImGui::BeginDisabled(!draft_.trophyPopups);
+    ToggleRow("sound", T("Play a sound with it"), nullptr, &draft_.trophySound);
+    {
+        // Where it shows, and how it comes and goes.
+        static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
+        const char* positionNames[] = {T("Top left"), T("Top centre"), T("Top right"), T("Bottom left"), T("Bottom centre"), T("Bottom right")};
+        static constexpr const char* animations[] = {"slide", "fade", "none"};
+        const char* animationNames[] = {T("Slide in"), T("Fade in"), T("None")};
+        const float width = 190.0f * s;
+        const auto choose = [&](const char* id, const char* const* values, const char* const* names, int count, std::string& value) {
+            int current = 0;
+            for (int i = 0; i < count; ++i) {
+                if (value == values[i]) current = i;
+            }
+            ImGui::SetNextItemWidth(width);
+            if (ImGui::BeginCombo(id, names[current])) {
+                for (int i = 0; i < count; ++i) {
+                    if (ImGui::Selectable(names[i], i == current)) value = values[i];
+                }
+                ImGui::EndCombo();
+            }
+        };
+        SettingRow("position", T("Where it shows"), T("In the game's window."), width,
+                   [&] { choose("##position", positions, positionNames, 6, draft_.trophyPosition); });
+        SettingRow("animation", T("How it comes and goes"), nullptr, width,
+                   [&] { choose("##animation", animations, animationNames, 3, draft_.trophyAnimation); });
+        SettingRow("sample", T("Try it"), T("Shows a card on this screen as set above, before you save."), width, [&] {
+            if (ImGui::Button(T("Show a sample card"), ImVec2(width, 0))) {
+                ToastItem item;
+                item.grade = TrophyGrade::Gold;
+                item.name = T("A sample trophy");
+                item.detail = T("This is how a trophy card looks");
+                item.icon.assign(LauncherIcon().begin(), LauncherIcon().end());
+                toast_->Push(std::move(item), std::nullopt, draft_.trophySound, draft_.trophyPosition, draft_.trophyAnimation);
+            }
+        });
+    }
+    ImGui::EndDisabled();
 }
 
 }  // namespace app

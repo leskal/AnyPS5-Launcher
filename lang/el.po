@@ -787,8 +787,8 @@ msgid "Welcome"
 msgstr "Καλώς ήρθατε"
 
 #: src/app/Main.cpp
-msgid "Your PS5 game dumps, converted with AnyPS5 and ready to play, with saves, trophies and controls per profile. Four quick steps; first, how it should look."
-msgstr "Τα dumps των παιχνιδιών PS5 σας, μετατρεμμένα με το AnyPS5 και έτοιμα για παιχνίδι, με αποθηκεύσεις, τρόπαια και χειρισμούς ανά προφίλ. Τέσσερα γρήγορα βήματα· πρώτα, η εμφάνιση."
+msgid "Your PS5 game dumps, converted with AnyPS5 and ready to play, with saves, trophies and controls per profile. Five quick steps; first, how it should look."
+msgstr "Τα dumps των παιχνιδιών PS5 σας, μετατρεμμένα με το AnyPS5 και έτοιμα για παιχνίδι, με αποθηκεύσεις, τρόπαια και χειρισμούς ανά προφίλ. Πέντε γρήγορα βήματα· πρώτα, η εμφάνιση."
 
 #: src/app/Main.cpp
 msgid "Language"
@@ -3937,3 +3937,55 @@ msgstr "Επαναφέρθηκαν οι αποθηκεύσεις {0} παιχν�
 #: src/app/Main.cpp
 msgid "Backup and restore"
 msgstr "Αντίγραφα και επαναφορά"
+
+#: src/app/SetupView.cpp
+msgid "Cards while you play"
+msgstr "Κάρτες την ώρα που παίζετε"
+
+#: src/app/SetupView.cpp
+msgid "When a game earns a trophy, a card can show over its window. Choose how it looks, and try it here."
+msgstr "Όταν ένα παιχνίδι κερδίζει τρόπαιο, μια κάρτα μπορεί να εμφανιστεί πάνω από το παράθυρό του. Διαλέξτε πώς θα φαίνεται και δοκιμάστε την εδώ."
+
+#: src/app/SetupView.cpp
+msgid "While you play"
+msgstr "Την ώρα που παίζετε"
+
+#: src/app/SetupView.cpp
+msgid "top left"
+msgstr "πάνω αριστερά"
+
+#: src/app/SetupView.cpp
+msgid "top centre"
+msgstr "πάνω στο κέντρο"
+
+#: src/app/SetupView.cpp
+msgid "top right"
+msgstr "πάνω δεξιά"
+
+#: src/app/SetupView.cpp
+msgid "bottom left"
+msgstr "κάτω αριστερά"
+
+#: src/app/SetupView.cpp
+msgid "bottom centre"
+msgstr "κάτω στο κέντρο"
+
+#: src/app/SetupView.cpp
+msgid "bottom right"
+msgstr "κάτω δεξιά"
+
+#: src/app/SetupView.cpp
+msgid "off"
+msgstr "απενεργοποιημένες"
+
+#: src/app/SetupView.cpp
+msgid "on, "
+msgstr "ενεργές, "
+
+#: src/app/SetupView.cpp
+msgid ", with a sound"
+msgstr ", με ήχο"
+
+#: src/app/SetupView.cpp
+msgid ", silent"
+msgstr ", χωρίς ήχο"

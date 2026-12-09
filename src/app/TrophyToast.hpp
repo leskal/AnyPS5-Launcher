@@ -297,7 +297,7 @@ private:
     bool visible_ = false;
     bool failed_ = false;
     bool transparent_ = false;  // the window shows what is behind it outside the card
-    std::string position_ = "top-center";
+    std::string position_ = "top-right";
     std::string animation_ = "slide";
     SDL_Texture* canvas_ = nullptr;  // the card, drawn once, while it fades
     int canvasWide_ = 0;
