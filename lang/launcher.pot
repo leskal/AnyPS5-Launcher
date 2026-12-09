@@ -1545,7 +1545,7 @@ msgstr ""
 msgid " of "
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/SettingsView.cpp src/app/TrophiesView.cpp
+#: src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SettingsView.cpp src/app/SetupView.cpp src/app/TrophiesView.cpp
 msgid "Trophies"
 msgstr ""
 
@@ -2380,6 +2380,10 @@ msgstr ""
 msgid "Relinker and libraries"
 msgstr ""
 
+#: src/app/LauncherApp.hpp
+msgid "Cards while you play"
+msgstr ""
+
 #: src/app/LauncherApp.hpp src/app/SetupView.cpp
 msgid "Your profile"
 msgstr ""
@@ -2820,66 +2824,6 @@ msgstr ""
 msgid "Once the game's window shows. It comes back when the game ends."
 msgstr ""
 
-#: src/app/SettingsView.cpp
-msgid "Trophy cards"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "A card over the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Play a sound with it"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Top centre"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Bottom centre"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Slide in"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Fade in"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Where it shows"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "In the game's window."
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "How it comes and goes"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Try it"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Shows a card on this screen as set above, before you save."
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Show a sample card"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "A sample trophy"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "This is how a trophy card looks"
-msgstr ""
-
 #: src/app/SettingsView.cpp src/app/SetupView.cpp
 msgid "AnyPS5 Launcher"
 msgstr ""
@@ -2955,6 +2899,66 @@ msgstr ""
 msgid "Could not save: "
 msgstr ""
 
+#: src/app/SettingsView.cpp src/app/SetupView.cpp
+msgid "Trophy cards"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "A card over the game's window when a trophy is earned. It never takes the keyboard or the mouse from the game."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Play a sound with it"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Top centre"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Bottom centre"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Slide in"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Fade in"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Where it shows"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "In the game's window."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "How it comes and goes"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Try it"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Shows a card on this screen as set above, before you save."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Show a sample card"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "A sample trophy"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "This is how a trophy card looks"
+msgstr ""
+
 #: src/app/SetupView.cpp
 msgid "First-time setup"
 msgstr ""
@@ -2968,7 +2972,7 @@ msgid "Welcome"
 msgstr ""
 
 #: src/app/SetupView.cpp
-msgid "Your PS5 game dumps, converted with AnyPS5 and ready to play, with saves, trophies and controls per profile. Four quick steps; first, how it should look."
+msgid "Your PS5 game dumps, converted with AnyPS5 and ready to play, with saves, trophies and controls per profile. Five quick steps; first, how it should look."
 msgstr ""
 
 #: src/app/SetupView.cpp
@@ -3007,26 +3011,6 @@ msgstr ""
 
 #: src/app/SetupView.cpp
 msgid "No games there yet. You can still go on and add them later."
-msgstr ""
-
-#: src/app/SetupView.cpp
-msgid "PS4 trophy key (optional)"
-msgstr ""
-
-#: src/app/SetupView.cpp
-msgid "Opens the encrypted trophy lists of PS4 games: your console's key, 32 hex digits. The launcher doesn't include one. Leave it empty to skip; Settings > Games has it too."
-msgstr ""
-
-#: src/app/SetupView.cpp
-msgid "Set. PS4 trophy lists will show their names and grades."
-msgstr ""
-
-#: src/app/SetupView.cpp
-msgid "Not a key: it needs 32 hex digits (0-9, A-F). Fix it or empty it to go on."
-msgstr ""
-
-#: src/app/SetupView.cpp
-msgid "Trophy key"
 msgstr ""
 
 #: src/app/SetupView.cpp
@@ -3083,6 +3067,34 @@ msgid "Games will be converted with the Intel flag (--to-intel), which Intel CPU
 msgstr ""
 
 #: src/app/SetupView.cpp
+msgid "When a game earns a trophy, a card can show over its window. Choose how it looks, and try it here."
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "While you play"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "PS4 trophy key (optional)"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "Opens the encrypted trophy lists of PS4 games: your console's key, 32 hex digits. The launcher doesn't include one. Leave it empty to skip; Settings > Games has it too."
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "Set. PS4 trophy lists will show their names and grades."
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "Not a key: it needs 32 hex digits (0-9, A-F). Fix it or empty it to go on."
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "Trophy key"
+msgstr ""
+
+#: src/app/SetupView.cpp
 msgid "A profile keeps its own saves, trophies, controls, screenshots and console language. Add more later from the profile button in the top bar."
 msgstr ""
 
@@ -3116,6 +3128,46 @@ msgstr ""
 
 #: src/app/SetupView.cpp
 msgid "not set (optional; Settings > Games)"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "top left"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "top centre"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "top right"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "bottom left"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "bottom centre"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "bottom right"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "off"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid "on, "
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid ", with a sound"
+msgstr ""
+
+#: src/app/SetupView.cpp
+msgid ", silent"
 msgstr ""
 
 #: src/app/SetupView.cpp

@@ -411,7 +411,7 @@ private:
 
     // ---- first start: a sidebar with the steps, the step itself on the right -------------
 
-    static constexpr int SetupSteps = 4;
+    static constexpr int SetupSteps = 5;
 
     struct SetupStepText {
         const char* title;
@@ -422,6 +422,7 @@ private:
         {N("Look and feel"), N("Theme and library view")},
         {N("Your games"), N("Where your dumps are")},
         {"AnyPS5", N("Relinker and libraries")},
+        {N("Trophies"), N("Cards while you play")},
         {N("Your profile"), N("Saves, trophies, controls")},
     };
 
@@ -895,6 +896,10 @@ private:
     }
 
     void ToggleRow(const char* id, const char* title, const char* note, bool* value);
+
+    // The trophy card rows (on or off, sound, where, how, a sample), edited in draft_:
+    // on Settings > Playing and in the first-time setup.
+    void DrawTrophyCardSettings();
 
     // A label above a group of rows.
     void GroupLabel(const char* text);
