@@ -914,7 +914,9 @@ void LauncherApp::DrawRestoreDialog() {
         std::error_code error;
         const auto written = std::filesystem::last_write_time(plan.zip, error);
         if (!error) {
-            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::clock_cast<std::chrono::system_clock>(written).time_since_epoch()).count();
+            // The file's time on the system clock (GCC 12 has no clock_cast for file times).
+            const auto onSystemClock = written - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now();
+            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(onSystemClock.time_since_epoch()).count();
             ImGui::TextColored(Dim, "%s", (T("Made ") + LocalDate(seconds)).c_str());
         }
         ImGui::TextColored(Dim, "%s", T("Each game you choose gets the backup's saves and trophies. What it has now is kept in its own backups first."));
