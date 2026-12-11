@@ -10,6 +10,7 @@ namespace launcher {
 namespace {
 
 constexpr std::uint32_t PtLoad = 1;
+constexpr std::uint32_t PfX = 1;
 constexpr std::uint64_t HeaderSize = 64;
 constexpr std::uint64_t EntrySize = 56;
 constexpr std::uint16_t MaxEntries = 512;
@@ -59,11 +60,13 @@ std::optional<std::string> ElfEncryption(std::uint64_t fileSize, const RangeRead
     };
     std::vector<Encrypted> encrypted;
     std::uint64_t encryptedLarge = 0;
+    bool encryptedCode = false;
     std::uint64_t total = 0;
     std::size_t loads = 0;
     for (int index = 0; index < count; ++index) {
         const std::size_t entry = static_cast<std::size_t>(index) * entrySize;
         if (U32(table, entry) != PtLoad) continue;
+        const bool executable = (U32(table, entry + 0x04) & PfX) != 0;
         const auto offset = U64(table, entry + 0x08);
         auto size = U64(table, entry + 0x20);
         if (size == 0 || offset >= fileSize) continue;
@@ -82,11 +85,12 @@ std::optional<std::string> ElfEncryption(std::uint64_t fileSize, const RangeRead
         }
         if (lowest >= EncryptedEntropyLimit) {
             encrypted.push_back({index, offset, lowest});
+            encryptedCode = encryptedCode || executable;
             if (size >= EncryptedLargeSegment) encryptedLarge += size;
         }
     }
     const bool every = loads > 0 && encrypted.size() == loads;
-    if (encrypted.empty() || !(every || encryptedLarge * 2 > total)) return std::nullopt;
+    if (encrypted.empty() || !(every || (encryptedCode && encryptedLarge * 2 > total))) return std::nullopt;
     std::string listed;
     for (const auto& item : encrypted) {
         char value[32];

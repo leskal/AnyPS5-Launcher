@@ -37,6 +37,8 @@ constexpr std::uint32_t PtInterp = 3;
 constexpr std::uint32_t PtNote = 4;
 constexpr std::uint32_t PtPhdr = 6;
 constexpr std::uint32_t PtTls = 7;
+constexpr std::uint32_t PtSceVersion = 0x6FFFFF01;
+constexpr Int PfX = 1;
 constexpr double EntropyLimit = EncryptedEntropyLimit;
 constexpr Int EntropySample = static_cast<Int>(EncryptedEntropySample);
 constexpr Int EntropyLarge = static_cast<Int>(EncryptedLargeSegment);
@@ -335,6 +337,7 @@ std::vector<std::uint8_t> PlaceSegments(const Bytes& data, std::vector<Header*>&
             header->source = cursor;
             cursor += header->size;
             if (cursor > data.Size()) {
+                if (header->type != PtSceVersion) Refuse("segment " + Decimal(header->index) + " does not fit the file");
                 header->source = 0;
                 header->size = 0;
             }
@@ -420,6 +423,8 @@ std::vector<std::uint8_t> PlaceSegments(const Bytes& data, std::vector<Header*>&
             header->source = header->offset + (tail ? tail->second : 0);
             if (header->source > data.Size()) header->source = data.Size();
             const Int keep = std::max<Int>(0, data.Size() - header->source);
+            if (header->size > keep && header->type != PtSceVersion && header->type != PtNote)
+                Refuse("segment " + Decimal(header->index) + " does not fit the file");
             header->size = std::min(header->size, keep);
             header->memory = std::min(header->memory, keep);
         }
@@ -454,6 +459,7 @@ void CheckDecrypted(const Bytes& data, const std::vector<Header*>& headers) {
     };
     std::vector<Encrypted> encrypted;
     Int encryptedLarge = 0;
+    bool encryptedCode = false;
     Int total = 0;
     std::size_t loads = 0;
     for (auto* header : headers) {
@@ -463,11 +469,12 @@ void CheckDecrypted(const Bytes& data, const std::vector<Header*>& headers) {
         const double value = SegmentEntropy(data, *header);
         if (value >= EntropyLimit) {
             encrypted.push_back({header->index, header->source, value});
+            encryptedCode = encryptedCode || (header->flags & PfX) != 0;
             if (header->size >= EntropyLarge) encryptedLarge += header->size;
         }
     }
     const bool every = encrypted.size() == loads;
-    if (!encrypted.empty() && (every || encryptedLarge * 2 > total)) {
+    if (!encrypted.empty() && (every || (encryptedCode && encryptedLarge * 2 > total))) {
         std::string listed;
         for (const auto& item : encrypted) {
             char value[32];

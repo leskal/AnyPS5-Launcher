@@ -3,7 +3,8 @@
 #include <cstddef>
 #include <string_view>
 
-// Generated from containers built by AnyPS5's tools/tests/test_unwrap_self.py (AnyPS5 514a52b).
+// Generated from containers built by AnyPS5's tools/tests/test_unwrap_self.py (AnyPS5 514a52b),
+// re-checked against AnyPS5 b9cb12f: the script still writes these outputs and this refusal.
 // elfSha256 is the SHA-256 of the ELF that tools/unwrap_self.py writes for each one.
 
 namespace golden {

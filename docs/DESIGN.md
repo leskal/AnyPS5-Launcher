@@ -173,7 +173,7 @@ Implemented in `src/core/Executable.cpp`.
 | `4F 15 3D 1D` or `54 14 F5 EE` | SELF |
 | anything else | unknown (shows the first four bytes) |
 
-An ELF can still be encrypted: some dumps carry a readable ELF header over segments that were never decrypted, and the relinker then fails with errors such as "Unterminated dynamic segment". `src/core/Encryption.cpp` applies `unwrap_self.py`'s test to the ELF's own load segments: a segment counts as encrypted when 64 KiB samples at its start, middle and end are all at or above 7.5 bits per byte, and the file is refused when every load segment looks encrypted or when large ones (0x1000 bytes and up) hold more than half of the loaded bytes. The scan runs it on `eboot.bin` and `eboot.elf` (a few 64 KiB reads per segment) and the list shows "ELF, still encrypted" with the segments. Install runs it on every ELF it would relink (eboot, modules, extra executables) and refuses before moving anything. The decrypted eboot.bin and libc.prx of PPSA21567 measure 0 to 6.3 bits per byte per segment, well below the limit.
+An ELF can still be encrypted: some dumps carry a readable ELF header over segments that were never decrypted, and the relinker then fails with errors such as "Unterminated dynamic segment". `src/core/Encryption.cpp` applies `unwrap_self.py`'s test to the ELF's own load segments: a segment counts as encrypted when 64 KiB samples at its start, middle and end are all at or above 7.5 bits per byte, and the file is refused when every load segment looks encrypted, or when an executable load segment looks encrypted and the large ones that do (0x1000 bytes and up) hold more than half of the loaded bytes. Without an encrypted-looking executable segment, high-entropy bytes are taken for compressed data. The scan runs it on `eboot.bin` and `eboot.elf` (a few 64 KiB reads per segment) and the list shows "ELF, still encrypted" with the segments. Install runs it on every ELF it would relink (eboot, modules, extra executables) and refuses before moving anything. The decrypted eboot.bin and libc.prx of PPSA21567 measure 0 to 6.3 bits per byte per segment, well below the limit.
 
 ## Right-click conversions (implemented)
 
@@ -192,7 +192,7 @@ SELF to ELF for a `.zar` game isn't offered: convert it to a folder first.
 
 ## Built-in SELF unwrapper
 
-The launcher has no runtime requirements, so it doesn't call Python. `src/core/SelfUnwrap.cpp` is a line-by-line port of `tools/unwrap_self.py` (AnyPS5 `514a52b`). Python semantics that matter are reproduced:
+The launcher has no runtime requirements, so it doesn't call Python. `src/core/SelfUnwrap.cpp` is a line-by-line port of `tools/unwrap_self.py` (AnyPS5 `b9cb12f`, 11 Dec 2026; `UnwrapSelfReference` in `src/core/SelfUnwrap.hpp` names the commit). Python semantics that matter are reproduced:
 
 - unbounded integers (128-bit arithmetic);
 - Python's non-negative `%`;
@@ -201,7 +201,7 @@ The launcher has no runtime requirements, so it doesn't call Python. `src/core/S
 
 Python 3.11 and older sum entropy terms without compensation, which can differ in the last bit; that only matters for a segment at exactly 7.5.
 
-Checked by `tools/compare_unwrap_self.py`. On 23 Nov 2026 it ran about 30,000 containers twice with different seeds, and every result matched under AddressSanitizer and UBSan: about 3,700 identical ELFs and 26,000 identical refusals. The inputs were the 33 distinct containers from AnyPS5's `test_unwrap_self.py` plus mutations of their records, ELF headers and program headers, encrypted-looking payloads and random containers. `tests/UnwrapGolden.hpp` pins three successful conversions and one refusal for the normal test run. Re-run the comparison whenever AnyPS5 changes the script.
+Checked by `tools/compare_unwrap_self.py`. On 23 Nov 2026 it ran about 30,000 containers twice with different seeds, and every result matched under AddressSanitizer and UBSan: about 3,700 identical ELFs and 26,000 identical refusals. The inputs were the 33 distinct containers from AnyPS5's `test_unwrap_self.py` plus mutations of their records, ELF headers and program headers, encrypted-looking payloads and random containers. `tests/UnwrapGolden.hpp` pins three successful conversions and one refusal for the normal test run. On 11 Dec 2026, after porting `b9cb12f` (truncated trailing and unrecorded segments refused; compressed data beside plain code accepted), it ran 9,955 containers with no mismatch, and the golden outputs still match the script. Re-run the comparison whenever AnyPS5 changes the script.
 
 ## Finding AnyPS5
 

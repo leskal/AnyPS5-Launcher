@@ -5,6 +5,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "Fixtures.hpp"
@@ -310,6 +311,29 @@ std::vector<std::uint8_t> ElfWithSegment(const std::vector<std::uint8_t>& payloa
     put(64 + 0x08, 64 + 56, 8);
     put(64 + 0x20, payload.size(), 8);
     file.insert(file.end(), payload.begin(), payload.end());
+    return file;
+}
+
+// An ELF with one load segment per {flags, payload}, laid out one after another.
+std::vector<std::uint8_t> ElfWithSegments(const std::vector<std::pair<std::uint32_t, std::vector<std::uint8_t>>>& segments) {
+    auto file = fixture::Elf64();
+    const std::size_t table = 64, count = segments.size();
+    file.resize(table + 56 * count, 0);
+    const auto put = [&](std::size_t offset, std::uint64_t value, int bytes) {
+        for (int index = 0; index < bytes; ++index) file[offset + static_cast<std::size_t>(index)] = static_cast<std::uint8_t>(value >> (8 * index));
+    };
+    put(0x10, 0xFE10, 2);
+    put(0x20, table, 8);
+    put(0x36, 56, 2);
+    put(0x38, count, 2);
+    for (std::size_t index = 0; index < count; ++index) {
+        const auto entry = table + 56 * index;
+        put(entry, 1, 4);
+        put(entry + 0x04, segments[index].first, 4);
+        put(entry + 0x08, file.size(), 8);
+        put(entry + 0x20, segments[index].second.size(), 8);
+        file.insert(file.end(), segments[index].second.begin(), segments[index].second.end());
+    }
     return file;
 }
 
@@ -792,6 +816,13 @@ TEST(EncryptedElfIsSpottedInTheListAndRefusedByInstall) {
     CHECK(ElfEncryption(encrypted)->starts_with("every load segment looks encrypted: segment 0 at 0x78"));
     CHECK(!ElfEncryption(plain).has_value());
     CHECK(!ElfEncryption(fixture::Elf64()).has_value());
+    // As in unwrap_self.py: high-entropy data beside small plain code is taken for
+    // compressed data, and only refused when the code itself looks encrypted.
+    const std::vector<std::uint8_t> code(0x2000, 0x90);
+    CHECK(!ElfEncryption(ElfWithSegments({{5, code}, {6, RandomBytes(0x30000)}})).has_value());
+    const auto encryptedCode = ElfEncryption(ElfWithSegments({{5, RandomBytes(0x30000)}, {6, code}}));
+    CHECK(encryptedCode.has_value());
+    CHECK(encryptedCode->starts_with("most load bytes look encrypted: segment 0"));
 
     InstallFixture fixture;
     const auto home = fixture.temp.Path() / "games" / "Game";
