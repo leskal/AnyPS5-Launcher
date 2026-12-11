@@ -2196,6 +2196,8 @@ void LauncherApp::DrawHome() {
                 if (keys[static_cast<std::size_t>(next)] != selected_) {
                     selected_ = keys[static_cast<std::size_t>(next)];
                     selected = SelectedGame();
+                    // The pad's or keys' focus follows, or the game it was on would take the selection back.
+                    if (ImGui::GetIO().NavVisible) focusTile_ = true;
                 }
             }
         }
