@@ -1016,7 +1016,7 @@ msgstr ""
 msgid "Another task is running; install when it ends."
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/LogViewerView.cpp
+#: src/app/LauncherApp.cpp src/app/LogViewerView.cpp src/app/TvModeView.cpp
 msgid "Install"
 msgstr ""
 
@@ -1162,7 +1162,7 @@ msgstr ""
 msgid "Save fingerprint"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/VersionsView.cpp
+#: src/app/LauncherApp.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
 msgid "Close"
 msgstr ""
 
@@ -1239,6 +1239,10 @@ msgid "Show the games as a row, the selected one large"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "TV mode: full screen and larger, for a controller (F11)"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "AnyPS5 versions (not while a game runs)"
 msgstr ""
 
@@ -1250,7 +1254,7 @@ msgstr ""
 msgid "Settings (not while a game runs)"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/SettingsView.cpp src/app/VersionsView.cpp
+#: src/app/LauncherApp.cpp src/app/SettingsView.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
 msgid "Settings"
 msgstr ""
 
@@ -1344,12 +1348,12 @@ msgid "No games folder set"
 msgstr ""
 
 #, c-format
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
 msgid "Settings: %s"
 msgstr ""
 
 #, c-format
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
 msgid "Profile: %s"
 msgstr ""
 
@@ -1526,6 +1530,14 @@ msgid "Play Game"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "Convert SELF to ELF"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Needed before Install; the originals are zipped first."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "All actions"
 msgstr ""
 
@@ -1545,11 +1557,11 @@ msgstr ""
 msgid " of "
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SettingsView.cpp src/app/SetupView.cpp src/app/TrophiesView.cpp
+#: src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SettingsView.cpp src/app/SetupView.cpp src/app/TrophiesView.cpp src/app/TvModeView.cpp
 msgid "Trophies"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
 msgid "Screenshots"
 msgstr ""
 
@@ -1778,16 +1790,8 @@ msgstr ""
 msgid "Another copy of this game is in the list"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
 msgid "Play"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Convert SELF to ELF"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Needed before Install; the originals are zipped first."
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2324,7 +2328,7 @@ msgstr ""
 msgid "Its saves, trophies, controls and screenshots are deleted for good."
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/ScreenshotsView.cpp src/app/VersionsView.cpp
+#: src/app/LauncherApp.cpp src/app/ScreenshotsView.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
 msgid "Delete"
 msgstr ""
 
@@ -2396,7 +2400,7 @@ msgstr ""
 msgid "Where your games are, and where the launcher keeps its own files."
 msgstr ""
 
-#: src/app/LauncherApp.hpp src/app/SetupView.cpp
+#: src/app/LauncherApp.hpp src/app/SetupView.cpp src/app/TvModeView.cpp
 msgid "Games"
 msgstr ""
 
@@ -2848,6 +2852,14 @@ msgstr ""
 msgid "The selected game's own music, as on the console's home screen, while the Home view is in front. Click the speaker to turn it off. Applies when you save."
 msgstr ""
 
+#: src/app/SettingsView.cpp
+msgid "TV mode"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Full screen and larger, for a controller from the couch: the Home row under tabs, the pad's buttons named along the bottom. F11 or the TV button on the top bar switches it at any time. Applies when you save."
+msgstr ""
+
 #: src/app/SettingsView.cpp src/app/SetupView.cpp
 msgid "Language"
 msgstr ""
@@ -3287,7 +3299,7 @@ msgstr ""
 msgid "Step %d of %d"
 msgstr ""
 
-#: src/app/SetupView.cpp
+#: src/app/SetupView.cpp src/app/TvModeView.cpp
 msgid "Back"
 msgstr ""
 
@@ -3380,6 +3392,79 @@ msgstr ""
 
 #: src/app/TrophyToast.hpp
 msgid "A trophy"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Search: "
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Leave TV mode (F11)"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Type"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Space"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Done"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Convert to ELF"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Actions"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Search"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Clear search"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Tabs"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Select"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Pages"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Search games"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Type with the pad, or the keyboard."
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "No game matches"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "1 game matches"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/TvModeView.cpp
+msgid "{0} games match"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "space"
 msgstr ""
 
 #: src/app/Ui.hpp

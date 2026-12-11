@@ -41,7 +41,8 @@ void LauncherApp::DrawScreenshots() {
     if (!BeginDialog("Screenshots")) return;
     const std::string title = T("Screenshots: ") + settingsName_;
     const std::string note = T("F12 while playing saves one. ") + std::to_string(shots_.size()) + (shots_.size() == 1 ? T(" picture") : T(" pictures")) + T(" in profile ") + layout_.profile + ".";
-    bool close = DialogHeader(title.c_str(), note.c_str());
+    // Back from one picture goes to all of them (below); from all of them it closes.
+    bool close = DialogHeader(title.c_str(), note.c_str(), shotViewed_ < 0);
     if (ImGui::Button(T("Open folder"))) OpenFolder(layout_.Screenshots(settingsSerial_));
     ImGui::Spacing();
     int budget = 2;

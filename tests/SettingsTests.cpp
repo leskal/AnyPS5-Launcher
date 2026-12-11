@@ -248,3 +248,17 @@ TEST(LogViewerSettingIsSaved) {
     SaveSettings(file, settings);
     CHECK(!LoadSettings(file).settings.logViewer);
 }
+
+TEST(TvModeIsKeptForTheNextStart) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK(!settings.tvMode);
+    settings.tvMode = true;
+    SaveSettings(file, settings);
+    CHECK(LoadSettings(file).settings.tvMode);
+    WriteText(file, R"({"tvMode": "yes"})");
+    const auto loaded = LoadSettings(file);
+    CHECK(!loaded.settings.tvMode);
+    CHECK(!loaded.error.empty());
+}

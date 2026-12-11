@@ -4085,3 +4085,87 @@ msgstr "οι επιλεγμένες γραμμές"
 #: src/app/LogViewerView.cpp
 msgid "{0} lines"
 msgstr "{0} γραμμές"
+
+#: src/app/LauncherApp.cpp
+msgid "TV mode: full screen and larger, for a controller (F11)"
+msgstr "Λειτουργία TV: πλήρης οθόνη και μεγαλύτερα, για χειριστήριο (F11)"
+
+#: src/app/SettingsView.cpp
+msgid "TV mode"
+msgstr "Λειτουργία TV"
+
+#: src/app/SettingsView.cpp
+msgid "Full screen and larger, for a controller from the couch: the Home row under tabs, the pad's buttons named along the bottom. F11 or the TV button on the top bar switches it at any time. Applies when you save."
+msgstr "Πλήρης οθόνη και μεγαλύτερα, για χειριστήριο από τον καναπέ: η σειρά αρχικής κάτω από καρτέλες, τα κουμπιά του χειριστηρίου γραμμένα στο κάτω μέρος. Το F11 ή το κουμπί TV στην πάνω γραμμή την αλλάζει οποιαδήποτε στιγμή. Ισχύει όταν αποθηκεύσετε."
+
+#: src/app/TvModeView.cpp
+msgid "Search: "
+msgstr "Αναζήτηση: "
+
+#: src/app/TvModeView.cpp
+msgid "Leave TV mode (F11)"
+msgstr "Έξοδος από τη λειτουργία TV (F11)"
+
+#: src/app/TvModeView.cpp
+msgid "Type"
+msgstr "Πληκτρολόγηση"
+
+#: src/app/TvModeView.cpp
+msgid "Space"
+msgstr "Κενό"
+
+#: src/app/TvModeView.cpp
+msgid "Done"
+msgstr "Τέλος"
+
+#: src/app/TvModeView.cpp
+msgid "Actions"
+msgstr "Ενέργειες"
+
+#: src/app/TvModeView.cpp
+msgid "Search"
+msgstr "Αναζήτηση"
+
+#: src/app/TvModeView.cpp
+msgid "Clear search"
+msgstr "Καθαρισμός αναζήτησης"
+
+#: src/app/TvModeView.cpp
+msgid "Tabs"
+msgstr "Καρτέλες"
+
+#: src/app/TvModeView.cpp
+msgid "Select"
+msgstr "Επιλογή"
+
+#: src/app/TvModeView.cpp
+msgid "Pages"
+msgstr "Σελίδες"
+
+#: src/app/TvModeView.cpp
+msgid "Search games"
+msgstr "Αναζήτηση παιχνιδιών"
+
+#: src/app/TvModeView.cpp
+msgid "Type with the pad, or the keyboard."
+msgstr "Πληκτρολογήστε με το χειριστήριο ή το πληκτρολόγιο."
+
+#: src/app/TvModeView.cpp
+msgid "No game matches"
+msgstr "Κανένα παιχνίδι δεν ταιριάζει"
+
+#: src/app/TvModeView.cpp
+msgid "1 game matches"
+msgstr "1 παιχνίδι ταιριάζει"
+
+#: src/app/TvModeView.cpp
+msgid "{0} games match"
+msgstr "{0} παιχνίδια ταιριάζουν"
+
+#: src/app/TvModeView.cpp
+msgid "space"
+msgstr "κενό"
+
+#: src/app/TvModeView.cpp
+msgid "Convert to ELF"
+msgstr "Μετατροπή σε ELF"

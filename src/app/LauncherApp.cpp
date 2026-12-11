@@ -9,6 +9,7 @@ using namespace launcher;
 
 LauncherApp::LauncherApp(SDL_Window* window, SDL_Renderer* renderer, float scale)
     : window_(window), icons_(std::make_unique<IconCache>(renderer)), scale_(scale) {
+    baseScale_ = scale;
     toast_ = std::make_unique<TrophyToast>(scale);
     const char* base = SDL_GetBasePath();
     launcherFolder_ = FromUtf8(base != nullptr ? base : "");
@@ -287,9 +288,17 @@ void LauncherApp::Frame() {
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
     ImGui::Begin("Games", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-    DrawTopBar();
-    if (settings_.view == "home") DrawHome();
-    else DrawLibrary();
+    // F11 switches TV mode, wherever you are (but not over the first-time setup).
+    if (ImGui::IsKeyPressed(ImGuiKey_F11, false) && !ImGui::IsPopupOpen("Welcome", ImGuiPopupFlags_AnyPopupLevel)) SetTvMode(!tvOn_);
+    if (tvOn_) {
+        TvInput();
+        DrawTvTopBar();
+        DrawHome();  // TV mode always shows the Home row
+    } else {
+        DrawTopBar();
+        if (settings_.view == "home") DrawHome();
+        else DrawLibrary();
+    }
     DrawFooter();
     DrawSetup();
     DrawNewProfile();
@@ -310,6 +319,11 @@ void LauncherApp::Frame() {
     DrawSettings();
     DrawTrophies();
     if (controlsScope_ == 0) DrawControls();  // the profile's controls are drawn over Settings
+    if (tvOn_) {
+        DrawTvKeyboard();
+        DrawTvHints();
+    }
+    CloseFrontDialog() = false;  // no dialog took it
     ImGui::End();
 }
 
@@ -325,6 +339,10 @@ void LauncherApp::BeforeFrame() {
     padTestDrawn_ = false;
     if (testing) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
     else io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    // While the on-screen keyboard is up, the real one types into it rather than moving around it.
+    if (tvKeyboardOpen_) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+    else io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    PrepareTvFrame();
 }
 
 void LauncherApp::Tick() {
@@ -334,7 +352,7 @@ void LauncherApp::Tick() {
     // no game is starting or running.
     const auto flags = SDL_GetWindowFlags(window_);
     const bool inFront = (flags & SDL_WINDOW_INPUT_FOCUS) != 0 && (flags & SDL_WINDOW_MINIMIZED) == 0;
-    const bool musicHere = settings_.view == "home" && inFront && !session_ && !launching_;
+    const bool musicHere = (settings_.view == "home" || tvOn_) && inFront && !session_ && !launching_;
     music_.Update(musicHere ? SelectedGame() : nullptr, static_cast<float>(settings_.homeMusicVolume) / 100.0f);
     toast_->Frame();
 }
@@ -621,6 +639,10 @@ bool LauncherApp::IsRunning(const GameEntry& game) const {
     return session_ && sessionLocation_ == ToUtf8(game.location);
 }
 
+bool LauncherApp::NeedsSelfConversion(const GameEntry& game) {
+    return game.format == PackageFormat::Folder && (game.executable.kind == ExecutableKind::Self || game.modules.self > 0);
+}
+
 std::string LauncherApp::InstallBlocker(const GameEntry& game) const {
     if (job_.Busy()) return T("Another task is running");
     if (IsRunning(game)) return T("Stop the game first");
@@ -632,8 +654,9 @@ std::string LauncherApp::InstallBlocker(const GameEntry& game) const {
     const bool usableEboot = game.unwrapped && game.unwrapped->kind == ExecutableKind::Elf;
     if (game.executable.kind == ExecutableKind::ElfEncrypted && !usableEboot) return T("eboot.bin is still encrypted: use a decrypted dump of the game");
     if (game.format == PackageFormat::Folder) {
-        const bool ebootElf = game.executable.kind == ExecutableKind::Elf || (game.unwrapped && game.unwrapped->kind == ExecutableKind::Elf);
-        if (!ebootElf || game.modules.self > 0) return T("Some files are still SELF: choose Convert SELF to ELF first");
+        // The folder's own eboot.bin must be ELF: one that is SELF (even one that unwraps) isn't
+        // relinked from its ELF, so Install failed on it.
+        if (game.executable.kind != ExecutableKind::Elf || NeedsSelfConversion(game)) return T("Some files are still SELF: choose Convert SELF to ELF first");
     }
     if (game.format == PackageFormat::Zar && game.home.empty() && game.app0Parent.empty() && PathExists(HomeFor(game)) && !LeftoverHome(game)) {
         return FileName(HomeFor(game)) + T(" already exists next to the archive");
@@ -1050,7 +1073,7 @@ void LauncherApp::DrawRestoreDialog() {
     const std::string go = chosen == 1 ? std::string(T("Restore 1 game")) : Fmt(T("Restore {0} games"), {std::to_string(chosen)});
     const float buttonWidth = std::max(font * 8.0f, ImGui::CalcTextSize(go.c_str()).x + style.FramePadding.x * 4);
     ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
-    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || BackPressed()) close = true;
     ImGui::SameLine();
     ImGui::BeginDisabled(chosen == 0 || job_.Busy() || session_ != nullptr || !plan.error.empty());
     if (PrimaryButton(go.c_str(), ImVec2(buttonWidth, buttonHeight))) {
@@ -1258,7 +1281,7 @@ void LauncherApp::DrawPackageDialog() {
     const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
     const float buttonWidth = font * 8.0f;
     ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
-    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || BackPressed()) close = true;
     ImGui::SameLine();
     ImGui::BeginDisabled(!canInstall);
     if (PrimaryButton(T("Install"), ImVec2(buttonWidth, buttonHeight))) {
@@ -1400,7 +1423,7 @@ void LauncherApp::DrawFilesCheck() {
     const float buttonWidth = font * 9.0f;
     if (offerFingerprint) {
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
-        if (ImGui::Button(T("Not now"), FitLabel(T("Not now"), ImVec2(buttonWidth, buttonHeight))) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+        if (ImGui::Button(T("Not now"), FitLabel(T("Not now"), ImVec2(buttonWidth, buttonHeight))) || BackPressed()) close = true;
         ImGui::SameLine();
         ImGui::BeginDisabled(job_.Busy());
         if (PrimaryButton(T("Save fingerprint"), ImVec2(buttonWidth, buttonHeight))) {
@@ -1411,7 +1434,7 @@ void LauncherApp::DrawFilesCheck() {
         ImGui::EndDisabled();
     } else {
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth);
-        if (PrimaryButton(T("Close"), ImVec2(buttonWidth, buttonHeight)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+        if (PrimaryButton(T("Close"), ImVec2(buttonWidth, buttonHeight)) || BackPressed()) close = true;
     }
     if (close) {
         ImGui::CloseCurrentPopup();
@@ -1596,7 +1619,7 @@ void LauncherApp::DrawTopBar() {
     const float groupPad = 4.0f * s;
     // Two groups: the library's own actions, then the launcher's.
     const float groupGap = 8.0f * s;
-    const float libraryTools = icon * 3.0f + groupPad * 2.0f;
+    const float libraryTools = icon * 4.0f + groupPad * 2.0f;
     const float appTools = icon * 2.0f + groupPad * 2.0f;
     const float tools = libraryTools + groupGap + appTools;
     const float profile = ProfileSelectorWidth();
@@ -1615,7 +1638,7 @@ void LauncherApp::DrawTopBar() {
         float groupLeft = toolsLeft;
         const auto place = [&] { ImGui::SetCursorPos(ImVec2(groupLeft + groupPad + icon * static_cast<float>(slot++), top)); };
 
-        // The library: add a game, look for games again, how they're shown.
+        // The library: add a game, look for games again, how they're shown, TV mode.
         place();
         const bool packageBusy = session_ != nullptr || job_.Busy() || packageReader_.Running() || Picker().IsOpen();
         if (IconButton("package", TopIcon::Package, packageReader_.Running() ? T("Reading the package...") : T("Install a game from a package (.pkg)"), packageBusy,
@@ -1635,6 +1658,8 @@ void LauncherApp::DrawTopBar() {
             } catch (const std::exception&) {
             }
         }
+        place();
+        if (IconButton("tv", TopIcon::Tv, T("TV mode: full screen and larger, for a controller (F11)"), false, false, &surface)) SetTvMode(true);
 
         // The launcher: AnyPS5 versions and settings.
         slot = 0;
@@ -1751,12 +1776,15 @@ void LauncherApp::DrawTopBar() {
 }
 
 int LauncherApp::FooterLines() const {
-    return std::max(1, (job_.Busy() ? 1 : 0) + (session_ ? 1 : 0) + (!job_.Busy() && !session_ && message_ ? 1 : 0));
+    // TV mode has no line of tips: the pad's buttons are named along the bottom instead.
+    const int lines = (job_.Busy() ? 1 : 0) + (session_ ? 1 : 0) + (!job_.Busy() && !session_ && message_ ? 1 : 0);
+    return tvOn_ ? lines : std::max(1, lines);
 }
 
 float LauncherApp::FooterHeight() const {
     const float extra = job_.Busy() ? JobRowHeight() - ImGui::GetFrameHeight() : 0.0f;
-    return ImGui::GetFrameHeightWithSpacing() * static_cast<float>(FooterLines()) + ImGui::GetStyle().ItemSpacing.y + extra;
+    const float lines = ImGui::GetFrameHeightWithSpacing() * static_cast<float>(FooterLines()) + ImGui::GetStyle().ItemSpacing.y + extra;
+    return tvOn_ ? lines + TvHintHeight() : lines;
 }
 
 float LauncherApp::JobRowHeight() const { return ImGui::GetFrameHeight() * 1.45f; }
@@ -1798,6 +1826,9 @@ const GameEntry* LauncherApp::SelectedGame() const {
 
 void LauncherApp::ActivateGame(const GameEntry& game) {
     if (PlayBlocker(game).empty()) Play(game);
+    else if (InstallFor(game) == nullptr && NeedsSelfConversion(game)) {
+        if (!job_.Busy() && !IsRunning(game)) StartConvertSelf(game);
+    }
     else if (InstallFor(game) == nullptr && InstallBlocker(game).empty()) StartInstall(game);
 }
 
@@ -1866,7 +1897,7 @@ void LauncherApp::DrawGrid() {
         if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
             if (selected_ != key) selected_ = key;
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) ActivateGame(game);
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false)) ImGui::OpenPopup("actions");
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false) || ImGui::IsKeyPressed(ImGuiKey_Menu, false)) ImGui::OpenPopup("actions");
         }
         if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ActivateGame(game);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip(T("%s\nDouble-click to play, right-click for all actions"), key.c_str());
@@ -2163,6 +2194,11 @@ void LauncherApp::DrawHome() {
                       ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::SetCursorPos(ImVec2(halo, halo));
     int index = 0;
+    int rowStep = 0;  // left or right pressed on the selected game
+    std::vector<std::string> shown;
+    for (const auto& game : result_.games) {
+        if (ContainsFolded(game.metadata.name, search_) || ContainsFolded(game.metadata.titleId, search_)) shown.push_back(ToUtf8(game.location));
+    }
     for (const auto& game : result_.games) {
         if (!ContainsFolded(game.metadata.name, search_) && !ContainsFolded(game.metadata.titleId, search_)) continue;
         const auto key = ToUtf8(game.location);
@@ -2173,12 +2209,22 @@ void LauncherApp::DrawHome() {
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float localX = ImGui::GetCursorPosX();
         ImGui::InvisibleButton("tile", ImVec2(tile, large));
+        if (isSelected && focusTile_) {
+            // Left or right moved along the row, or TV mode needs the pad somewhere (it just began, the
+            // search closed, nothing had it): it goes on the selected game.
+            focusTile_ = false;
+            FocusLastItem();
+        }
         if (ImGui::IsItemClicked()) selected_ = key;
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ActivateGame(game);
         if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
-            if (selected_ != key) selected_ = key;
+            if (selected_ != key && !focusTile_) selected_ = key;  // (not while the keys are on their way to another game)
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) ActivateGame(game);
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false)) ImGui::OpenPopup("actions");
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false) || ImGui::IsKeyPressed(ImGuiKey_Menu, false)) ImGui::OpenPopup("actions");
+            // Left and right move along the row here: ImGui's own moves find nothing in a row that slides.
+            const bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight);
+            const bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickLeft);
+            if (right != left) rowStep = right ? 1 : -1;
         }
         if (isSelected) {
             // As on the console, the selected game is always the first one on the left: the
@@ -2222,6 +2268,16 @@ void LauncherApp::DrawHome() {
         if (badge.text != nullptr && !isSelected) rowDraw->AddCircleFilled(ImVec2(top.x + tile - 9 * scale_, top.y + 9 * scale_), 5 * scale_, ImGui::GetColorU32(badge.color));
         ImGui::PopID();
     }
+    if (rowStep != 0 && !shown.empty()) {
+        const auto at = std::find(shown.begin(), shown.end(), selected_);
+        const int current = at == shown.end() ? 0 : static_cast<int>(at - shown.begin());
+        const int next = std::clamp(current + rowStep, 0, static_cast<int>(shown.size()) - 1);
+        if (next != current) {
+            selected_ = shown[static_cast<std::size_t>(next)];
+            selected = SelectedGame();
+            focusTile_ = true;  // the keys follow it in the next frame
+        }
+    }
     if (index == 0) ImGui::TextColored(Dim, "%s", scanned_ ? T("No games found. Choose the games folder in Settings.") : T("Looking for games..."));
     // Room after the last game, so even it can slide to the left edge.
     ImGui::SameLine(0, 0);
@@ -2251,7 +2307,7 @@ void LauncherApp::DrawHome() {
         const auto* manifest = InstallFor(*selected);
         std::string reason;
         const char* label = nullptr;
-        int action = 0;  // 1 stop, 2 play, 3 install
+        int action = 0;  // 1 stop, 2 play, 3 install, 4 convert SELF to ELF
         if (IsRunning(*selected)) {
             label = T("Stop");
             action = 1;
@@ -2259,17 +2315,30 @@ void LauncherApp::DrawHome() {
             label = T("Play Game");
             action = 2;
             reason = PlayBlocker(*selected);
+        } else if (NeedsSelfConversion(*selected)) {
+            // As the details panel does: Install would only refuse these files.
+            label = T("Convert SELF to ELF");
+            action = 4;
+            if (job_.Busy()) reason = T("Another task is running");
         } else {
             label = T("Install");
             action = 3;
             reason = InstallBlocker(*selected);
         }
-        if (HeroButton(label, ImVec2(wide, button), !reason.empty(), action == 2)) {
+        // Wide enough for a longer word (Convert SELF to ELF, or another language's).
+        ImGui::PushFont(nullptr, style.FontSizeBase * 1.1f);
+        const float wanted = ImGui::CalcTextSize(label).x + ImGui::GetFontSize() * 3.0f;
+        ImGui::PopFont();
+        if (HeroButton(label, ImVec2(std::max(wide, wanted), button), !reason.empty(), action == 2)) {
             if (action == 1) session_->Stop();
             else if (action == 2) Play(*selected);
+            else if (action == 4) StartConvertSelf(*selected);
             else StartInstall(*selected);
         }
-        if (!reason.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", reason.c_str());
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (!reason.empty()) ImGui::SetTooltip("%s", reason.c_str());
+            else if (action == 4) ImGui::SetTooltip("%s", T("Needed before Install; the originals are zipped first."));
+        }
         ImGui::SameLine(0, 12.0f * s);
         if (RoundButton("##home-more", button)) ImGui::OpenPopup("home-actions");
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("All actions"));
@@ -2584,7 +2653,7 @@ void LauncherApp::DrawCloseConfirm() {
         const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
         const float buttonWidth = ImGui::GetFontSize() * 9.0f;
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
-        if (ImGui::Button(T("Keep running"), FitLabel(T("Keep running"), ImVec2(buttonWidth, buttonHeight))) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(T("Keep running"), FitLabel(T("Keep running"), ImVec2(buttonWidth, buttonHeight))) || BackPressed()) ImGui::CloseCurrentPopup();
         ImGui::SameLine();
         if (PrimaryButton(job_.Cancellable() ? T("Stop and close") : T("Close when done"), ImVec2(buttonWidth, buttonHeight))) {
             if (job_.Cancellable()) job_.Control().Cancel();
@@ -3098,8 +3167,7 @@ void LauncherApp::DrawDetailsBody(const GameEntry& game) {
         if (!reason.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", reason.c_str());
         mainGlyph = true;
     } else {
-        const bool needsConversion = game.format == PackageFormat::Folder && (game.executable.kind == ExecutableKind::Self || game.modules.self > 0);
-        if (needsConversion) {
+        if (NeedsSelfConversion(game)) {
             ImGui::BeginDisabled(job_.Busy());
             if (PrimaryButton(T("Convert SELF to ELF"), ImVec2(mainWidth, buttonHeight))) StartConvertSelf(game);
             ImGui::EndDisabled();
@@ -3343,7 +3411,14 @@ bool LauncherApp::BeginGameMenu(const char* id, bool contextItem) {
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
     // Never taller than the window: past that it scrolls.
     const auto* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, viewport->WorkSize.y - 16.0f * s));
+    if (tvOn_ && ImGui::IsPopupOpen(id)) {
+        // In TV mode, a sheet along the right edge, from the tab bar down to the hints.
+        const float width = std::min(viewport->WorkSize.x * 0.34f, 420.0f * s);
+        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - 12.0f * s, tvTop_), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(width, std::max(tvBottom_ - tvTop_, 200.0f * s)), ImGuiCond_Always);
+    } else {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, viewport->WorkSize.y - 16.0f * s));
+    }
     const bool open = contextItem ? ImGui::BeginPopupContextItem(id) : ImGui::BeginPopup(id);
     ImGui::PopStyleVar(3);
     return open;
@@ -3824,7 +3899,7 @@ void LauncherApp::DrawJobRow() {
 }
 
 void LauncherApp::DrawFooter() {
-    ImGui::Separator();
+    if (!tvOn_) ImGui::Separator();
     const auto& style = ImGui::GetStyle();
     bool drew = false;
     if (job_.Busy()) {
@@ -3847,7 +3922,7 @@ void LauncherApp::DrawFooter() {
         ImGui::TextUnformatted(message_->text.c_str());
         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
         if (ImGui::Button("x", ImVec2(ImGui::GetFrameHeight(), 0))) message_.reset();
-    } else if (!drew) {
+    } else if (!drew && !tvOn_) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Dim, "%s", settings_.view == "home" ? T("Scroll or click to pick a game; double-click to play; \"...\" beside Play for every action.")
                                                                 : T("Select a game to see it; double-click to play; right-click for every action."));
@@ -3877,7 +3952,7 @@ void LauncherApp::DrawNewProfile() {
         }
     }
     ImGui::SameLine();
-    if (ImGui::Button(T("Cancel"))) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(T("Cancel")) || BackPressed()) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

@@ -19,7 +19,7 @@ const char* LauncherApp::PadTypeName(SDL_GamepadType type) {
     }
 }
 
-void LauncherApp::DrawControllers(float width) {
+void LauncherApp::RefreshPads() {
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     std::set<SDL_JoystickID> present;
@@ -38,6 +38,10 @@ void LauncherApp::DrawControllers(float width) {
             ++it;
         }
     }
+}
+
+void LauncherApp::DrawControllers(float width) {
+    RefreshPads();
     if (pads_.empty()) {
         ImGui::TextColored(Amber, "%s", T("No controller found."));
         ImGui::TextColored(Dim, "%s", T("USB: use a cable that carries data, not only charge. Bluetooth: pair it in Windows first (DualSense and DualShock 4: hold Create/Share and PS until the light flashes)."));
@@ -185,11 +189,18 @@ void LauncherApp::OpenSettings() {
 void LauncherApp::FollowWindow(float widthShare, float heightShare) {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float margin = 24.0f * scale_;
-    const ImVec2 room(std::max(200.0f, viewport->WorkSize.x - margin * 2), std::max(160.0f, viewport->WorkSize.y - margin * 2));
-    const ImVec2 size(std::min(room.x, std::max(viewport->WorkSize.x * widthShare, std::min(room.x, 560.0f * scale_))),
-                      std::min(room.y, std::max(viewport->WorkSize.y * heightShare, std::min(room.y, 360.0f * scale_))));
+    // In TV mode, between the tab bar and the hints, so both stay in sight.
+    ImVec2 area = viewport->WorkSize;
+    ImVec2 center = viewport->GetCenter();
+    if (tvOn_ && tvBottom_ > tvTop_) {
+        area.y = tvBottom_ - tvTop_ + margin * 2;
+        center.y = (tvTop_ + tvBottom_) * 0.5f;
+    }
+    const ImVec2 room(std::max(200.0f, area.x - margin * 2), std::max(160.0f, area.y - margin * 2));
+    const ImVec2 size(std::min(room.x, std::max(area.x * widthShare, std::min(room.x, 560.0f * scale_))),
+                      std::min(room.y, std::max(area.y * (tvOn_ ? 1.0f : heightShare), std::min(room.y, 360.0f * scale_))));
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 }
 
 void LauncherApp::FolderField(const char* label, const char* note, const char* id, const std::string& hint, std::string& value, float width) {
@@ -600,6 +611,9 @@ void LauncherApp::DrawSettingsPage(float width) {
                 VolumeSlider("##music", &draft_.homeMusicVolume, field);
             });
         }
+        ToggleRow("tv", T("TV mode"),
+                  T("Full screen and larger, for a controller from the couch: the Home row under tabs, the pad's buttons named along the bottom. F11 or the TV button on the top bar switches it at any time. Applies when you save."),
+                  &draft_.tvMode);
         ImGui::Dummy(ImVec2(0, 6 * s));
         GroupLabel(T("Language"));
         {
@@ -727,7 +741,7 @@ void LauncherApp::DrawSettings() {
     ImGui::SameLine();
     ImGui::SetCursorScreenPos(ImVec2(pageLeft + width - buttonWidth * 2 - style.ItemSpacing.x, ImGui::GetCursorScreenPos().y));
     ImGui::BeginDisabled(Picker().IsOpen());
-    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::IsAnyItemActive())) cancel = true;
+    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || BackPressed()) cancel = true;
     ImGui::SameLine();
     if (PrimaryButton(T("Save"), ImVec2(buttonWidth, buttonHeight))) {
         try {

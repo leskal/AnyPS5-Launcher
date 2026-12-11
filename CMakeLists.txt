@@ -96,6 +96,7 @@ if(LAUNCHER_BUILD_APP)
         src/app/SettingsView.cpp
         src/app/SetupView.cpp
         src/app/TrophiesView.cpp
+        src/app/TvModeView.cpp
         src/app/VersionsView.cpp
         src/app/Fonts.cpp
         src/app/Platform.cpp

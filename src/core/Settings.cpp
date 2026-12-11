@@ -102,7 +102,8 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
                                       std::pair<const char*, bool*>{"trophySound", &result.settings.trophySound},
                                       std::pair<const char*, bool*>{"hideWhilePlaying", &result.settings.hideWhilePlaying},
                                       std::pair<const char*, bool*>{"checkUpdates", &result.settings.checkUpdates},
-                                      std::pair<const char*, bool*>{"logViewer", &result.settings.logViewer}}) {
+                                      std::pair<const char*, bool*>{"logViewer", &result.settings.logViewer},
+                                      std::pair<const char*, bool*>{"tvMode", &result.settings.tvMode}}) {
         const auto found = document->find(key);
         if (found == document->end()) continue;
         if (found->is_boolean()) *target = found->get<bool>();
@@ -183,6 +184,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["syncFolder"] = settings.syncFolder;
     document["view"] = settings.view;
     document["homeMusicVolume"] = settings.homeMusicVolume;
+    document["tvMode"] = settings.tvMode;
     if (settings.intelFlag) document["intelFlag"] = *settings.intelFlag;
     else document.erase("intelFlag");
     if (settings.windowsFlag) document["windowsFlag"] = *settings.windowsFlag;

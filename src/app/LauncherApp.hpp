@@ -285,6 +285,10 @@ private:
 
     // ---- actions -----------------------------------------------------------------
 
+    // A game folder whose eboot.bin or modules are still SELF: Convert SELF to ELF comes before
+    // Install (a folder is relinked as it is; only a .zar is unwrapped while it is extracted).
+    static bool NeedsSelfConversion(const GameEntry& game);
+
     std::string InstallBlocker(const GameEntry& game) const;
 
     std::string PlayBlocker(const GameEntry& game) const;
@@ -481,6 +485,43 @@ private:
     void DrawSetupStep(float width);
 
     void DrawSetup();
+
+    // ---- TV mode: full screen and larger, for a controller -----------------------------
+    // The Home row under a bar of tabs (Games, Trophies, Screenshots, Settings), with the
+    // pad's buttons named along the bottom. Trophies, Screenshots and Settings are the
+    // usual dialogs, made larger with everything else: TV mode lays the launcher out as
+    // if the screen were 720 points tall. TvModeView.cpp.
+
+    // Turns TV mode on or off now (F11, the top bar's TV button), and keeps the choice.
+    void SetTvMode(bool on);
+
+    // Before each frame: full screen and the size for TV mode, and whether back may close a dialog.
+    void PrepareTvFrame();
+
+    // The pads plugged in now: opened when they come, closed when they go.
+    void RefreshPads();
+
+    // Which of the tabs is in front: 0 Games, 1 Trophies, 2 Screenshots, 3 Settings.
+    int TvTab() const;
+
+    void OpenTvTab(int tab);
+
+    // Puts the pad on the item just drawn, its highlight showing.
+    static void FocusLastItem();
+
+    // L1 / R1, the square button and back on the Games tab; a tab waiting for the dialog before it to close.
+    void TvInput();
+
+    // The tabs on the left; the pad, the time and the profile on the right.
+    void DrawTvTopBar();
+
+    float TvHintHeight() const;
+
+    // The buttons that do something now, named along the bottom, over any dialog.
+    void DrawTvHints();
+
+    // Search with the pad: a keyboard on screen, the games filtered as you type.
+    void DrawTvKeyboard();
 
     // ---- home view: a row of tiles, the selected one large ---------------------------
 
@@ -1155,6 +1196,15 @@ private:
     bool foldersChanged_ = false;     // something that matters changed since the last scan
     std::uint64_t foldersChangedAt_ = 0;  // SDL ticks of the latest such change
     std::optional<Message> message_;
+    // TV mode: on, and how much larger than the screen's own scale.
+    bool tvOn_ = false;           // what the window shows now; settings_.tvMode is what is kept
+    float baseScale_ = 1.0f;      // the screen's own scale; scale_ is this times the TV zoom
+    bool focusTile_ = false;      // put the pad (or the keys) on the Home row's selected game in the next frame
+    int tvPendingTab_ = -1;       // a tab to open once the dialog in front has closed
+    bool openTvKeyboard_ = false;
+    bool tvKeyboardOpen_ = false; // the keyboard was on screen in the last frame
+    float tvTop_ = 0.0f;          // where the tab bar ends and the hints begin: dialogs fit between them
+    float tvBottom_ = 0.0f;
 };
 
 }  // namespace app

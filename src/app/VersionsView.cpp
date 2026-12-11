@@ -98,7 +98,7 @@ void LauncherApp::DrawMissingRelinker() {
         OpenVersions();
     }
     ImGui::SameLine();
-    if (ImGui::Button(T("Not now"))) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(T("Not now")) || BackPressed()) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

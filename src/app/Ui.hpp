@@ -22,6 +22,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -316,7 +317,7 @@ inline bool ChipButton(const char* label, ChipIcon icon, ImVec4 tint) {
     return pressed;
 }
 
-enum class TopIcon { Versions, Rescan, Settings, Grid, Home, Package };
+enum class TopIcon { Versions, Rescan, Settings, Grid, Home, Package, Tv };
 
 // The small icons of the details panel and the home view's cards.
 enum class DetailGlyph { Trophy, Picture, Pad, Sliders };
@@ -416,6 +417,13 @@ inline bool IconButton(const char* id, TopIcon icon, const char* tooltip, bool d
         draw->AddLine(ImVec2(badge.x, badge.y - b * 0.55f), ImVec2(badge.x, badge.y + b * 0.55f), ImGui::GetColorU32(back), line);
         break;
     }
+    case TopIcon::Tv: {
+        // A screen on a small stand: TV mode.
+        draw->AddRect(ImVec2(c.x - r * 1.2f, c.y - r * 0.85f), ImVec2(c.x + r * 1.2f, c.y + r * 0.6f), ink, 2.5f * scale, 0, line);
+        draw->AddLine(ImVec2(c.x, c.y + r * 0.6f), ImVec2(c.x, c.y + r * 1.0f), ink, line);
+        draw->AddLine(ImVec2(c.x - r * 0.55f, c.y + r * 1.05f), ImVec2(c.x + r * 0.55f, c.y + r * 1.05f), ink, line);
+        break;
+    }
     case TopIcon::Versions: {
         // Stacked layers: the AnyPS5 versions you can switch between.
         const float w = r * 1.15f;
@@ -461,8 +469,31 @@ inline void Chevron(ImVec2 c, float size, ImU32 color) {
     ImGui::GetWindowDrawList()->AddPolyline(points, 3, color, ImDrawFlags_None, std::max(1.5f, 1.6f * ImGui::GetStyle().FontScaleDpi));
 }
 
-// A dialog's header: big title, a note under it, and a close button at the right. Returns true when closed.
-inline bool DialogHeader(const char* title, const char* note) {
+// Whether Escape, or the pad's back button (circle on a PlayStation pad), may close the
+// dialog in front this frame: nothing is being typed or dragged, and no menu or list
+// is open over the dialog (that one closes first). Worked out before each frame.
+inline bool& BackAllowed() {
+    static bool allowed = false;
+    return allowed;
+}
+
+// Set to close the dialog in front as if back was pressed (TV mode's L1 / R1 move to
+// the next tab that way). The dialog that takes it clears it.
+inline bool& CloseFrontDialog() {
+    static bool close = false;
+    return close;
+}
+
+// Back was pressed for the dialog being drawn: it is the one in front.
+inline bool BackPressed() {
+    if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) || !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) return false;
+    if (std::exchange(CloseFrontDialog(), false)) return true;
+    return BackAllowed() && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false));
+}
+
+// A dialog's header: big title, a note under it, and a close button at the right. Returns true when closed:
+// by the button, or by back (Escape, or circle on a pad) unless back is false (the dialog goes back a step itself).
+inline bool DialogHeader(const char* title, const char* note, bool back = true) {
     const float scale = ImGui::GetStyle().FontScaleDpi;
     const float close = ImGui::GetFrameHeight();
     const float top = ImGui::GetCursorPosY();
@@ -487,7 +518,7 @@ inline bool DialogHeader(const char* title, const char* note) {
     draw->AddLine(ImVec2(end.x - inset, at.y + inset), ImVec2(at.x + inset, end.y - inset), color, 1.6f * scale);
     ImGui::SetCursorPosY(std::max(bottom, top + close));
     ImGui::Spacing();
-    return pressed;
+    return pressed || (back && BackPressed());
 }
 
 // Begins a dialog that fills a share of the launcher's window and draws its own header.
