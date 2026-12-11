@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -230,6 +232,8 @@ VersionStore LoadVersions(const std::filesystem::path& root) {
             if (entry.id.empty() || folder.empty()) continue;
             entry.folder = FromUtf8(folder);
             if (entry.folder.is_relative()) entry.folder = root / entry.folder;
+            // Stored with "/": read back with this system's separators, as the launcher writes them.
+            entry.folder = entry.folder.lexically_normal().make_preferred();
             store.versions.push_back(std::move(entry));
         }
     }
@@ -273,15 +277,69 @@ const VersionEntry* FindVersion(const VersionStore& store, std::string_view id) 
     return nullptr;
 }
 
-void PutVersion(VersionStore& store, VersionEntry entry) {
+namespace {
+
+std::string FolderKey(const std::filesystem::path& folder) {
+    auto key = ToUtf8(folder.lexically_normal().generic_u8string());
+    while (key.size() > 1 && key.back() == '/') key.pop_back();
+#ifdef _WIN32
+    for (auto& c : key) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+#endif
+    return key;
+}
+
+}
+
+bool SameFolder(const std::filesystem::path& a, const std::filesystem::path& b) {
+    return FolderKey(a) == FolderKey(b);
+}
+
+const VersionEntry* FindVersionByFolder(const VersionStore& store, const std::filesystem::path& folder) {
+    for (const auto& entry : store.versions) {
+        if (SameFolder(entry.folder, folder)) return &entry;
+    }
+    return nullptr;
+}
+
+std::string PutVersion(VersionStore& store, VersionEntry entry) {
+    const auto folder = entry.folder;
+    bool replaced = false;
     for (auto& existing : store.versions) {
         if (existing.id == entry.id) {
             if (entry.name.empty()) entry.name = existing.name;  // adding the same folder again keeps its name
             existing = std::move(entry);
-            return;
+            replaced = true;
+            break;
         }
     }
-    store.versions.push_back(std::move(entry));
+    if (!replaced) store.versions.push_back(std::move(entry));
+    MergeDuplicateVersions(store);
+    return FindVersionByFolder(store, folder)->id;
+}
+
+bool MergeDuplicateVersions(VersionStore& store) {
+    bool changed = false;
+    for (std::size_t i = 0; i < store.versions.size(); ++i) {
+        for (std::size_t j = i + 1; j < store.versions.size();) {
+            if (!SameFolder(store.versions[i].folder, store.versions[j].folder)) {
+                ++j;
+                continue;
+            }
+            // The earlier entry stays, unless only the later one is a downloaded release.
+            if (store.versions[i].Local() && !store.versions[j].Local()) std::swap(store.versions[i], store.versions[j]);
+            auto& kept = store.versions[i];
+            const auto& dropped = store.versions[j];
+            if (kept.Local() && kept.name.empty()) kept.name = dropped.name;
+            for (auto& pin : store.pins) {
+                if (pin.second == dropped.id) pin.second = kept.id;
+            }
+            store.versions.erase(store.versions.begin() + static_cast<std::ptrdiff_t>(j));
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 void RenameVersion(VersionStore& store, std::string_view id, std::string_view name) {

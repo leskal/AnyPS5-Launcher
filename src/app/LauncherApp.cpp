@@ -107,9 +107,8 @@ void LauncherApp::Frame() {
         localPick_.clear();
         try {
             auto entry = LocalVersion(FromUtf8(picked));
-            const auto id = entry.id;
-            const bool known = FindVersion(versions_, id) != nullptr;
-            PutVersion(versions_, std::move(entry));
+            const bool known = FindVersionByFolder(versions_, entry.folder) != nullptr;
+            const auto id = PutVersion(versions_, std::move(entry));
             SaveVersions(versionsRoot_, versions_);
             SelectVersion(id);
             versionsError_.clear();
@@ -208,8 +207,7 @@ void LauncherApp::Frame() {
         if (outcome->succeeded) rescanWanted_ = true;
         if (downloaded_) {
             if (outcome->succeeded && *downloaded_) {
-                const auto id = (*downloaded_)->id;
-                PutVersion(versions_, **downloaded_);
+                const auto id = PutVersion(versions_, **downloaded_);
                 try {
                     SaveVersions(versionsRoot_, versions_);
                 } catch (const std::exception&) {
@@ -4468,18 +4466,20 @@ void LauncherApp::ApplyCurrentTheme() {
 }
 
 void LauncherApp::AdoptConfiguredFolder() {
-    if (settings_.anyps5Folder.empty()) return;
-    for (const auto& entry : versions_.versions) {
-        if (ToUtf8(entry.folder) == settings_.anyps5Folder) {
-            if (settings_.anyps5Version != entry.id) settings_.anyps5Version = entry.id;
-            return;
+    // Launchers up to 0.2.5 listed a downloaded release twice after a restart: merge those.
+    bool changed = MergeDuplicateVersions(versions_);
+    if (!settings_.anyps5Folder.empty()) {
+        if (const auto* known = FindVersionByFolder(versions_, FromUtf8(settings_.anyps5Folder))) {
+            settings_.anyps5Version = known->id;
+        } else {
+            VersionEntry entry;
+            entry.id = "local:" + settings_.anyps5Folder;
+            entry.folder = FromUtf8(settings_.anyps5Folder);
+            settings_.anyps5Version = PutVersion(versions_, std::move(entry));
+            changed = true;
         }
     }
-    VersionEntry entry;
-    entry.id = "local:" + settings_.anyps5Folder;
-    entry.folder = FromUtf8(settings_.anyps5Folder);
-    settings_.anyps5Version = entry.id;
-    PutVersion(versions_, std::move(entry));
+    if (!changed) return;
     try {
         SaveVersions(versionsRoot_, versions_);
     } catch (const std::exception&) {

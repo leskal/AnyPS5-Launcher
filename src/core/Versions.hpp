@@ -81,8 +81,20 @@ void SaveVersions(const std::filesystem::path& root, const VersionStore& store);
 
 const VersionEntry* FindVersion(const VersionStore& store, std::string_view id);
 
-// Adds or replaces an entry by id.
-void PutVersion(VersionStore& store, VersionEntry entry);
+// The same folder whatever its separators, "." parts or trailing slash (and,
+// on Windows, letter case).
+bool SameFolder(const std::filesystem::path& a, const std::filesystem::path& b);
+const VersionEntry* FindVersionByFolder(const VersionStore& store, const std::filesystem::path& folder);
+
+// Adds or replaces an entry by id. A folder is listed once: a downloaded release
+// wins over a local version of the same folder, which hands it its pins and name.
+// Returns the id of the entry that now holds the entry's folder.
+std::string PutVersion(VersionStore& store, VersionEntry entry);
+
+// Merges the entries that name the same folder, as PutVersion does. Launchers up
+// to 0.2.5 compared folders as text and so added a downloaded release a second
+// time, as a local version. True when something changed.
+bool MergeDuplicateVersions(VersionStore& store);
 
 // Downloads a release's relinker and runtime into root/<owner>/<repo>/<tag>,
 // checks GitHub's SHA-256 when it gives one, unpacks the runtime with the

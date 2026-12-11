@@ -220,3 +220,68 @@ TEST(LocalVersionsComeFromABuildOrARelease) {
     CHECK(store.versions.empty());
     CHECK(std::filesystem::exists(clone / "build" / "core" / "relinker" / FromUtf8(relinker)));
 }
+
+TEST(AFolderIsListedOnce) {
+    const std::filesystem::path root = std::filesystem::path("launcher") / "anyps5";
+    const auto folder = root / "boykopovar" / "AnyPS5" / "v0.1.6";
+    CHECK(SameFolder(folder, FromUtf8("launcher/anyps5/boykopovar/./AnyPS5/v0.1.6/")));
+    CHECK(!SameFolder(folder, root / "boykopovar" / "AnyPS5" / "v0.1.7"));
+
+    VersionEntry downloaded;
+    downloaded.id = "boykopovar/AnyPS5@v0.1.6";
+    downloaded.repository = "boykopovar/AnyPS5";
+    downloaded.tag = "v0.1.6";
+    downloaded.folder = folder;
+
+    // What launchers up to 0.2.5 left behind: the release adopted again as a local version.
+    VersionEntry adopted;
+    adopted.id = "local:" + ToUtf8(folder);
+    adopted.folder = FromUtf8(ToUtf8(folder) + "/");
+    VersionStore store;
+    store.versions = {downloaded, adopted};
+    store.pins["PPSA01234"] = adopted.id;
+    store.pins["PPSA05678"] = downloaded.id;
+    CHECK(MergeDuplicateVersions(store));
+    CHECK_EQ(store.versions.size(), std::size_t{1});
+    CHECK_EQ(store.versions[0].id, downloaded.id);
+    CHECK_EQ(store.pins["PPSA01234"], downloaded.id);
+    CHECK_EQ(store.pins["PPSA05678"], downloaded.id);
+    CHECK(!MergeDuplicateVersions(store));
+
+    // The local one listed first still gives way to the release.
+    store.versions = {adopted, downloaded};
+    CHECK(MergeDuplicateVersions(store));
+    CHECK_EQ(store.versions.size(), std::size_t{1});
+    CHECK_EQ(store.versions[0].id, downloaded.id);
+
+    // Adding the release's folder as a local version keeps the release.
+    CHECK_EQ(PutVersion(store, adopted), downloaded.id);
+    CHECK_EQ(store.versions.size(), std::size_t{1});
+    CHECK(FindVersionByFolder(store, adopted.folder) == &store.versions[0]);
+
+    // Downloading a folder that was added as a local version replaces it, and its pins follow.
+    VersionStore local;
+    PutVersion(local, adopted);
+    local.pins["PPSA01234"] = adopted.id;
+    CHECK_EQ(PutVersion(local, downloaded), downloaded.id);
+    CHECK_EQ(local.versions.size(), std::size_t{1});
+    CHECK(!local.versions[0].Local());
+    CHECK_EQ(local.pins["PPSA01234"], downloaded.id);
+}
+
+TEST(ReadsDownloadedFoldersWithThisSystemsSeparators) {
+    fixture::TempDir temp;
+    const auto root = temp.Path() / "anyps5";
+    VersionEntry downloaded;
+    downloaded.id = "boykopovar/AnyPS5@v0.1.6";
+    downloaded.repository = "boykopovar/AnyPS5";
+    downloaded.tag = "v0.1.6";
+    downloaded.folder = root / "boykopovar" / "AnyPS5" / "v0.1.6";
+    VersionStore store;
+    PutVersion(store, downloaded);
+    SaveVersions(root, store);
+    const auto loaded = LoadVersions(root);
+    CHECK_EQ(loaded.versions.size(), std::size_t{1});
+    // The settings keep the chosen folder as text, so it must read back the same.
+    CHECK_EQ(ToUtf8(loaded.versions[0].folder), ToUtf8(downloaded.folder));
+}
