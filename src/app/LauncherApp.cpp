@@ -30,7 +30,10 @@ LauncherApp::LauncherApp(SDL_Window* window, SDL_Renderer* renderer, float scale
 #else
     RegisterLinuxDesktopEntry(LauncherExe());
 #endif
-    if (settings_.checkUpdates) CheckLauncherUpdate();
+    if (settings_.checkUpdates) {
+        CheckLauncherUpdate();
+        CheckAnyPS5Update();
+    }
     if (!loaded.existed) OpenSetup();
     else if (GameFolders(settings_).empty()) OpenSettings();
     else StartScan();
@@ -277,6 +280,7 @@ void LauncherApp::Frame() {
         StageLauncher();  // download it quietly; it's put in place on restart or when the launcher closes
     }
     if (auto staged = launcherStager_.Take()) stagedLauncher_ = std::move(*staged);
+    if (auto list = anyps5Releases_.Take()) anyps5Latest_ = std::move(*list);
     TrackPlaytime();
     if (session_ && !session_->Running()) FinishSession();
     if (rescanWanted_ && !scan_.Running()) {
@@ -1850,44 +1854,84 @@ void LauncherApp::DrawTopBar() {
     }
     draw->AddRect(start, ImVec2(start.x + stripWidth, start.y + stripHeight), edge, rounding, 0, 1.0f);
 
-    // The launcher's update, on the right: a light chip in its colour, as the other chips but on its own.
+    // Updates, on the right: light chips in their colour, as the other chips but on their own. A new
+    // AnyPS5 comes first, then the launcher's own update.
+    struct Chip {
+        const char* id;
+        std::string label;
+        ImVec4 color;
+        std::string tip;
+        bool clickable = true;
+    };
+    std::vector<Chip> chips;
+    if (const auto news = AnyPS5Update()) {
+        Chip chip{"##anyps5-update", Fmt(T("AnyPS5 {0} is out"), {news->tag}), Green, {}};
+        if (job_.Busy() && job_.Title().rfind(T("Download AnyPS5 ") + news->tag, 0) == 0) {
+            chip.label = "AnyPS5 " + news->tag;
+            chip.color = Dim;
+            chip.tip = T("Downloading the new AnyPS5. It's used as soon as it's ready.");
+            chip.clickable = false;
+        } else if (session_ || job_.Busy()) {
+            chip.tip = Fmt(T("AnyPS5 {0} is out, you use {1}.\n{2}"), {news->tag, CurrentVersionLabel(), session_ ? T("Not while a game runs") : T("Another task is running")});
+            chip.clickable = false;
+        } else {
+            chip.tip = Fmt(T("AnyPS5 {0} is out, you use {1}. Click to download it and use it.\nInstalled games converted with another version show \"Reinstall\"."),
+                           {news->tag, CurrentVersionLabel()});
+        }
+        chips.push_back(std::move(chip));
+    }
     if (launcherUpdate_) {
         const auto& tag = launcherUpdate_->release.tag;
-        std::string label;
-        ImVec4 color = Green;
-        std::string tip;
+        Chip chip{"##launcher-update", {}, Green, {}};
         if (LauncherUpdateReady()) {
-            label = std::string(T("Update ready")) + "  \xC2\xB7  " + tag;
-            tip = T("Downloaded. Click to see what's new and restart, or keep going: it's put in place when you close the launcher.");
+            chip.label = std::string(T("Update ready")) + "  \xC2\xB7  " + tag;
+            chip.tip = T("Downloaded. Click to see what's new and restart, or keep going: it's put in place when you close the launcher.");
         } else if (launcherStager_.Running()) {
-            label = T("Launcher ") + tag + "  " + std::to_string(StagePercent()) + "%";
-            color = Dim;
-            tip = T("Downloading the new launcher in the background.");
+            chip.label = T("Launcher ") + tag + "  " + std::to_string(StagePercent()) + "%";
+            chip.color = Dim;
+            chip.tip = T("Downloading the new launcher in the background.");
         } else if (stagedLauncher_ && !stagedLauncher_->error.empty()) {
-            label = T("Launcher ") + tag;
-            color = Amber;
+            chip.label = T("Launcher ") + tag;
+            chip.color = Amber;
             char text[512];
             std::snprintf(text, sizeof(text), T("The download failed: %s\nClick to see the update and try again."), stagedLauncher_->error.c_str());
-            tip = text;
+            chip.tip = text;
         } else {
-            label = T("Launcher ") + tag;
-            tip = T("A newer launcher is out. Click to see what's new.");
+            chip.label = T("Launcher ") + tag;
+            chip.tip = T("A newer launcher is out. Click to see what's new.");
         }
-        const float chipWidth = std::round(padX * 2.0f + glyphSize + iconGap + ImGui::CalcTextSize(label.c_str()).x);
-        ImVec2 at(lineEnd - chipWidth, start.y);
+        chips.push_back(std::move(chip));
+    }
+    if (!chips.empty()) {
+        const float chipGap = 8.0f * s;
+        std::vector<float> widths;
+        float total = 0.0f;
+        for (const auto& chip : chips) {
+            widths.push_back(std::round(padX * 2.0f + glyphSize + iconGap + ImGui::CalcTextSize(chip.label.c_str()).x));
+            total += widths.back() + (widths.size() > 1 ? chipGap : 0.0f);
+        }
+        ImVec2 at(lineEnd - total, start.y);
         if (at.x < start.x + stripWidth + 12.0f * s) at = ImVec2(start.x, start.y + stripHeight + style.ItemSpacing.y);  // no room beside it: under it
-        ImGui::SetCursorScreenPos(at);
-        if (ImGui::InvisibleButton("##launcher-update", ImVec2(chipWidth, stripHeight))) StartLauncherUpdate();
-        const bool hovered = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            ImGui::SetTooltip("%s", tip.c_str());
+        for (std::size_t i = 0; i < chips.size(); ++i) {
+            const auto& chip = chips[i];
+            ImGui::SetCursorScreenPos(at);
+            const bool clicked = ImGui::InvisibleButton(chip.id, ImVec2(widths[i], stripHeight));
+            const bool hovered = chip.clickable && (ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible));
+            if (ImGui::IsItemHovered()) {
+                if (chip.clickable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::SetTooltip("%s", chip.tip.c_str());
+            }
+            if (clicked && chip.clickable) {
+                if (std::string_view(chip.id) == "##launcher-update") StartLauncherUpdate();
+                else if (const auto news = AnyPS5Update()) StartDownload(anyps5Latest_->repository, *news);
+            }
+            const ImVec2 end(at.x + widths[i], at.y + stripHeight);
+            draw->AddRectFilled(at, end, ImGui::GetColorU32(Fade(chip.color, hovered ? 0.2f : 0.1f)), rounding);
+            draw->AddRect(at, end, ImGui::GetColorU32(Fade(chip.color, hovered ? 0.7f : 0.4f)), rounding, 0, 1.0f);
+            drawGlyph(draw, StatusGlyph::Download, ImVec2(at.x + padX + glyphSize * 0.5f, at.y + stripHeight * 0.5f), glyphSize * 0.5f, ImGui::GetColorU32(chip.color));
+            draw->AddText(ImVec2(at.x + padX + glyphSize + iconGap, at.y + (stripHeight - font) * 0.5f), ImGui::GetColorU32(chip.color), chip.label.c_str());
+            at.x += widths[i] + chipGap;
         }
-        const ImVec2 end(at.x + chipWidth, at.y + stripHeight);
-        draw->AddRectFilled(at, end, ImGui::GetColorU32(Fade(color, hovered ? 0.2f : 0.1f)), rounding);
-        draw->AddRect(at, end, ImGui::GetColorU32(Fade(color, hovered ? 0.7f : 0.4f)), rounding, 0, 1.0f);
-        drawGlyph(draw, StatusGlyph::Download, ImVec2(at.x + padX + glyphSize * 0.5f, at.y + stripHeight * 0.5f), glyphSize * 0.5f, ImGui::GetColorU32(color));
-        draw->AddText(ImVec2(at.x + padX + glyphSize + iconGap, at.y + (stripHeight - font) * 0.5f), ImGui::GetColorU32(color), label.c_str());
         ImGui::SetCursorScreenPos(ImVec2(start.x, std::max(start.y, at.y)));
     } else {
         ImGui::SetCursorScreenPos(start);
@@ -2708,6 +2752,31 @@ void LauncherApp::CopyLink(const GameEntry& game, LaunchRequest::Kind kind) {
     const auto link = LinkFor({kind, game.metadata.titleId});
     SDL_SetClipboardText(link.c_str());
     message_ = Message{Green, T("Link copied"), link + T(" (paste it in a shortcut, Steam, a browser...)")};
+}
+
+void LauncherApp::CheckAnyPS5Update() {
+    // The releases of where the AnyPS5 in use came from (the official one for a local build or none).
+    if (anyps5Releases_.Running()) return;
+    const auto* inUse = FindVersion(versions_, settings_.anyps5Version);
+    const std::string repository = inUse != nullptr && !inUse->Local() ? inUse->repository : std::string(OfficialRepository);
+    anyps5Releases_.Start([repository] {
+        ReleaseList list;
+        list.repository = repository;
+        try {
+            list.releases = ParseReleases(HttpGetText(ReleasesUrl(repository)));
+        } catch (const std::exception& failure) {
+            list.error = ReadableText(failure.what());
+        }
+        return list;
+    });
+}
+
+std::optional<Release> LauncherApp::AnyPS5Update() const {
+    // The newest usable release (no prereleases), while it isn't among the downloaded versions.
+    if (!anyps5Latest_ || !anyps5Latest_->error.empty()) return std::nullopt;
+    auto newest = NewestRelease(anyps5Latest_->releases);
+    if (!newest || IsInstalled(anyps5Latest_->repository, newest->tag)) return std::nullopt;
+    return newest;
 }
 
 void LauncherApp::CheckLauncherUpdate() {

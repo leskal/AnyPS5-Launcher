@@ -3021,8 +3021,8 @@ msgid "Check for updates at start"
 msgstr "Έλεγχος για ενημερώσεις στην εκκίνηση"
 
 #: src/app/Main.cpp
-msgid "Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background."
-msgstr "Κοιτάζει το github.com/leskal/AnyPS5-Launcher/releases και κατεβάζει νέα έκδοση στο παρασκήνιο."
+msgid "Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background. Also shows a new AnyPS5 release at the top, which downloads only when you click it."
+msgstr "Κοιτάζει το github.com/leskal/AnyPS5-Launcher/releases και κατεβάζει νέα έκδοση στο παρασκήνιο. Δείχνει επίσης στο πάνω μέρος μια νέα έκδοση του AnyPS5, που κατεβαίνει μόνο όταν κάνετε κλικ σε αυτή."
 
 #: src/app/Main.cpp
 msgid "Links"
@@ -4293,3 +4293,27 @@ msgstr "Αλλαγή φακέλων στις Ρυθμίσεις..."
 #: src/app/LauncherApp.cpp
 msgid "Not while a game runs or a task is busy"
 msgstr "Όχι όσο τρέχει ένα παιχνίδι ή μια εργασία"
+
+#: src/app/LauncherApp.cpp
+msgid "AnyPS5 {0} is out"
+msgstr "Βγήκε το AnyPS5 {0}"
+
+#: src/app/LauncherApp.cpp
+msgid "Downloading the new AnyPS5. It's used as soon as it's ready."
+msgstr "Το νέο AnyPS5 κατεβαίνει. Θα χρησιμοποιηθεί μόλις είναι έτοιμο."
+
+#: src/app/LauncherApp.cpp
+msgid ""
+"AnyPS5 {0} is out, you use {1}.\n"
+"{2}"
+msgstr ""
+"Βγήκε το AnyPS5 {0}, χρησιμοποιείτε το {1}.\n"
+"{2}"
+
+#: src/app/LauncherApp.cpp
+msgid ""
+"AnyPS5 {0} is out, you use {1}. Click to download it and use it.\n"
+"Installed games converted with another version show \"Reinstall\"."
+msgstr ""
+"Βγήκε το AnyPS5 {0}, χρησιμοποιείτε το {1}. Κάντε κλικ για λήψη και χρήση του.\n"
+"Τα εγκατεστημένα παιχνίδια που μετατράπηκαν με άλλη έκδοση δείχνουν \"Επανεγκατάσταση\"."

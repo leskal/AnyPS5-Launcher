@@ -1462,6 +1462,37 @@ msgstr ""
 msgid "No games folder set"
 msgstr ""
 
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "AnyPS5 {0} is out"
+msgstr ""
+
+#: src/app/LauncherApp.cpp src/app/VersionsView.cpp
+msgid "Download AnyPS5 "
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Downloading the new AnyPS5. It's used as soon as it's ready."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid ""
+"AnyPS5 {0} is out, you use {1}.\n"
+"{2}"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Not while a game runs"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid ""
+"AnyPS5 {0} is out, you use {1}. Click to download it and use it.\n"
+"Installed games converted with another version show \"Reinstall\"."
+msgstr ""
+
 #: src/app/LauncherApp.cpp
 msgid "Update ready"
 msgstr ""
@@ -1491,10 +1522,6 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp src/app/VersionsView.cpp
 msgid "In use"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Not while a game runs"
 msgstr ""
 
 #: src/app/LauncherApp.cpp src/app/VersionsView.cpp
@@ -3109,7 +3136,7 @@ msgid "Check for updates at start"
 msgstr ""
 
 #: src/app/SettingsView.cpp
-msgid "Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background."
+msgid "Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background. Also shows a new AnyPS5 release at the top, which downloads only when you click it."
 msgstr ""
 
 #: src/app/SettingsView.cpp
@@ -3603,10 +3630,6 @@ msgstr ""
 
 #: src/app/VersionsView.cpp
 msgid "Installed games converted with another version show \"Reinstall\"."
-msgstr ""
-
-#: src/app/VersionsView.cpp
-msgid "Download AnyPS5 "
 msgstr ""
 
 #: src/app/VersionsView.cpp

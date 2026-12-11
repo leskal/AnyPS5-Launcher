@@ -691,7 +691,10 @@ void LauncherApp::DrawSettingsPage(float width) {
                 ImGui::EndDisabled();
             } else {
                 ImGui::BeginDisabled(launcherReleases_.Running());
-                if (ImGui::Button(launcherReleases_.Running() ? T("Checking...") : T("Check for updates"), ImVec2(buttonWidth, 0))) CheckLauncherUpdate();
+                if (ImGui::Button(launcherReleases_.Running() ? T("Checking...") : T("Check for updates"), ImVec2(buttonWidth, 0))) {
+                    CheckLauncherUpdate();
+                    CheckAnyPS5Update();
+                }
                 ImGui::EndDisabled();
             }
             ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + logo + 10 * s));
@@ -700,7 +703,7 @@ void LauncherApp::DrawSettingsPage(float width) {
             else if (launcherChecked_) ImGui::TextColored(Green, "%s", T("Up to date."));
             else ImGui::TextColored(Dim, "%s", T("Not checked yet."));
         });
-        ToggleRow("check", T("Check for updates at start"), T("Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background."), &draft_.checkUpdates);
+        ToggleRow("check", T("Check for updates at start"), T("Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background. Also shows a new AnyPS5 release at the top, which downloads only when you click it."), &draft_.checkUpdates);
         ToggleRow("logs", T("Built-in log viewer"), T("Open log shows a game's logs inside the launcher: colored by level, with a search, and following the log while the game runs. Off: logs open in the app that opens .log files."), &draft_.logViewer);
         GroupLabel(T("Links"));
         CardBlock("links", [&](float) {

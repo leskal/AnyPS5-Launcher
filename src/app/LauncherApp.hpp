@@ -575,6 +575,8 @@ private:
     void CopyLink(const GameEntry& game, LaunchRequest::Kind kind);
 
     void CheckLauncherUpdate();
+    void CheckAnyPS5Update();                // at start, for the "AnyPS5 v... is out" chip
+    std::optional<Release> AnyPS5Update() const;  // a newer AnyPS5 that isn't downloaded yet
 
     std::filesystem::path LauncherExe() const;
 
@@ -1084,6 +1086,8 @@ private:
     std::vector<std::string> reinstallQueue_;                  // game locations, installed one after another
     std::string pendingPlay_;                                  // a game waiting for its saves to sync
     std::optional<LaunchRequest> pendingRequest_;              // from a link, handled once the games are scanned
+    Background<ReleaseList> anyps5Releases_;  // checked at start (see CheckAnyPS5Update)
+    std::optional<ReleaseList> anyps5Latest_;
     Background<ReleaseList> launcherReleases_;
     std::optional<LauncherUpdate> launcherUpdate_;
     Background<StagedLauncher> launcherStager_;

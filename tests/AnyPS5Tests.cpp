@@ -582,7 +582,13 @@ TEST(AnApp0ZarIsNeverMovedIntoAnApp0Folder) {
         CHECK(HomeFor(game) == home);
         CHECK_EQ(fixture.Install(game, relinker).keptApp0, TargetIsWindows);
         CHECK(ReadBytes(home / "app0.zar") == original);
-        CHECK(!std::filesystem::exists(parent / "App0"));
+        // Not moved into an app0 folder. (On Windows the install's own app0 folder, for the
+        // extracted executables, is there beside it and answers to "App0" too.)
+        CHECK(!std::filesystem::exists(parent / "App0" / "App0.zar"));
+        CHECK(!std::filesystem::exists(parent / "app0" / "app0.zar"));
+        if (!TargetIsWindows) {
+            CHECK(!std::filesystem::exists(parent / "App0"));
+        }
         const auto installed = fixture.Scan();
         CHECK(installed.home == home);
         const auto removed = RemoveInstall(installed);
