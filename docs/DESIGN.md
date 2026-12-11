@@ -46,10 +46,10 @@ The relinker's ordinary stdout is human text with no stability promise: show it 
     input\anyps5-input.ini, anyps5-input.<serial>.ini
     screenshots\<serial>\
   games\<serial>\
-    data\  download0\  anyps5-entitlements.ini
+    data\  download0\  temp0\  anyps5-entitlements.ini
     meta\                                  trophyNN.ucp, icon0.png, param.json copies
 <library>\                                 one setting; rebuildable
-  logs\<serial>\                          install.log, <time>.log, <time>.report.json
+  logs\<serial>\                          install.log, <time>.log, <time>.report.json, devlog\
   shader-cache\<serial>\
   cache\scan\                             scan.json and icons\<hash>.png: what the last scan read (see "Game discovery")
   cache\prosperopatches\<titleId>.json     store info, kept a day
@@ -60,6 +60,7 @@ The relinker's ordinary stdout is human text with no stability promise: show it 
   app0.zar                                .zar games: the archive, moved here unchanged
   anyps5-launcher-session.json            only while a game runs: where the save folders came from
   _sd\ _sd_mem\ _trophy\ data\ download0\  only while a game runs: the profile's folders, moved in
+  temp0\ devlog\                           only while a game runs: the game's, moved in from userdata and the logs
 ```
 
 The launcher makes no links of any kind: no hard links, junctions or symbolic links. Files are only moved (renamed, or copied and deleted across drives) or extracted.
@@ -105,6 +106,8 @@ Rules:
 | Language | player | `ANYPS5_LANGUAGE` |
 | Player name | player | not possible yet: `"Player"` is hard-coded in `libSceUserService` |
 | `data`, `download0` | game | moved in and back |
+| `temp0` (temporary storage, `/temp0`) | game | moved in and back, from `games\<serial>\temp0`; the game may clear it |
+| `devlog\app` (the game's own `/devlog/app`) | game | moved in and back, from `logs\<serial>\devlog`; AnyPS5 makes it at every start, at a fixed place |
 | Owned add-ons | game | `ANYPS5_ENTITLEMENTS` |
 | Shader cache | machine | `ANYPS5_SHADER_CACHE_DIR` |
 | Log | machine | `ANYPS5_LOG_FILE`; the launcher builds the file name, `{date}` isn't expanded |
@@ -120,7 +123,9 @@ Implemented in `src/core/Launch.cpp` and `src/app/Processes.cpp`.
 2. Move the profile's folders beside the exe. The converted exe makes its own folder the current directory at start (`SetCurrentDirectoryW` in the relinker's Windows entry stub), and AnyPS5 keeps these relative to it:
    - `profiles\<profile>\saves\<serial>\_sd`, `_sd_mem` → `<game>\_sd`, `_sd_mem`
    - `profiles\<profile>\_trophy\<serial>` → `<game>\_trophy`
-   - `games\<serial>\data`, `download0` → `<game>\data`, `download0`
+   - `games\<serial>\data`, `download0`, `temp0` → `<game>\data`, `download0`, `temp0`
+   - `logs\<serial>\devlog` → `<game>\devlog`
+   `devlog` and `temp0` left beside the exe by an older launcher are first moved to those places when nothing is there yet (`PutAwayRunFolders`; Remove install does the same), so Remove install leaves the game's folder as it was.
    `anyps5-launcher-session.json` is written first and lists where each came from. A folder with files already at one of those places is never touched; the start is refused and names it.
 3. Start `<game>\<serial>.exe` in its own folder, with `CREATE_NO_WINDOW`, the environment variables above plus the title's `env` from `tools\titles.json`, and inside a Job Object. The game counts as running while any process in the job is alive, so a title that restarts itself is still tracked, and Stop ends all of them. Output goes to the log through `ANYPS5_LOG_FILE`; `ANYPS5_ENTITLEMENTS` is set only when `games\<serial>\anyps5-entitlements.ini` exists, because AnyPS5 stops the game when the variable names a file it can't read.
 4. After exit, move the folders back to the profile (`FinishRun`), then move `anyps5-report.json` to the logs folder and read it for the list's status column. No report means the game crashed or was killed. If the launcher or the PC stopped during a game, the next scan finds the session file and moves the folders back.
@@ -226,7 +231,7 @@ Implemented in `src/core/AnyPS5.cpp`. The AnyPS5 folder can be:
 `src/core/Install.cpp`. AnyPS5 fixes where things are: `/app0` is the `app0` folder beside the exe, the archive is `<that folder>.zar`, and the save folders are beside the exe. Without links, the game has to be beside its exe, so Install sets up the game's own folder:
 
 1. **Folder game** `Games\Foo\`: `eboot.elf` (or `eboot.bin` itself), every module directly inside `sce_module`, `sce_modules`, `prx` and the title's `--module-dir` folders, and every extra executable must be ELF; anything still SELF stops the install before anything moves, with the list of files (run Convert SELF to ELF). The launcher doesn't offer Install for such a folder (`NeedsSelfConversion`: `eboot.bin` SELF, even one that unwraps, or a SELF module): the main button on the details panel, the Home row and TV mode is Convert SELF to ELF, and ✕ / Enter / double-click convert. Then every top-level entry is renamed into `Games\Foo\app0\`, which is instant and copies nothing. A game with an `app0` entry of its own is refused.
-   A game folder that is itself named `app0`, where the parent isn't the games folder, already has AnyPS5's layout: the parent becomes the set-up folder and nothing is moved (`keptApp0` in the manifest, so Remove install leaves the files in `app0`). Other files in the parent (the player's own, a run's `devlog` and `temp0`) stay where they are; an exe of the relinker's name that is already there stops the install. Only a second `app0` or `app0.zar` in the parent, or the parent being the games folder, makes `app0` itself the game's folder, with its files moved into `app0\app0` as for any folder. Names are matched in any letter case on Windows (`App0`), exactly elsewhere, as the file system does (`IsApp0Name`, `IsApp0ZarName`).
+   A game folder that is itself named `app0`, where the parent isn't the games folder, already has AnyPS5's layout: the parent becomes the set-up folder and nothing is moved (`keptApp0` in the manifest, so Remove install leaves the files in `app0`). Other files in the parent (the player's own, or `devlog` and `temp0` from an older launcher) stay where they are; an exe of the relinker's name that is already there stops the install. Only a second `app0` or `app0.zar` in the parent, or the parent being the games folder, makes `app0` itself the game's folder, with its files moved into `app0\app0` as for any folder. Names are matched in any letter case on Windows (`App0`), exactly elsewhere, as the file system does (`IsApp0Name`, `IsApp0ZarName`).
 2. **.zar game** `Games\Foo.zar` (archive root = the game; a game inside a top folder must be converted to a folder first): `Games\Foo\` is created (refused if it exists), and only these are extracted into `app0\`: `eboot.bin` as `eboot.elf`, all of `sce_sys\`, the module files of the module folders and the extra executables, SELF files unwrapped on the way (an encrypted one stops the install and nothing is left behind). Then the `.zar` is moved, unchanged and still compressed, to `Games\Foo\app0.zar`. The game reads everything else from it.
    A `.zar` that is itself named `app0.zar` follows the same rule as an `app0` folder: its parent becomes the set-up folder and the `.zar` stays where it is (`keptApp0`), whatever else is in the parent. It is never moved into a folder named `app0`: when it can't stay (it's in the games folder itself, or an `app0` is beside it), the new folder is named after its serial, `Games\<serial>\app0.zar`.
 3. **libs:** the exe loads AnyPS5's libraries from AnyPS5's own libs folder (`build\core\libs\libs` or the release's `libs\`) through `--rpath <absolute path>`. The relinker takes only ASCII there on Windows (`normalizeRunPath`), so a non-ASCII AnyPS5 path is refused. The runtime loads DLLs only from that folder, the exe's folder and System32 (`LoadLibraryExW` with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`), so with an AnyPS5 build the MinGW DLLs from the compiler's folder are copied into that libs folder once.
@@ -388,7 +393,7 @@ This is the site's own internal endpoint, not a published API, so it may change;
 ## Upstream wishlist (none required)
 
 - An environment variable for the player name (`libSceUserService`); until then the setting is hidden.
-- Environment variables for the save, trophy, `data` and `download0` roots, so profiles' folders wouldn't need moving for each run.
+- Environment variables for the save, trophy, `data`, `download0`, `temp0` and `devlog` roots, so profiles' folders wouldn't need moving for each run.
 - A way to name the archive (for example an environment variable for `app0.zar`), so a `.zar` could stay where it is.
 - A machine-readable conversion summary from the relinker.
 - A documented trophy-unlock event.

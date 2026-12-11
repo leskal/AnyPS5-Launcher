@@ -7,7 +7,7 @@
 namespace launcher {
 
 // While a game runs, the folders AnyPS5 keeps beside the exe (_sd, _sd_mem,
-// _trophy, data, download0) are the profile's own folders, moved there. This
+// _trophy, data, download0, temp0, devlog) are the launcher's own folders, moved there. This
 // file beside the exe lists where each came from, so they can be moved back
 // after the game exits, or the next time the launcher starts if it didn't.
 inline constexpr const char* SessionMarker = "anyps5-launcher-session.json";

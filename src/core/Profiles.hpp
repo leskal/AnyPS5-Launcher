@@ -19,11 +19,11 @@ inline constexpr const char* DefaultProfileName = "Player";
 //   <userdata>/profiles/<profile>/input/anyps5-input.ini (+ anyps5-input.<serial>.ini)
 //   <userdata>/profiles/<profile>/screenshots/<serial>
 //   <userdata>/profiles/<profile>/playtime.json
-//   <userdata>/games/<serial>/data, download0, anyps5-entitlements.ini
+//   <userdata>/games/<serial>/data, download0, temp0, anyps5-entitlements.ini
 //   <library>/<serial>/                      <serial>.exe and folder links only:
 //                                            app0 -> game folder, libs -> AnyPS5 libs,
 //                                            _sd, _sd_mem, _trophy, data, download0 -> profile
-//   <library>/logs/<serial>/                 install log, run logs, run reports
+//   <library>/logs/<serial>/                 install log, run logs, run reports, devlog
 //   <library>/shader-cache/<serial>/
 struct Layout {
     std::filesystem::path userdata;

@@ -548,7 +548,7 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
         const bool fresh = game.home.empty();
         // Already <folder>\app0.zar: the .zar stays where it is.
         const bool kept = fresh && !game.app0Parent.empty();
-        // Set up again in the folder a removal left (with the game's devlog, temp0...).
+        // Set up again in the folder a removal left (with devlog and temp0 from an older launcher...).
         const bool reused = fresh && !kept && LeftoverHome(game);
         if (kept) {
             if (Exists(app0)) throw std::runtime_error(ToUtf8(app0) + " already exists; move it away first");
@@ -682,7 +682,7 @@ RemovedInstall RemoveInstall(const GameEntry& game) {
             DropRunFiles(app0);  // left there by an older set-up that moved them in with the game
             DropRunFiles(home);
             const auto names = TopLevelNames(app0);
-            // temp0 is the game's scratch storage, wiped each time the game mounts it: one
+            // temp0 is the game's temporary storage, which the game may clear itself: one
             // made by a run here gives way to the copy that came with the game's files (from
             // a run before it was set up). Anything else in the way is the player's to sort out.
             std::vector<std::string> scratch;

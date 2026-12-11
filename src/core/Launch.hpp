@@ -30,9 +30,22 @@ struct RunPlan {
 //   profiles/<profile>/saves/<serial>/_sd_mem  -> <game>/_sd_mem
 //   profiles/<profile>/_trophy/<serial>        -> <game>/_trophy
 //   games/<serial>/data, download0             -> <game>/data, download0
+//   games/<serial>/temp0                       -> <game>/temp0
+//   library/logs/<serial>/devlog               -> <game>/devlog
 // Nothing is linked. FinishRun moves them back.
 // The game's own settings come last, so they win over the profile's language.
 RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSettings& profile, const TitleEntry* title, const GameSettings& settings = {});
+
+// The folders AnyPS5 makes beside the exe for the game itself rather than for a
+// profile: devlog (the game's /devlog/app) and temp0 (its temporary storage, which
+// it may clear). Kept between runs like data, so nothing is left beside the exe.
+std::vector<SessionItem> GameRunFolders(const Layout& layout, std::string_view serial);
+
+// devlog and temp0 that a run left beside the exe before the launcher kept them
+// (0.2.x and older) are moved to where they are kept now, when nothing is there
+// yet; otherwise they're left. Nothing happens while a session is open. Returns
+// the names it moved.
+std::vector<std::string> PutAwayRunFolders(const std::filesystem::path& home, const Layout& layout, std::string_view serial);
 
 struct RunReport {
     std::string exit;

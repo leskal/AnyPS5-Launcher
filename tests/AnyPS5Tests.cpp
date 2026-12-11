@@ -819,6 +819,51 @@ TEST(RemoveInstallPutsEverythingBack) {
     CHECK(std::filesystem::is_regular_file(archive));
 }
 
+// AnyPS5 makes devlog (the game's /devlog/app) and temp0 beside the exe: they're kept
+// in the logs and the game's data between runs, so nothing is left in the game's folder.
+TEST(DevlogAndTemp0AreNotLeftBesideTheGame) {
+    InstallFixture fixture;
+    const auto parent = fixture.temp.Path() / "games" / "PPSA00136";
+    const auto archive = parent / "app0.zar";
+    fixture::WriteZar(archive, SelfGame("PPSA00136"));
+    FakeRelinker relinker;
+    fixture.Install(fixture.Scan(), relinker);
+    const auto& layout = fixture.layout;
+    const auto devlog = layout.Logs("PPSA00136") / "devlog";
+    const auto temp0 = layout.GameData("PPSA00136") / "temp0";
+
+    // Left beside the exe by a run of an older launcher: moved away before the next run.
+    fixture::WriteFolder(parent, {{"devlog/app/debug.log", fixture::Bytes("old log")}, {"temp0/cache.bin", fixture::Bytes("old cache")}});
+    const auto plan = PrepareRun(fixture.Scan(), layout, {}, nullptr);
+    CHECK_EQ(ReadText(parent / "devlog" / "app" / "debug.log"), std::string("old log"));
+    CHECK_EQ(ReadText(parent / "temp0" / "cache.bin"), std::string("old cache"));
+    fixture::WriteFolder(parent, {{"devlog/app/debug.log", fixture::Bytes("new log")}});
+    FinishRun(plan);
+    CHECK(!std::filesystem::exists(parent / "devlog"));
+    CHECK(!std::filesystem::exists(parent / "temp0"));
+    CHECK_EQ(ReadText(devlog / "app" / "debug.log"), std::string("new log"));
+    CHECK_EQ(ReadText(temp0 / "cache.bin"), std::string("old cache"));
+
+    // Remove install leaves the folder as it was: only the .zar.
+    const auto removed = RemoveInstall(fixture.Scan());
+    CHECK(removed.leftovers.empty());
+    std::vector<std::string> names;
+    for (const auto& entry : std::filesystem::directory_iterator(parent)) names.push_back(ToUtf8(entry.path().filename()));
+    CHECK(names == (std::vector<std::string>{"app0.zar"}));
+
+    // Before Remove install, old ones go where they're kept; with files already there, they stay.
+    fixture.Install(fixture.Scan(), relinker);
+    fixture::WriteFolder(parent, {{"devlog/app/other.log", fixture::Bytes("x")}, {"temp0/other.bin", fixture::Bytes("y")}});
+    std::filesystem::remove_all(temp0);
+    CHECK(PutAwayRunFolders(parent, layout, "PPSA00136") == (std::vector<std::string>{"temp0"}));
+    CHECK_EQ(ReadText(temp0 / "other.bin"), std::string("y"));
+    CHECK_EQ(ReadText(parent / "devlog" / "app" / "other.log"), std::string("x"));
+    CHECK_EQ(ReadText(devlog / "app" / "debug.log"), std::string("new log"));
+    // ...and then the next run stops on it rather than mixing them.
+    CHECK_THROWS(PrepareRun(fixture.Scan(), layout, {}, nullptr));
+    CHECK(!HasSession(parent));
+}
+
 TEST(PlayMovesTheProfilesFoldersInAndBack) {
     InstallFixture fixture;
     const auto home = fixture.WriteConvertedGame("PPSA00105");
@@ -835,7 +880,7 @@ TEST(PlayMovesTheProfilesFoldersInAndBack) {
     CHECK(plan.executable == ExecutableIn(home, "PPSA00105"));
     CHECK_EQ(ReadText(home / "_sd" / "slot.dat"), std::string("save"));
     CHECK(!std::filesystem::exists(layout.Saves("PPSA00105") / "_sd"));
-    for (const char* name : {"_sd_mem", "_trophy", "data", "download0"}) CHECK(std::filesystem::is_directory(home / name));
+    for (const char* name : {"_sd_mem", "_trophy", "data", "download0", "temp0", "devlog"}) CHECK(std::filesystem::is_directory(home / name));
     CHECK(HasSession(home));
     CHECK(!HasAnyLink(fixture.temp.Path()));
     const auto env = [&](const std::string& name) {
@@ -855,7 +900,7 @@ TEST(PlayMovesTheProfilesFoldersInAndBack) {
     std::ofstream(home / "_trophy" / "268435456_0.txt", std::ios::binary) << "1 2\n";
     FinishRun(plan);
     CHECK(!HasSession(home));
-    for (const char* name : {"_sd", "_sd_mem", "_trophy", "data", "download0"}) CHECK(!std::filesystem::exists(home / name));
+    for (const char* name : {"_sd", "_sd_mem", "_trophy", "data", "download0", "temp0", "devlog"}) CHECK(!std::filesystem::exists(home / name));
     CHECK_EQ(ReadText(layout.Saves("PPSA00105") / "_sd" / "new.dat"), std::string("progress"));
     CHECK_EQ(ReadText(layout.Trophies("PPSA00105") / "268435456_0.txt"), std::string("1 2\n"));
 
@@ -864,7 +909,7 @@ TEST(PlayMovesTheProfilesFoldersInAndBack) {
     const auto second = PrepareRun(game, fixture.layout, {}, nullptr);
     CHECK(!std::filesystem::exists(home / "_sd" / "slot.dat"));
     // The launcher stopped during the game: the next start moves them back.
-    CHECK(MoveOutSession(home).size() == 5);
+    CHECK(MoveOutSession(home).size() == 7);
     CHECK(std::filesystem::is_directory(fixture.layout.Saves("PPSA00105") / "_sd"));
     CHECK_EQ(ReadText(layout.Saves("PPSA00105") / "_sd" / "slot.dat"), std::string("save"));
 
@@ -873,7 +918,7 @@ TEST(PlayMovesTheProfilesFoldersInAndBack) {
     const auto again = PrepareRun(game, layout, {}, nullptr);
     std::ofstream(home / "_sd_mem" / "mem.dat") << "memory";
     std::filesystem::copy(home / "_sd_mem", layout.Saves("PPSA00105") / "_sd_mem", std::filesystem::copy_options::recursive);
-    CHECK(MoveOutSession(home).size() == 5);
+    CHECK(MoveOutSession(home).size() == 7);
     CHECK(!HasSession(home));
     CHECK(!std::filesystem::exists(home / "_sd_mem"));
     CHECK_EQ(ReadText(layout.Saves("PPSA00105") / "_sd_mem" / "mem.dat"), std::string("memory"));

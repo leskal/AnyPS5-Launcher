@@ -712,7 +712,9 @@ void LauncherApp::StartInstall(const GameEntry& game) {
 void LauncherApp::StartRemoveInstall(const GameEntry& game) {
     jobSerial_ = game.metadata.titleId;
     jobLocation_ = ToUtf8(game.location);
-    job_.Start(T("Remove install: ") + game.metadata.name, false, [game](JobControl&) {
+    job_.Start(T("Remove install: ") + game.metadata.name, false, [game, layout = layout_](JobControl&) {
+        // devlog and temp0 from runs before the launcher kept them go where it keeps them now.
+        PutAwayRunFolders(game.home, layout, game.metadata.titleId);
         const auto result = RemoveInstall(game);
         std::string text = T("Restored ") + ToUtf8(result.restored);
         if (!result.leftovers.empty()) {

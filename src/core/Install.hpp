@@ -56,7 +56,7 @@ std::filesystem::path ExecutableIn(const std::filesystem::path& home, std::strin
 std::filesystem::path HomeFor(const GameEntry& game);
 
 // A .zar's set-up folder that an earlier removal left because it held files the
-// launcher didn't make (the game's devlog and temp0, say): a new install can use it
+// launcher didn't make (devlog and temp0 from an older launcher, say): a new install can use it
 // again, as nothing in it is in the way. False when the folder isn't there.
 bool LeftoverHome(const GameEntry& game);
 

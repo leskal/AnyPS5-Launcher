@@ -56,8 +56,8 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     CreateProfile(layout);
     const auto saves = layout.Saves(serial);
     const auto data = layout.GameData(serial);
-    for (const auto& folder : {saves / "_sd", saves / "_sd_mem", layout.Trophies(serial), data / "data", data / "download0", layout.Screenshots(serial),
-                               layout.InputConfig().parent_path(), layout.Logs(serial), layout.ShaderCache(serial)}) {
+    for (const auto& folder : {saves / "_sd", saves / "_sd_mem", layout.Trophies(serial), data / "data", data / "download0", data / "temp0", layout.Screenshots(serial),
+                               layout.InputConfig().parent_path(), layout.Logs(serial), layout.Logs(serial) / "devlog", layout.ShaderCache(serial)}) {
         Create(folder);
     }
     if (!std::filesystem::exists(layout.InputConfig(), error)) {
@@ -68,13 +68,16 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     }
 
     // The converted exe makes its own folder the current one at start, and AnyPS5
-    // keeps saves, trophies, data and download0 there. The profile's folders are
-    // moved in for the run and moved back by FinishRun.
-    MoveInSession(install, {{"_sd", saves / "_sd"},
-                            {"_sd_mem", saves / "_sd_mem"},
-                            {"_trophy", layout.Trophies(serial)},
-                            {"data", data / "data"},
-                            {"download0", data / "download0"}});
+    // keeps saves, trophies, data and download0 there, and the game's devlog and
+    // temp0. They are moved in for the run and moved back by FinishRun.
+    PutAwayRunFolders(install, layout, serial);
+    std::vector<SessionItem> items{{"_sd", saves / "_sd"},
+                                   {"_sd_mem", saves / "_sd_mem"},
+                                   {"_trophy", layout.Trophies(serial)},
+                                   {"data", data / "data"},
+                                   {"download0", data / "download0"}};
+    for (auto& item : GameRunFolders(layout, serial)) items.push_back(std::move(item));
+    MoveInSession(install, items);
 
     plan.workingDirectory = install;
     const auto stamp = Timestamp();
@@ -102,6 +105,28 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
         env.emplace_back(std::move(name), std::move(value));
     }
     return plan;
+}
+
+std::vector<SessionItem> GameRunFolders(const Layout& layout, std::string_view serial) {
+    return {{"temp0", layout.GameData(serial) / "temp0"}, {"devlog", layout.Logs(serial) / "devlog"}};
+}
+
+std::vector<std::string> PutAwayRunFolders(const std::filesystem::path& home, const Layout& layout, std::string_view serial) {
+    std::vector<std::string> moved;
+    if (home.empty() || HasSession(home)) return moved;
+    std::error_code error;
+    for (const auto& item : GameRunFolders(layout, serial)) {
+        const auto here = home / FromUtf8(item.name);
+        if (!std::filesystem::is_directory(std::filesystem::symlink_status(here, error))) continue;
+        if (std::filesystem::exists(item.origin, error)) {
+            if (!std::filesystem::is_directory(item.origin, error) || !std::filesystem::is_empty(item.origin, error)) continue;
+            std::filesystem::remove(item.origin, error);
+        }
+        std::filesystem::create_directories(item.origin.parent_path(), error);
+        MoveTree(here, item.origin);
+        moved.push_back(item.name);
+    }
+    return moved;
 }
 
 std::optional<RunReport> ReadRunReport(const std::filesystem::path& file) {

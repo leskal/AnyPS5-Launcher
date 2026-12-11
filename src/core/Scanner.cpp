@@ -149,7 +149,7 @@ GameEntry ReadEntry(PackageReader& package, const ScanOptions& options) {
 
 // The parent of an app0 game folder or an app0.zar, which already has AnyPS5's
 // layout: unless it's the games folder itself, or it holds a second app0 or
-// app0.zar. Anything else in it (the player's files, a run's devlog and temp0) stays.
+// app0.zar. Anything else in it (the player's files, devlog and temp0 from an older launcher) stays.
 std::filesystem::path App0Parent(const std::filesystem::path& game, const std::filesystem::path& root) {
     if (!IsApp0Name(game.filename()) && !IsApp0ZarName(game.filename())) return {};
     const auto parent = game.parent_path();
