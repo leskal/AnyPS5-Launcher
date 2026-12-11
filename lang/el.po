@@ -3995,5 +3995,9 @@ msgid "Game music on Home"
 msgstr "Μουσική παιχνιδιού στην αρχική"
 
 #: src/app/SettingsView.cpp
-msgid "The selected game's own music, as on the console's home screen, while the Home view is in front. 0 turns it off. Applies when you save."
-msgstr "Η μουσική του επιλεγμένου παιχνιδιού, όπως στην αρχική οθόνη της κονσόλας, όσο η αρχική προβολή είναι μπροστά. Το 0 την απενεργοποιεί. Ισχύει όταν αποθηκεύσετε."
+msgid "The selected game's own music, as on the console's home screen, while the Home view is in front. Click the speaker to turn it off. Applies when you save."
+msgstr "Η μουσική του επιλεγμένου παιχνιδιού, όπως στην αρχική οθόνη της κονσόλας, όσο η αρχική προβολή είναι μπροστά. Πατήστε το ηχείο για να την απενεργοποιήσετε. Ισχύει όταν αποθηκεύσετε."
+
+#: src/app/SettingsView.cpp
+msgid "Unmute"
+msgstr "Κατάργηση σίγασης"

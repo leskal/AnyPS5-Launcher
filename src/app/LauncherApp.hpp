@@ -833,6 +833,11 @@ private:
 
     // An on/off switch with a short slide. Returns true when flipped.
     bool Toggle(const char* id, bool* value);
+    // A volume control in the style of Toggle: a speaker (click to mute or unmute), a
+    // slim track filled up to the value with a knob that grows under the mouse, and the
+    // value as text. Drag or click the track, turn the mouse wheel over it, or use the
+    // arrow keys or d-pad while it has focus. 0 shows "Off". True when the value changed.
+    bool VolumeSlider(const char* id, int* value, float width);
 
     // A rounded card behind whatever body draws, as wide as the page.
     template <typename Body>
