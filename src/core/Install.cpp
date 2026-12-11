@@ -15,8 +15,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/AmprPack.hpp"
 #include "core/Encryption.hpp"
 #include "core/FileOps.hpp"
+#include "core/I18n.hpp"
 #include "core/Links.hpp"
 #include "core/Modules.hpp"
 #include "core/Package.hpp"
@@ -267,6 +269,7 @@ void WriteManifest(const std::filesystem::path& file, const InstallManifest& man
         {"outputs", manifest.outputs},
         {"modules", manifest.modules},
         {"unwrapped", manifest.unwrapped},
+        {"amprPack", manifest.amprPack},
     };
     WriteFileAtomically(file, document.dump(4) + "\n");
 }
@@ -373,6 +376,8 @@ std::optional<InstallManifest> ReadHomeManifest(const std::filesystem::path& hom
     manifest.unwrapped = number("unwrapped");
     const auto kept = document.find("keptApp0");
     manifest.keptApp0 = kept != document.end() && kept->is_boolean() && kept->get<bool>();
+    const auto ampr = document.find("amprPack");
+    manifest.amprPack = ampr != document.end() && ampr->is_boolean() && ampr->get<bool>();
     const auto complete = document.find("complete");
     manifest.complete = complete != document.end() && complete->is_boolean() && complete->get<bool>();
     return manifest;
@@ -420,6 +425,7 @@ std::string ReinstallReason(const GameEntry& game, const InstallManifest& manife
     for (const auto& folder : game.moduleDirs) {
         if (std::find(converted.begin(), converted.end(), folder) == converted.end()) return "the modules in " + folder + " weren't converted";
     }
+    if (game.amprPack && !manifest.amprPack) return "the files packed for ampr_emu weren't put back";
     return {};
 }
 
@@ -461,6 +467,27 @@ InstallManifest InstallGame(const InstallRequest& request, const ProcessRunner& 
 }
 
 namespace {
+
+// A dump repacked for ampr_emu (AmprPack.hpp) misses the files its packs hold: they are
+// written into app0 from the packs in source, which are left as they are. Files that are
+// there already are kept. Install's progress gets a step of its own for it.
+void RestorePackedFiles(PackageReader& source, const std::filesystem::path& app0, InstallManifest& manifest, JobControl& control) {
+    if (!source.FileSize(AmprIndexName)) return;
+    const auto pack = ReadAmprPack(source);
+    const auto missing = MissingAmprFiles(pack, source, app0);
+    std::uint64_t bytes = 0;
+    for (const auto index : missing) bytes += pack.files[index].size;
+    if (!missing.empty()) {
+        RequireFreeSpace(app0, bytes);
+        control.SetTotal(ProgressTotal + bytes);
+        control.BeginStep(1, 2, N("putting back the files packed for ampr_emu"), bytes);
+        const auto restored = RestoreAmprFiles(pack, missing, source, app0, control);
+        manifest.restoredFiles = restored.files;
+        manifest.restoredBytes = restored.bytes;
+        control.BeginStep(2, 2, N("relinking"), 0);
+    }
+    manifest.amprPack = true;
+}
 
 InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunner& run, JobControl& control) {
     const auto& game = request.game;
@@ -507,6 +534,7 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
     manifest.relinkerVersion = request.relinkerVersion;
     manifest.complete = false;
     manifest.installedAt.clear();
+    manifest.amprPack = false;
     std::error_code error;
 
     // 1. Set up the folder.
@@ -543,6 +571,8 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
             manifest.originalName = ToUtf8(home.filename());
             WriteManifest(home / InstallManifestName, manifest);
         }
+        FolderPackage files(app0);
+        RestorePackedFiles(files, app0, manifest, control);
     } else {
         auto package = std::make_unique<ZarPackage>(ZarArchive::Open(game.location), "");
         const bool fresh = game.home.empty();
@@ -568,6 +598,7 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
             const auto extracted = ExtractEssentials(*package, app0, moduleFolders, executables, control);
             manifest.modules = extracted.modules;
             manifest.unwrapped = extracted.unwrapped;
+            RestorePackedFiles(*package, app0, manifest, control);
             package.reset();
             if (fresh) {
                 manifest.originalName = ToUtf8(game.location.filename());

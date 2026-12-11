@@ -39,6 +39,9 @@ struct InstallManifest {
     std::vector<std::string> outputs;  // files the relinker wrote beside app0
     int modules = 0;
     int unwrapped = 0;                 // files unwrapped from SELF while extracting a .zar
+    bool amprPack = false;             // the dump was repacked for ampr_emu, and its packed files were put back
+    int restoredFiles = 0;             // files put back from ampr_emu's packs by this install; not saved
+    std::uint64_t restoredBytes = 0;   // their size; not saved
     std::vector<std::string> addedLibraries;  // copied into AnyPS5's libs folder by this install; not saved
 };
 
@@ -77,6 +80,9 @@ struct InstallRequest {
 //                             only eboot, sce_sys\, the module folders and extra
 //                             executables are extracted into Games\Foo\app0\,
 //                             SELF files unwrapped on the way
+// A dump repacked for ampr_emu (ampr_assets.index and ampr_assets-*.pak in app0) gets
+// the files its packs hold and app0 misses written back into app0 first (AmprPack.hpp):
+// for a folder game they stay part of the game, for a .zar game they are extracted files.
 // Then the relinker writes Games\Foo\<serial>.exe, and each <module>.guest.prx
 // beside its module in app0\. The exe finds AnyPS5's libraries through --rpath.
 // A folder game must be ELF already (Convert SELF to ELF).

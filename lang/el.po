@@ -4317,3 +4317,26 @@ msgid ""
 msgstr ""
 "Βγήκε το AnyPS5 {0}, χρησιμοποιείτε το {1}. Κάντε κλικ για λήψη και χρήση του.\n"
 "Τα εγκατεστημένα παιχνίδια που μετατράπηκαν με άλλη έκδοση δείχνουν \"Επανεγκατάσταση\"."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "; put back {0} files ({1}) packed for ampr_emu"
+msgstr "· επανήλθαν {0} αρχεία ({1}) πακεταρισμένα για το ampr_emu"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "Repacked for ampr_emu, and files are missing, but its ampr_assets.index can't be read: {0}"
+msgstr "Ξαναπακεταρισμένο για το ampr_emu και λείπουν αρχεία, αλλά το ampr_assets.index του δεν διαβάζεται: {0}"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "Repacked for ampr_emu: {0} files ({1}) are in ampr_assets-*.pak instead of the game's folder. Install puts back the ones that are missing; the .pak files stay as they are."
+msgstr "Ξαναπακεταρισμένο για το ampr_emu: {0} αρχεία ({1}) βρίσκονται στα ampr_assets-*.pak αντί για τον φάκελο του παιχνιδιού. Η εγκατάσταση επαναφέρει όσα λείπουν· τα αρχεία .pak μένουν όπως είναι."
+
+#: src/core/Install.cpp
+msgid "putting back the files packed for ampr_emu"
+msgstr "επαναφορά των αρχείων που πακεταρίστηκαν για το ampr_emu"
+
+#: src/core/Install.cpp
+msgid "relinking"
+msgstr "μετατροπή με τον relinker"

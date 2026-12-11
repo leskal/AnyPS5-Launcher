@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/AmprPack.hpp"
 #include "core/Executable.hpp"
 #include "core/Metadata.hpp"
 #include "core/Package.hpp"
@@ -64,6 +65,9 @@ struct GameEntry {
     std::vector<std::string> moduleDirs;
     std::vector<std::uint8_t> icon;
     std::vector<ChangeNote> changes;  // from sce_sys/changeinfo/changeinfo.xml, newest first
+    // The dump was repacked for ampr_emu: app0 has ampr_assets.index, and files are in
+    // its packs instead of app0. Install puts them back (AmprPack.hpp).
+    std::optional<AmprPackSummary> amprPack;
 
     bool operator==(const GameEntry&) const = default;
 };

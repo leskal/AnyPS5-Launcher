@@ -18,6 +18,7 @@ set(LAUNCHER_3RDPARTY ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty)
 include(cmake/Dependencies.cmake)
 
 add_library(launcher_core STATIC
+    src/core/AmprPack.cpp
     src/core/AnyPS5.cpp
     src/core/Aes.cpp
     src/core/Archive.cpp
@@ -153,6 +154,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/Main.cpp
         tests/AnyPS5Tests.cpp
         tests/ArchiveTests.cpp
+        tests/AmprPackTests.cpp
         tests/AudioTests.cpp
         tests/ExecutableTests.cpp
         tests/MetadataTests.cpp

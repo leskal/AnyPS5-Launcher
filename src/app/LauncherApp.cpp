@@ -704,6 +704,9 @@ void LauncherApp::StartInstall(const GameEntry& game) {
                    if (!manifest.relinkerVersion.empty()) text += " " + manifest.relinkerVersion;
                    const auto count = [](int n, const char* word) { return std::to_string(n) + " " + word + (n == 1 ? "" : "s"); };
                    text += "; " + count(manifest.modules, "module");
+                   if (manifest.restoredFiles > 0) {
+                       text += Fmt(T("; put back {0} files ({1}) packed for ampr_emu"), {std::to_string(manifest.restoredFiles), FormatBytes(manifest.restoredBytes)});
+                   }
                    if (!manifest.addedLibraries.empty()) {
                        std::string names;
                        for (const auto& name : manifest.addedLibraries) names += (names.empty() ? "" : ", ") + name;
@@ -3599,6 +3602,18 @@ void LauncherApp::DrawStatus(const GameEntry& game) {
         else ImGui::TextColored(Amber, T("Reinstall: %s"), reason.c_str());
     } else {
         ImGui::TextColored(Dim, "%s", T("Not installed"));
+    }
+    // A dump repacked for ampr_emu: until an install has put its packed files back.
+    if (const auto* manifest = InstallFor(game); game.amprPack && !JobOn(game) && (manifest == nullptr || !manifest->amprPack)) {
+        const auto& pack = *game.amprPack;
+        if (!pack.problem.empty()) {
+            ImGui::TextColored(Red, "%s", Fmt(T("Repacked for ampr_emu, and files are missing, but its ampr_assets.index can't be read: {0}"), {pack.problem}).c_str());
+        } else {
+            ImGui::TextColored(Accent, "%s",
+                               Fmt(T("Repacked for ampr_emu: {0} files ({1}) are in ampr_assets-*.pak instead of the game's folder. Install puts back the ones that are missing; the .pak files stay as they are."),
+                                   {std::to_string(pack.files), FormatBytes(pack.bytes)})
+                                   .c_str());
+        }
     }
     if (const auto played = PlayedSeconds(serial); played > 0 || playtimes_.count(serial) != 0) {
         std::string text = played < 60 ? std::string(T("Played less than a minute")) : T("Played ") + FormatPlaytime(played);

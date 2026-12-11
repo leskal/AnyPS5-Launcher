@@ -8,10 +8,12 @@
 #include <utility>
 #include <vector>
 
+#include "AmprFixture.hpp"
 #include "Fixtures.hpp"
 #include "Framework.hpp"
 #include "UnwrapGolden.hpp"
 
+#include "core/AmprPack.hpp"
 #include "core/AnyPS5.hpp"
 #include "core/Install.hpp"
 #include "core/Launch.hpp"
@@ -513,6 +515,82 @@ TEST(ZarInstallMovesTheArchiveAndExtractsOnlyWhatIsNeeded) {
     fixture::WriteZar(fixture.temp.Path() / "nested" / "Nested.zar", fixture::Prefixed(SelfGame("PPSA00104"), "Inner/"));
     CHECK_THROWS(fixture.Install(fixture.Scan("nested"), relinker));
     CHECK(std::filesystem::exists(fixture.temp.Path() / "nested" / "Nested.zar"));
+}
+
+TEST(InstallPutsBackTheFilesOfADumpRepackedForAmprEmu) {
+    InstallFixture fixture;
+    const auto home = fixture.WriteConvertedGame("PPSA00140");
+    const auto assets = amprfixture::Assets();
+    amprfixture::WritePack(home, assets);
+    const auto game = fixture.Scan();
+    CHECK(game.amprPack && game.amprPack->files == 3);
+    FakeRelinker relinker;
+    const auto manifest = fixture.Install(game, relinker);
+    const auto app0 = home / "app0";
+    CHECK(manifest.amprPack);
+    CHECK_EQ(manifest.restoredFiles, 3);
+    for (const auto& [path, bytes] : assets) CHECK(ReadBytes(app0 / FromUtf8(path)) == bytes);
+    CHECK(std::filesystem::is_regular_file(app0 / "ampr_assets-000.pak"));  // left as it was
+    CHECK(std::filesystem::is_regular_file(app0 / AmprIndexName));
+    const auto installed = fixture.Scan();
+    CHECK(ReinstallReason(installed, *ReadInstallManifest(home), "abc123").empty());
+    // Installed before the launcher knew of the packs: Reinstall.
+    auto old = *ReadInstallManifest(home);
+    old.amprPack = false;
+    CHECK(!ReinstallReason(installed, old, "abc123").empty());
+    CHECK_EQ(fixture.Install(installed, relinker).restoredFiles, 0);  // all there already
+
+    // Remove install: the files put back stay with the game, which is now complete.
+    const auto removed = RemoveInstall(fixture.Scan());
+    CHECK(removed.restored == home);
+    for (const auto& [path, bytes] : assets) CHECK(ReadBytes(home / FromUtf8(path)) == bytes);
+}
+
+TEST(AZarRepackedForAmprEmuGetsItsFilesBesideIt) {
+    InstallFixture fixture;
+    const auto staging = fixture.temp.Path() / "staging";
+    const auto assets = amprfixture::Assets();
+    amprfixture::WritePack(staging, assets);
+    auto tree = SelfGame("PPSA00141");
+    for (const auto& entry : std::filesystem::directory_iterator(staging)) tree[ToUtf8(entry.path().filename())] = ReadBytes(entry.path());
+    const auto archive = fixture.temp.Path() / "games" / "Game.zar";
+    fixture::WriteZar(archive, tree);
+    const auto original = ReadBytes(archive);
+    FakeRelinker relinker;
+    const auto manifest = fixture.Install(fixture.Scan(), relinker);
+    const auto home = fixture.temp.Path() / "games" / "Game";
+    CHECK(manifest.amprPack);
+    CHECK_EQ(manifest.restoredFiles, 3);
+    for (const auto& [path, bytes] : assets) CHECK(ReadBytes(home / "app0" / FromUtf8(path)) == bytes);
+    CHECK(ReadBytes(home / "app0.zar") == original);
+    CHECK(!std::filesystem::exists(home / "app0" / "ampr_assets-000.pak"));  // read from the .zar, not extracted
+
+    // Remove install takes them away with the other extracted files.
+    RemoveInstall(fixture.Scan());
+    CHECK(!std::filesystem::exists(home));
+    CHECK(ReadBytes(archive) == original);
+}
+
+TEST(AFirstInstallWithADamagedPackPutsTheGameBack) {
+    InstallFixture fixture;
+    const auto home = fixture.WriteConvertedGame("PPSA00142");
+    amprfixture::WritePack(home, amprfixture::Assets());
+    auto volume = ReadBytes(home / "ampr_assets-000.pak");
+    volume[volume.size() - 5000] ^= 0x40;
+    fixture::WriteFolder(home, {{"ampr_assets-000.pak", volume}});
+    FakeRelinker relinker;
+    std::string message;
+    try {
+        fixture.Install(fixture.Scan(), relinker);
+    } catch (const std::exception& failure) {
+        message = failure.what();
+    }
+    CHECK(message.find("damaged") != std::string::npos);
+    CHECK(relinker.arguments.empty());
+    CHECK(!std::filesystem::exists(home / "app0"));
+    CHECK(!std::filesystem::exists(home / InstallManifestName));
+    CHECK(!std::filesystem::exists(home / "Media" / "sharedassets0.assets"));
+    CHECK(std::filesystem::is_regular_file(home / "eboot.bin"));
 }
 
 TEST(AnApp0ZarAloneInItsParentIsUsedWhereItIs) {

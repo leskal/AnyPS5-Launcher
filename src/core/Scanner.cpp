@@ -138,6 +138,7 @@ GameEntry ReadEntry(PackageReader& package, const ScanOptions& options) {
     if (const auto size = package.FileSize(Icon); size && *size <= options.maxIconSize) {
         entry.icon = package.ReadRange(Icon, 0, *size);
     }
+    entry.amprPack = ReadAmprPackSummary(package);
     try {  // only informative: a broken changeinfo never hides the game
         if (auto xml = package.ReadAll(ChangeInfo, options.maxMetadataSize)) {
             entry.changes = ParseChangeInfo(std::string_view(reinterpret_cast<const char*>(xml->data()), xml->size()));
@@ -172,10 +173,10 @@ bool IsExcluded(const std::filesystem::path& path, const std::vector<std::filesy
 
 // --- Scan cache --------------------------------------------------------------------
 
-constexpr int ScanCacheVersion = 1;
+constexpr int ScanCacheVersion = 2;
 
 // What a folder game's entry is read from (see ReadEntry), relative to its folder.
-constexpr const char* FingerprintFiles[] = {"sce_sys/param.json", "sce_sys/param.sfo", "sce_sys/icon0.png", "sce_sys/changeinfo/changeinfo.xml", "eboot.bin", "eboot.elf"};
+constexpr const char* FingerprintFiles[] = {"sce_sys/param.json", "sce_sys/param.sfo", "sce_sys/icon0.png", "sce_sys/changeinfo/changeinfo.xml", "eboot.bin", "eboot.elf", AmprIndexName};
 // The module folders ReadEntry may count: ModuleFolders() and KnownModuleDirectories'.
 constexpr const char* FingerprintFolders[] = {"sce_module", "sce_modules", "prx", "Media/Modules", "Media/Plugins"};
 
@@ -289,6 +290,7 @@ nlohmann::json EntryJson(const GameEntry& entry) {
         {"iconSize", entry.icon.size()},
     };
     if (entry.unwrapped) json["unwrapped"] = ExecutableJson(*entry.unwrapped);
+    if (entry.amprPack) json["amprPack"] = {{"files", entry.amprPack->files}, {"bytes", entry.amprPack->bytes}, {"problem", entry.amprPack->problem}};
     auto& changes = json["changes"] = nlohmann::json::array();
     for (const auto& note : entry.changes) changes.push_back({{"version", note.version}, {"text", note.text}});
     return json;
@@ -304,6 +306,9 @@ GameEntry EntryFromJson(const nlohmann::json& json) {
     entry.metadata.source = json.at("source").get<std::string>();
     entry.executable = ExecutableFromJson(json.at("executable"));
     if (const auto unwrapped = json.find("unwrapped"); unwrapped != json.end()) entry.unwrapped = ExecutableFromJson(*unwrapped);
+    if (const auto ampr = json.find("amprPack"); ampr != json.end()) {
+        entry.amprPack = AmprPackSummary{ampr->at("files").get<int>(), ampr->at("bytes").get<std::uint64_t>(), ampr->at("problem").get<std::string>()};
+    }
     entry.modules.elf = json.at("modulesElf").get<int>();
     entry.modules.self = json.at("modulesSelf").get<int>();
     entry.moduleDirs = json.at("moduleDirs").get<std::vector<std::string>>();
@@ -603,7 +608,7 @@ bool StartsWithFolder(const std::vector<std::string>& rest, std::string_view fol
 bool InsideGameMatters(const GameEntry& game, const std::vector<std::string>& rest) {
     if (game.format == PackageFormat::Zar || rest.empty()) return true;
     const auto first = Lower(rest.front());
-    if (first == Eboot || first == UnwrappedEboot || first == "sce_sys" || first == UnfinishedExtractMarker) return true;
+    if (first == Eboot || first == UnwrappedEboot || first == "sce_sys" || first == UnfinishedExtractMarker || first == AmprIndexName) return true;
     for (const auto& folder : ModuleFolders(game.moduleDirs)) {
         if (StartsWithFolder(rest, folder)) return true;
     }

@@ -30,12 +30,16 @@ std::array<std::uint32_t, 256> MakeCrcTable() {
     return table;
 }
 
+}
+
 std::uint32_t Crc32(std::uint32_t crc, std::span<const std::uint8_t> data) {
     static const auto table = MakeCrcTable();
     crc = ~crc;
     for (const auto byte : data) crc = table[(crc ^ byte) & 0xFF] ^ (crc >> 8);
     return ~crc;
 }
+
+namespace {
 
 void Put16(std::vector<std::uint8_t>& out, std::uint16_t value) {
     out.push_back(static_cast<std::uint8_t>(value));

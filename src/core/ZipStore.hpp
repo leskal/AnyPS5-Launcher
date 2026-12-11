@@ -12,6 +12,9 @@
 
 namespace launcher {
 
+// CRC-32 as zip and zlib compute it, fed in pieces: start with 0, then pass the last result.
+std::uint32_t Crc32(std::uint32_t crc, std::span<const std::uint8_t> data);
+
 // MD5 (RFC 1321), fed in pieces.
 class Md5 {
 public:
