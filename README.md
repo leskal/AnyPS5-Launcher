@@ -4,7 +4,7 @@
 
 A desktop frontend for [AnyPS5](https://github.com/boykopovar/AnyPS5): a game list that finds your PS5 games, converts them with the AnyPS5 relinker and launches them, with saves, trophies and settings kept per profile.
 
-![The Home view: a row of games over the selected game's artwork](docs/screenshots/home.png)
+![The Home view: the status bar, a row of games and the selected game over its artwork](docs/screenshots/home.png)
 
 | | |
 |:---:|:---:|
@@ -12,8 +12,8 @@ A desktop frontend for [AnyPS5](https://github.com/boykopovar/AnyPS5): a game li
 | Grid view and details | Trophies |
 | ![Controls editor with PlayStation button symbols](docs/screenshots/controls.png) | ![Per-game settings](docs/screenshots/game-settings.png) |
 | Controls | Game settings |
-| ![AnyPS5 versions: download a release or add your own build](docs/screenshots/versions.png) | |
-| AnyPS5 versions | |
+| ![TV mode: tabs, the Home row and the pad's buttons along the bottom](docs/screenshots/tv-mode.png) | ![AnyPS5 versions: download a release or add your own build](docs/screenshots/versions.png) |
+| TV mode | AnyPS5 versions |
 
 <sub>The games in the screenshots are made-up placeholders with generated artwork.</sub>
 
@@ -24,14 +24,17 @@ A desktop frontend for [AnyPS5](https://github.com/boykopovar/AnyPS5): a game li
   - Folder game `Games\Foo\`: its files are moved (renamed) into `Games\Foo\app0\`, and the exe goes into `Games\Foo\`. Run Convert SELF to ELF first if it still has SELF files: for such a folder the main button (in the details panel, on the Home row and in TV mode) is Convert SELF to ELF instead of Install.
   - `.zar` game `Games\Foo.zar`: the archive is moved unchanged to `Games\Foo\app0.zar`, and only eboot, `sce_sys` and the modules are extracted into `Games\Foo\app0\` (SELF files unwrapped on the way). The game reads the rest from the archive.
   - The exe loads AnyPS5's libraries from AnyPS5's own folder (`--rpath`), so nothing is copied per game. **Remove install** puts everything back.
-  - On an Intel CPU the relinker gets AnyPS5's Intel flag (`--to-intel`); the first-start setup says so. **Settings > Converting games** turns it on or off for later installs.
+  - A game that is already a lone `app0` folder or `app0.zar` is set up where it is, without moving it.
+  - On an Intel CPU the relinker gets AnyPS5's Intel flag (`--to-intel`); the first-start setup says so. **Settings > Converting games** turns it on or off for later installs, and the same for the Windows flag (`--windows`: on in the Windows launcher, off in the Linux one).
 - **Play** (double-click): moves the profile's saves, trophies, `data` and `download0` beside the exe, starts the game, and moves them back when it exits (or at the next start if the launcher was closed). Input mapping and screenshots go to the profile. **Stop** ends it.
 - **Profiles:** each has its own saves, trophies, input mapping, screenshots and console language. Pick one from the profile button in the top bar; **Edit** there renames it, sets its console language or deletes it (to the Recycle Bin, and not while a game still has its saves).
+- **Install from a package** (the box button in the top bar): a fake (homebrew) PS4 `.pkg` is written out as `<serial>\app0` or `<serial>\app0.zar` in the PS4 games folder (or the games folder), ready to install like any dump. Retail packages can't be opened, and PS5 packages are recognised but not supported.
+- **Check files** (right-click): a `.zar` is checked against the SHA-256 in its own footer. A game folder is read to the end, and a fingerprint of its files (size and SHA-256) is kept in `library\originals\<serial>\`, never in the game, so the next check lists what changed. Conversions check their own result the same way.
 - **Conversions** (right-click): SELF to ELF, `.zar` to folder, folder to `.zar`.
   SELF to ELF first stores the originals in `<library>\originals\<serial>-<version>.originals.zip` (for example `PPSA21567-01.018.000.originals.zip`, named from the game's `param.json`), with an `MD5SUMS` list, and checks the zip; then it replaces `eboot.bin`, each SELF `.prx`/`.sprx` in `sce_module`, `sce_modules`, `prx` and the game's other module folders (any folder up to four levels deep that holds `.prx`/`.sprx` modules, such as a Unity game's `Media/Modules` and `Media/Plugins`; each is also given to the relinker as `--module-dir`), and extra executables with their ELF. Files that can't be unwrapped (encrypted) are left as they are and listed. **Restore original SELF files** puts them back, each checked against its MD5.
 - **Store info** in the details panel: region (from the game's content ID), the game's own change notes under "What's new" (`sce_sys/changeinfo/changeinfo.xml`; shown only when the dump has it), and the publisher and the update list from [PROSPEROPatches](https://prosperopatches.com) for PS5 games or [ORBISPatches](https://orbispatches.com) for PS4 games, so you see "Update available: 01.015.000" or "Up to date", with every update listed and yours highlighted. For PS4 games each update also shows its notes (the newest under the status, the rest in a Notes column; long ones are cut by the site). Only the title ID is sent; answers are cached for a day in `library\cache\prosperopatches\`; it can be switched off in Settings. Whole changelogs sit behind a CAPTCHA on both sites, so **View on PROSPEROPatches** / **View on ORBISPatches** opens the page in your browser for those.
 - The list shows each game's modules by kind, for example `modules: 12 ELF, 3 SELF`.
-- **Settings** in `anyps5-launcher.json` next to the `.exe`.
+- **Settings** in `anyps5-launcher.json` next to the `.exe`. The window opens where you left it, at the same size.
 
 - **AnyPS5 versions** (the AnyPS5 menu in the status bar under the top bar: switch between installed versions, or **Manage versions...**): download any release of `boykopovar/AnyPS5` or of a fork that publishes releases, or add a local relinker or AnyPS5 build; pick which one relinks games. If none is set up, the launcher offers to download the latest release at start.
 
@@ -49,7 +52,7 @@ A desktop frontend for [AnyPS5](https://github.com/boykopovar/AnyPS5): a game li
 - **Starting a game** shows a start screen until its window appears; Settings can minimize the launcher while you play.
 - **In-game overlay**: while a game runs, the pad's PS or Guide button (or Share and Options together; Shift+F1 on Windows) lays a bar of cards over it, as on the console: **Trophies** (what is earned so far, with the whole list), **Screenshot** (back to the game and its Screenshot key pressed for you, F12 unless you changed it; on Linux press it yourself), **Controllers** (type, connection, battery, vibrate), **Play time** and **Quit game** (asks first). ○ or Esc, or the same button again, goes back to the game. **Settings > While playing > In-game overlay** turns it off.
 - **First start**: a short setup (appearance and view, games folder, AnyPS5, trophy cards and the optional PS4 trophy key, profile name).
-- **Status bar** (under the top bar): one rounded strip with the number of games and installs, the AnyPS5 version in use (a menu to switch versions or manage them), anything that needs you (problems, games to reinstall, AnyPS5 not set up) and **Folders**, a menu that opens each games folder. A new launcher shows as **Update ready** on the right.
+- **Status bar** (under the top bar): one rounded strip with the number of games and installs, the AnyPS5 version in use (a menu to switch versions or manage them), anything that needs you (problems, games to reinstall, AnyPS5 not set up) and **Folders**, a menu that opens each games folder. A new launcher shows as **Update ready** on the right. At the bottom, the running task (its progress and Cancel) and the last message (done, failed) take one row of the same look, with tips in between.
 - **Home view**: a row of game tiles with the selected one large over its artwork, beside the grid (the row-or-grid icon in the top bar switches). The view itself never scrolls: the mouse wheel and the pad only move between games; in a window too short for the Trophies, Screenshots, Controls and Game settings cards they are left out ("..." has them too). Like the console's home screen, it plays the selected game's own music (`sce_sys/snd0.at9`, when the dump has it), fading in a moment after you stop on a game and out when you move on, start a game or switch to another window. **Settings > Appearance > Game music on Home** sets its volume; its speaker mutes it.
 - **TV mode**: the launcher full screen and larger, for a controller from the couch. The Home row sits under tabs (Games, Trophies, Screenshots, Settings; L1 / R1 move between them, and through Settings' pages), and the pad's buttons that do something are named along the bottom, with the pad's own marks (✕ ○ △ □, A B X Y, or keys when no pad is plugged in). △ opens the game's actions as a sheet on the right, □ searches with a keyboard on screen (a real keyboard types into it too), ○ goes back. Trophies, Screenshots and Settings are the usual dialogs, made larger. **F11**, the TV button in the top bar or **Settings > Appearance > TV mode** switch it on and off; it is kept for the next start.
 - **AnyPS5 version per game**: Game settings can pin a game to another installed AnyPS5 version. **Reinstall all** (AnyPS5 versions, or "games to reinstall" in the status bar) converts every outdated game again, one after another.
