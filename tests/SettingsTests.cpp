@@ -222,3 +222,19 @@ TEST(TrophyCardPlaceAndAnimationAreSavedAndChecked) {
     CHECK_EQ(loaded.trophyPosition, std::string("top-right"));
     CHECK_EQ(loaded.trophyAnimation, std::string("slide"));
 }
+
+TEST(HomeMusicVolumeIsSavedAndKeptInRange) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK_EQ(settings.homeMusicVolume, 50);
+    settings.homeMusicVolume = 0;
+    SaveSettings(file, settings);
+    CHECK_EQ(LoadSettings(file).settings.homeMusicVolume, 0);
+    WriteText(file, R"({"homeMusicVolume": 250})");
+    CHECK_EQ(LoadSettings(file).settings.homeMusicVolume, 100);
+    WriteText(file, R"({"homeMusicVolume": "loud"})");
+    const auto loaded = LoadSettings(file);
+    CHECK_EQ(loaded.settings.homeMusicVolume, 50);
+    CHECK(!loaded.error.empty());
+}

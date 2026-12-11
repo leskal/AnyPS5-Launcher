@@ -22,3 +22,7 @@
 	path = 3rdparty/stb
 	url = https://github.com/nothings/stb
 	shallow = true
+[submodule "3rdparty/LibAtrac9"]
+	path = 3rdparty/LibAtrac9
+	url = https://github.com/Thealexbarney/LibAtrac9
+	shallow = true

@@ -85,6 +85,10 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         if (good && window.width > 0 && window.height > 0) result.settings.window = window;
     }
     if (result.settings.view != "home") result.settings.view = "grid";
+    if (const auto found = document->find("homeMusicVolume"); found != document->end()) {
+        if (found->is_number_integer()) result.settings.homeMusicVolume = std::clamp(found->get<int>(), 0, 100);
+        else if (result.error.empty()) result.error = "setting \"homeMusicVolume\" is not a number and was ignored";
+    }
     ReadString(*document, "lastBackupFile", result.settings.lastBackupFile, result.error);
     if (const auto found = document->find("lastBackupTime"); found != document->end() && found->is_number_integer()) result.settings.lastBackupTime = found->get<std::int64_t>();
     ReadString(*document, "trophyPosition", result.settings.trophyPosition, result.error);
@@ -176,6 +180,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["checkUpdates"] = settings.checkUpdates;
     document["syncFolder"] = settings.syncFolder;
     document["view"] = settings.view;
+    document["homeMusicVolume"] = settings.homeMusicVolume;
     if (settings.intelFlag) document["intelFlag"] = *settings.intelFlag;
     else document.erase("intelFlag");
     if (settings.windowsFlag) document["windowsFlag"] = *settings.windowsFlag;

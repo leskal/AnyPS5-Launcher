@@ -329,11 +329,17 @@ void LauncherApp::BeforeFrame() {
 void LauncherApp::Tick() {
     WatchTrophies(false);
     WatchGameFolders();
+    // The Home view plays the selected game's music while the launcher is in front and
+    // no game is starting or running.
+    const auto flags = SDL_GetWindowFlags(window_);
+    const bool inFront = (flags & SDL_WINDOW_INPUT_FOCUS) != 0 && (flags & SDL_WINDOW_MINIMIZED) == 0;
+    const bool musicHere = settings_.view == "home" && inFront && !session_ && !launching_;
+    music_.Update(musicHere ? SelectedGame() : nullptr, static_cast<float>(settings_.homeMusicVolume) / 100.0f);
     toast_->Frame();
 }
 
 bool LauncherApp::Animating() const {
-    return job_.Busy() || scan_.Running() || launching_ || toast_->Busy();
+    return job_.Busy() || scan_.Running() || launching_ || toast_->Busy() || music_.Busy();
 }
 
 void LauncherApp::ApplySettings() {

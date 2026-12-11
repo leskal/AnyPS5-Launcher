@@ -493,6 +493,14 @@ void LauncherApp::DrawSettingsPage(float width) {
             }
             ImGui::PopID();
         }
+        ImGui::Dummy(ImVec2(0, 4 * s));
+        {
+            const float field = std::min(ImGui::GetFontSize() * 12.0f, width * 0.4f);
+            SettingRow("music", T("Game music on Home"), T("The selected game's own music, as on the console's home screen, while the Home view is in front. 0 turns it off. Applies when you save."), field, [&] {
+                ImGui::SetNextItemWidth(field);
+                ImGui::SliderInt("##music", &draft_.homeMusicVolume, 0, 100, draft_.homeMusicVolume == 0 ? T("Off") : "%d%%");
+            });
+        }
         ImGui::Dummy(ImVec2(0, 6 * s));
         GroupLabel(T("Language"));
         {

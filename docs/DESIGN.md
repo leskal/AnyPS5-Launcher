@@ -13,7 +13,7 @@ Status: implemented are the game scanner (a main games folder and an optional PS
 
 ## Stack
 
-C++20, CMake 3.25+, Ninja, WinLibs GCC 15 (the same toolchain as AnyPS5 on Windows). SDL3 for windowing and controllers, Dear ImGui with the SDL renderer backend, nlohmann/json, ZArchive with zstd, stb_image. The Windows build links statically into one `.exe`, which the self-updater relies on. Licence GPL-2.0, the same as AnyPS5 and KytyPS5.
+C++20, CMake 3.25+, Ninja, WinLibs GCC 15 (the same toolchain as AnyPS5 on Windows). SDL3 for windowing and controllers, Dear ImGui with the SDL renderer backend, nlohmann/json, ZArchive with zstd, stb_image, LibAtrac9 (decodes `snd0.at9` for the Home view's music). The Windows build links statically into one `.exe`, which the self-updater relies on. Licence GPL-2.0, the same as AnyPS5 and KytyPS5.
 
 ## Interfaces relied on in AnyPS5
 
@@ -306,6 +306,8 @@ Text language: the profile's console language mapped as AnyPS5 maps it (0 `ja-JP
 ## Artwork
 
 The selected game's `sce_sys/pic0.png` is read in the background and drawn faded behind the top of the details panel.
+
+**Home view music** (`src/app/HomeMusic.cpp`, `src/core/Atrac9.cpp`). On the Home view only, the selected game's `sce_sys/snd0.at9` plays as on the console. The file is RIFF WAVE, `WAVE_FORMAT_EXTENSIBLE` with the ATRAC9 subformat GUID; the codec configuration is the 4 bytes at `fmt` +0x2C, `fact` gives the length and (at +0x08) the encoder delay that is dropped, and a `smpl` loop (+0x2C start, +0x30 inclusive end) is the part that repeats (else the whole track). LibAtrac9 decodes it to 16-bit PCM in a background thread (at most 5 minutes kept), 600 ms after the selection stops moving, so scrolling past games decodes nothing. An SDL audio stream plays it with a gain that fades over 0.6 s, kept 2 s ahead by `Tick`. It plays only while the view is Home, the window has focus and isn't minimized, and no game is starting or running; `settings.homeMusicVolume` (0-100, default 50, 0 off) sets the gain. A game without the file, or one that fails to decode, stays silent and isn't tried again until another game is selected.
 
 ## Controls (implemented)
 

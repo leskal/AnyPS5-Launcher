@@ -56,6 +56,7 @@ struct Settings {
     bool hideWhilePlaying = false; // minimize the launcher once the game's window is up
     std::string syncFolder;        // saves shared with other PCs; empty: off
     std::string view = "grid";     // "grid" or "home" (a row of tiles)
+    int homeMusicVolume = 50;      // the selected game's snd0.at9 on the Home view, 0-100; 0: off
     bool checkUpdates = true;      // look for a newer launcher at start
     std::optional<SavedWindow> window;  // where the window was when it last closed
     std::string lastBackupFile;          // the last zip "Back up" made, and when

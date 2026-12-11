@@ -37,6 +37,7 @@
 #include "app/IconCache.hpp"
 #include "app/Platform.hpp"
 #include "app/Processes.hpp"
+#include "app/HomeMusic.hpp"
 #include "app/TrophyToast.hpp"
 #include "app/Ui.hpp"
 #include "core/AnyPS5.hpp"
@@ -980,6 +981,7 @@ private:
     std::string newProfileName_;
     std::string newProfileError_;
     std::unique_ptr<TrophyToast> toast_;
+    HomeMusic music_;
     std::map<std::pair<std::uint32_t, std::int32_t>, std::uint64_t> seenUnlocks_;
     std::optional<TrophySet> runTrophies_;  // the running game's list, for the cards
     bool watchPrimed_ = false;

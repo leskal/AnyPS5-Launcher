@@ -2752,6 +2752,14 @@ msgstr ""
 msgid "Big artwork, one game at a time"
 msgstr ""
 
+#: src/app/SettingsView.cpp
+msgid "Game music on Home"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "The selected game's own music, as on the console's home screen, while the Home view is in front. 0 turns it off. Applies when you save."
+msgstr ""
+
 #: src/app/SettingsView.cpp src/app/SetupView.cpp
 msgid "Language"
 msgstr ""

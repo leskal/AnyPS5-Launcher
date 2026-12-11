@@ -12,7 +12,8 @@ $dependencies = @(
     @{ Path = '3rdparty/json';     Url = 'https://github.com/nlohmann/json';   Commit = '55f93686c01528224f448c19128836e7df245f72'; Label = 'v3.12.0' },
     @{ Path = '3rdparty/zstd';     Url = 'https://github.com/facebook/zstd';   Commit = 'f8745da6ff1ad1e7bab384bd1f9d742439278e99'; Label = 'v1.5.7' },
     @{ Path = '3rdparty/ZArchive'; Url = 'https://github.com/Exzap/ZArchive';  Commit = '965b66c8d67b6b7e30fd63b3b75aa91a99ff303b'; Label = 'master' },
-    @{ Path = '3rdparty/stb';      Url = 'https://github.com/nothings/stb';    Commit = '6b5799bae8a1fe3792691ef4b72ae26434c3e799'; Label = 'master' }
+    @{ Path = '3rdparty/stb';      Url = 'https://github.com/nothings/stb';    Commit = '6b5799bae8a1fe3792691ef4b72ae26434c3e799'; Label = 'master' },
+    @{ Path = '3rdparty/LibAtrac9'; Url = 'https://github.com/Thealexbarney/LibAtrac9'; Commit = 'efca2e3af35562a09a9bb6deed90e45b4b824dc4'; Label = 'master' }
 )
 
 if (-not (Test-Path .git)) {

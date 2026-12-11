@@ -47,7 +47,7 @@ A desktop frontend for [AnyPS5](https://github.com/boykopovar/AnyPS5): a game li
 - **Controllers** (Settings): connected pads with type, USB or Bluetooth and battery, a live button and stick test, vibration, and warnings about Steam Input, DS4Windows, DualSenseX and HidHide. The launcher can be used with a pad: the d-pad moves, ✕ plays, △ opens a game's actions, Options opens Settings.
 - **Starting a game** shows a start screen until its window appears; Settings can minimize the launcher while you play.
 - **First start**: a short setup (appearance and view, games folder, AnyPS5, trophy cards and the optional PS4 trophy key, profile name).
-- **Home view**: a row of game tiles with the selected one large over its artwork, beside the grid (the first icon in the top bar switches).
+- **Home view**: a row of game tiles with the selected one large over its artwork, beside the grid (the first icon in the top bar switches). Like the console's home screen, it plays the selected game's own music (`sce_sys/snd0.at9`, when the dump has it), fading in a moment after you stop on a game and out when you move on, start a game or switch to another window. **Settings > Appearance > Game music on Home** sets its volume, or 0 for off.
 - **AnyPS5 version per game**: Game settings can pin a game to another installed AnyPS5 version. **Reinstall all** (AnyPS5 versions, or the "games to reinstall" pill) converts every outdated game again, one after another.
 - **Save sync** (Settings): a folder your PCs share (OneDrive, Dropbox, USB, network); newer saves come in before a game starts and go out after it ends, and whatever is replaced is backed up first.
 - **Links**: `anyps5://play/<title ID>` starts a game and `anyps5://game/<title ID>` shows it, from a shortcut, a browser or Steam (**Copy link** in a game's actions). A launcher that is already open takes the request.
@@ -67,7 +67,7 @@ First time only, from PowerShell in the repository folder:
 powershell -ExecutionPolicy Bypass -File tools\bootstrap.ps1
 ```
 
-This runs `git init` if needed and adds the dependencies as pinned, shallow submodules under `3rdparty\`: SDL 3.4.20, Dear ImGui 1.93.0, nlohmann/json 3.12.0, zstd 1.5.7, ZArchive and stb.
+This runs `git init` if needed and adds the dependencies as pinned, shallow submodules under `3rdparty\`: SDL 3.4.20, Dear ImGui 1.93.0, nlohmann/json 3.12.0, zstd 1.5.7, ZArchive, stb and LibAtrac9.
 
 Then:
 

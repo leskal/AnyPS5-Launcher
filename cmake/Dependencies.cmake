@@ -30,6 +30,15 @@ target_include_directories(launcher_zarchive PRIVATE ${LAUNCHER_3RDPARTY}/zstd/l
 target_compile_features(launcher_zarchive PUBLIC cxx_std_20)
 target_link_libraries(launcher_zarchive PRIVATE libzstd_static)
 
+# ATRAC9, the codec of a game's sce_sys/snd0.at9 (the Home view's music). MIT licence.
+launcher_require_submodule(LibAtrac9)
+file(GLOB LAUNCHER_ATRAC9_SOURCES ${LAUNCHER_3RDPARTY}/LibAtrac9/C/src/*.c)
+add_library(launcher_atrac9 STATIC EXCLUDE_FROM_ALL ${LAUNCHER_ATRAC9_SOURCES})
+target_include_directories(launcher_atrac9 SYSTEM PUBLIC ${LAUNCHER_3RDPARTY}/LibAtrac9/C/src)
+if(NOT WIN32)
+    target_link_libraries(launcher_atrac9 PUBLIC m)
+endif()
+
 if(LAUNCHER_BUILD_APP)
     launcher_require_submodule(SDL)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)

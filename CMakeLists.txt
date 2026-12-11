@@ -21,6 +21,7 @@ add_library(launcher_core STATIC
     src/core/AnyPS5.cpp
     src/core/Aes.cpp
     src/core/Archive.cpp
+    src/core/Atrac9.cpp
     src/core/Encryption.cpp
     src/core/Executable.cpp
     src/core/Diagnosis.cpp
@@ -74,7 +75,7 @@ add_custom_command(
 )
 target_sources(launcher_core PRIVATE ${LAUNCHER_GENERATED}/LauncherTranslations.inc)
 target_include_directories(launcher_core PRIVATE ${LAUNCHER_GENERATED})
-target_link_libraries(launcher_core PUBLIC launcher_zarchive launcher_json)
+target_link_libraries(launcher_core PUBLIC launcher_zarchive launcher_json PRIVATE launcher_atrac9)
 target_include_directories(launcher_core PRIVATE ${LAUNCHER_3RDPARTY}/ZArchive/src)
 if(WIN32)
     target_link_libraries(launcher_core PUBLIC shell32 winhttp advapi32)
@@ -98,6 +99,7 @@ if(LAUNCHER_BUILD_APP)
         src/app/Platform.cpp
         src/app/FolderPicker.cpp
         src/app/IconCache.cpp
+        src/app/HomeMusic.cpp
         src/app/Processes.cpp
     )
     target_link_libraries(anyps5-launcher PRIVATE launcher_core launcher_imgui launcher_stb)
@@ -147,6 +149,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/Main.cpp
         tests/AnyPS5Tests.cpp
         tests/ArchiveTests.cpp
+        tests/AudioTests.cpp
         tests/ExecutableTests.cpp
         tests/MetadataTests.cpp
         tests/PatchInfoTests.cpp
