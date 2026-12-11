@@ -678,6 +678,7 @@ void LauncherApp::DrawSettingsPage(float width) {
             else ImGui::TextColored(Dim, "%s", T("Not checked yet."));
         });
         ToggleRow("check", T("Check for updates at start"), T("Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background."), &draft_.checkUpdates);
+        ToggleRow("logs", T("Built-in log viewer"), T("Open log shows a game's logs inside the launcher: colored by level, with a search, and following the log while the game runs. Off: logs open in the app that opens .log files."), &draft_.logViewer);
         GroupLabel(T("Links"));
         CardBlock("links", [&](float) {
             ImGui::TextColored(Dim, "%s", T("Links like anyps5://play/PPSA01234 start a game from anywhere: a shortcut, a browser, another app. Copy link is in a game's actions."));

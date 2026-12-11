@@ -16,4 +16,11 @@ void LoadPlatformFont(ImGuiIO& io);
 // The system's UI font, with fonts for the scripts it lacks merged in.
 void LoadFonts(ImGuiIO& io);
 
+// A monospaced font for the log viewer (Consolas on Windows, the desktop's monospace
+// font elsewhere). nullptr: logs use the launcher's own font.
+extern ImFont* MonoFont;
+
+// Adds MonoFont to the atlas, when the system has one.
+void LoadMonoFont(ImGuiIO& io);
+
 }  // namespace app

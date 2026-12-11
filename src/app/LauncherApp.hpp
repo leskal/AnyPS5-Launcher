@@ -45,6 +45,7 @@
 #include "core/Diagnosis.hpp"
 #include "core/FileOps.hpp"
 #include "core/FolderWatch.hpp"
+#include "core/LogView.hpp"
 #include "core/GameSettings.hpp"
 #include "core/GameCheck.hpp"
 #include "core/I18n.hpp"
@@ -368,6 +369,8 @@ private:
 
     // The search box: rounded, a magnifier on the left, a clear button once something is typed.
     void DrawSearchField(float width, float height);
+    // A rounded text field with a magnifier, and an x that empties it.
+    void SearchField(const char* id, std::string& text, const char* hint, float width, float height);
 
     float ProfileSelectorWidth() const;
 
@@ -720,6 +723,12 @@ private:
     void Diagnose(const std::string& serial);
 
     void OpenLatestLog(const std::string& serial);
+
+    // ---- the built-in log viewer (LogViewerView.cpp) ----
+    void OpenLogViewer(const std::string& serial);
+    void LoadLog(std::size_t pick);
+    void FilterLog();
+    void DrawLogViewer();
 
     // The game menu, drawn like the console's options menu: a rounded panel with the
     // game on top, and rows with an icon whose focus is a solid pill in the text colour.
@@ -1092,6 +1101,24 @@ private:
     std::string selectAfterScan_;
     // Screenshots window.
     bool openScreenshots_ = false;
+    // The log viewer.
+    bool openLog_ = false;
+    std::string logSerial_;
+    std::string logName_;
+    std::vector<std::filesystem::path> logFiles_;
+    std::size_t logPick_ = 0;
+    LogText log_;
+    std::string logSearch_;
+    std::string logSearchShown_;          // the search logShown_ was made for
+    int logLevel_ = 0;                    // 0 every line, 1 warnings and errors, 2 errors
+    int logLevelShown_ = -1;
+    std::vector<std::uint32_t> logShown_;  // the lines that pass the search and the level
+    std::size_t logCounts_[4] = {};       // lines of each LogLevel
+    bool logFollow_ = true;               // keep reading what is written, and stay at the end
+    int logToEnd_ = 0;                    // frames left to scroll to the end (the new lines' height counts from the next one)
+    std::uint64_t logCheckedAt_ = 0;
+    std::int64_t logAnchor_ = -1;         // selected lines: from the anchor to logSelected_ (indexes in log_)
+    std::int64_t logSelected_ = -1;
     std::vector<std::filesystem::path> shots_;
     std::set<std::filesystem::path> shotLoaded_;
     int shotViewed_ = -1;

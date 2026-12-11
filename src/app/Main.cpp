@@ -178,6 +178,7 @@ int main(int argc, char** argv) {
     style.FontScaleDpi = scale;
     LoadFonts(io);
     LoadPlatformFont(io);  // the main window's atlas only; the trophy card doesn't show it
+    LoadMonoFont(io);      // the log viewer's
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 

@@ -101,7 +101,8 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
                                       std::pair<const char*, bool*>{"trophyPopups", &result.settings.trophyPopups},
                                       std::pair<const char*, bool*>{"trophySound", &result.settings.trophySound},
                                       std::pair<const char*, bool*>{"hideWhilePlaying", &result.settings.hideWhilePlaying},
-                                      std::pair<const char*, bool*>{"checkUpdates", &result.settings.checkUpdates}}) {
+                                      std::pair<const char*, bool*>{"checkUpdates", &result.settings.checkUpdates},
+                                      std::pair<const char*, bool*>{"logViewer", &result.settings.logViewer}}) {
         const auto found = document->find(key);
         if (found == document->end()) continue;
         if (found->is_boolean()) *target = found->get<bool>();
@@ -178,6 +179,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["trophyAnimation"] = settings.trophyAnimation;
     document["hideWhilePlaying"] = settings.hideWhilePlaying;
     document["checkUpdates"] = settings.checkUpdates;
+    document["logViewer"] = settings.logViewer;
     document["syncFolder"] = settings.syncFolder;
     document["view"] = settings.view;
     document["homeMusicVolume"] = settings.homeMusicVolume;

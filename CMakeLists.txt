@@ -33,6 +33,7 @@ add_library(launcher_core STATIC
     src/core/Launch.cpp
     src/core/LaunchLinks.cpp
     src/core/Links.cpp
+    src/core/LogView.cpp
     src/core/Metadata.cpp
     src/core/Modules.cpp
     src/core/Package.cpp
@@ -91,6 +92,7 @@ if(LAUNCHER_BUILD_APP)
         src/app/ControlsView.cpp
         src/app/GameSettingsView.cpp
         src/app/ScreenshotsView.cpp
+        src/app/LogViewerView.cpp
         src/app/SettingsView.cpp
         src/app/SetupView.cpp
         src/app/TrophiesView.cpp
@@ -157,6 +159,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/FeatureTests.cpp
         tests/FolderWatchTests.cpp
         tests/I18nTests.cpp
+        tests/LogViewTests.cpp
         tests/PkgTests.cpp
         tests/GameCheckTests.cpp
         tests/ScannerTests.cpp

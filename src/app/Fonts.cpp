@@ -62,6 +62,34 @@ static std::string FontconfigSans() {
 }
 #endif
 
+ImFont* MonoFont = nullptr;
+
+void LoadMonoFont(ImGuiIO& io) {
+    std::vector<std::string> candidates;
+#ifdef _WIN32
+    std::string fonts = "C:\\Windows\\Fonts\\";
+    if (const char* windows = SDL_getenv("WINDIR")) fonts = std::string(windows) + "\\Fonts\\";
+    for (const char* name : {"CascadiaMono.ttf", "consola.ttf", "cour.ttf"}) candidates.push_back(fonts + name);
+#else
+    if (FILE* pipe = popen("fc-match -f '%{file}' 'monospace' 2>/dev/null", "r")) {
+        std::string path;
+        char buffer[512];
+        while (const auto read = std::fread(buffer, 1, sizeof(buffer), pipe)) path.append(buffer, read);
+        pclose(pipe);
+        if (path.ends_with(".ttf") || path.ends_with(".otf")) candidates.push_back(path);
+    }
+    for (const char* path : {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+                             "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf"}) {
+        candidates.push_back(path);
+    }
+#endif
+    for (const auto& path : candidates) {
+        if (!std::filesystem::is_regular_file(FromUtf8(path))) continue;
+        ImFontConfig config;
+        if ((MonoFont = io.Fonts->AddFontFromFileTTF(path.c_str(), 15.0f, &config)) != nullptr) return;
+    }
+}
+
 void LoadFonts(ImGuiIO& io) {
     // The first font found is the main one; the others fill in the scripts it lacks.
     std::vector<std::string> candidates;

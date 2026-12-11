@@ -303,6 +303,7 @@ void LauncherApp::Frame() {
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !session_) OpenSettings();
     DrawGameSettings();
     DrawScreenshots();
+    DrawLogViewer();
     DrawLaunchScreen();
     DrawMissingRelinker();
     if (!versionsInSettings_) DrawVersions();
@@ -1428,6 +1429,11 @@ void LauncherApp::StartPack(const GameEntry& game, std::filesystem::path output)
 }
 
 void LauncherApp::DrawSearchField(float width, float height) {
+    SearchField("##search", search_, T("Search games by name or serial"), width, height);
+}
+
+void LauncherApp::SearchField(const char* id, std::string& text, const char* hint, float width, float height) {
+    ImGui::PushID(id);
     const auto& style = ImGui::GetStyle();
     const float s = scale_;
     const float glyph = ImGui::GetFontSize() * 0.9f;
@@ -1439,7 +1445,7 @@ void LauncherApp::DrawSearchField(float width, float height) {
     ImGui::SetNextItemWidth(width);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::SetNextItemAllowOverlap();
-    ImGui::InputTextWithHint("##search", T("Search games by name or serial"), &search_);
+    ImGui::InputTextWithHint("##field", hint, &text);
     const bool focused = ImGui::IsItemActive();
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar(2);
@@ -1451,11 +1457,11 @@ void LauncherApp::DrawSearchField(float width, float height) {
     const ImVec2 c(at.x + height * 0.42f + r, at.y + height * 0.5f - r * 0.25f);
     draw->AddCircle(c, r, ink, 0, 1.6f * s);
     draw->AddLine(ImVec2(c.x + r * 0.72f, c.y + r * 0.72f), ImVec2(c.x + r * 1.65f, c.y + r * 1.65f), ink, 1.8f * s);
-    if (!search_.empty()) {
+    if (!text.empty()) {
         // A round x that empties the field.
         const float size = height * 0.62f;
         ImGui::SetCursorScreenPos(ImVec2(at.x + width - size - (height - size) * 0.5f, at.y + (height - size) * 0.5f));
-        if (ImGui::InvisibleButton("##clear-search", ImVec2(size, size))) search_.clear();
+        if (ImGui::InvisibleButton("##clear-search", ImVec2(size, size))) text.clear();
         const bool hovered = ImGui::IsItemHovered();
         if (hovered) ImGui::SetTooltip("%s", T("Clear"));
         const ImVec2 b = ImGui::GetItemRectMin();
@@ -1465,7 +1471,11 @@ void LauncherApp::DrawSearchField(float width, float height) {
         const ImU32 x = ImGui::GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled);
         draw->AddLine(ImVec2(m.x - k, m.y - k), ImVec2(m.x + k, m.y + k), x, 1.6f * s);
         draw->AddLine(ImVec2(m.x + k, m.y - k), ImVec2(m.x - k, m.y + k), x, 1.6f * s);
+        // The field is the last item again, so SameLine() lines up with it, not with the x.
+        ImGui::SetCursorScreenPos(at);
+        ImGui::Dummy(ImVec2(width, height));
     }
+    ImGui::PopID();
 }
 
 float LauncherApp::ProfileSelectorWidth() const {
@@ -3318,6 +3328,10 @@ void LauncherApp::Diagnose(const std::string& serial) {
 }
 
 void LauncherApp::OpenLatestLog(const std::string& serial) {
+    if (settings_.logViewer) {
+        OpenLogViewer(serial);
+        return;
+    }
     if (const auto log = LatestRunLog(layout_, serial)) OpenPath(*log);
     else OpenFolder(layout_.Logs(serial));
 }

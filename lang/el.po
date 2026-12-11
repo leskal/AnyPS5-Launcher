@@ -4001,3 +4001,87 @@ msgstr "Η μουσική του επιλεγμένου παιχνιδιού, ό
 #: src/app/SettingsView.cpp
 msgid "Unmute"
 msgstr "Κατάργηση σίγασης"
+
+#: src/app/LogViewerView.cpp
+msgid "  (newest)"
+msgstr "  (νεότερο)"
+
+#: src/app/LogViewerView.cpp
+msgid "Built-in log viewer"
+msgstr "Ενσωματωμένη προβολή log"
+
+#: src/app/LogViewerView.cpp
+msgid "Click a line to select it, Shift+click to select up to it; without a selection, every line shown"
+msgstr "Πατήστε μια γραμμή για να την επιλέξετε, Shift+κλικ για επιλογή μέχρι αυτήν· χωρίς επιλογή, όλες οι γραμμές που φαίνονται"
+
+#: src/app/LogViewerView.cpp
+msgid "Copied"
+msgstr "Αντιγράφηκαν"
+
+#: src/app/LogViewerView.cpp
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+#: src/app/LogViewerView.cpp
+msgid "Copy selected"
+msgstr "Αντιγραφή επιλογής"
+
+#: src/app/LogViewerView.cpp
+msgid "Errors {0}"
+msgstr "Σφάλματα {0}"
+
+#: src/app/LogViewerView.cpp
+msgid "Follow"
+msgstr "Παρακολούθηση"
+
+#: src/app/LogViewerView.cpp
+msgid "Log: "
+msgstr "Log: "
+
+#: src/app/LogViewerView.cpp
+msgid "No line matches."
+msgstr "Καμία γραμμή δεν ταιριάζει."
+
+#: src/app/LogViewerView.cpp
+msgid "No logs yet: one is written each time the game runs."
+msgstr "Δεν υπάρχουν ακόμη log: γράφεται ένα κάθε φορά που τρέχει το παιχνίδι."
+
+#: src/app/LogViewerView.cpp
+msgid "Nothing written yet."
+msgstr "Δεν έχει γραφτεί τίποτα ακόμη."
+
+#: src/app/LogViewerView.cpp
+msgid "Open in app"
+msgstr "Άνοιγμα σε εφαρμογή"
+
+#: src/app/LogViewerView.cpp
+msgid "Open log shows a game's logs inside the launcher: colored by level, with a search, and following the log while the game runs. Off: logs open in the app that opens .log files."
+msgstr "Το «Άνοιγμα log» δείχνει τα log του παιχνιδιού μέσα στον launcher: με χρώματα ανά επίπεδο, αναζήτηση και παρακολούθηση όσο τρέχει το παιχνίδι. Ανενεργό: ανοίγουν στην εφαρμογή που ανοίγει τα αρχεία .log."
+
+#: src/app/LogViewerView.cpp
+msgid "Read what the game writes as it runs, and stay at the end"
+msgstr "Διαβάζει ό,τι γράφει το παιχνίδι όσο τρέχει και μένει στο τέλος"
+
+#: src/app/LogViewerView.cpp
+msgid "Search the log"
+msgstr "Αναζήτηση στο log"
+
+#: src/app/LogViewerView.cpp
+msgid "Warnings {0}"
+msgstr "Προειδοποιήσεις {0}"
+
+#: src/app/LogViewerView.cpp
+msgid "the first {0} are left out"
+msgstr "τα πρώτα {0} παραλείπονται"
+
+#: src/app/LogViewerView.cpp
+msgid "the lines shown"
+msgstr "οι γραμμές που φαίνονται"
+
+#: src/app/LogViewerView.cpp
+msgid "the selected lines"
+msgstr "οι επιλεγμένες γραμμές"
+
+#: src/app/LogViewerView.cpp
+msgid "{0} lines"
+msgstr "{0} γραμμές"

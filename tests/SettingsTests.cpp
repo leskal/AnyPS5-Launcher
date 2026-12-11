@@ -238,3 +238,13 @@ TEST(HomeMusicVolumeIsSavedAndKeptInRange) {
     CHECK_EQ(loaded.settings.homeMusicVolume, 50);
     CHECK(!loaded.error.empty());
 }
+
+TEST(LogViewerSettingIsSaved) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK(settings.logViewer);
+    settings.logViewer = false;
+    SaveSettings(file, settings);
+    CHECK(!LoadSettings(file).settings.logViewer);
+}

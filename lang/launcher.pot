@@ -827,11 +827,11 @@ msgstr ""
 msgid " (new)"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/SettingsView.cpp
+#: src/app/LauncherApp.cpp src/app/LogViewerView.cpp src/app/SettingsView.cpp
 msgid "None"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/ScreenshotsView.cpp src/app/TrophiesView.cpp
+#: src/app/LauncherApp.cpp src/app/LogViewerView.cpp src/app/ScreenshotsView.cpp src/app/TrophiesView.cpp
 msgid "All"
 msgstr ""
 
@@ -990,7 +990,7 @@ msgstr ""
 msgid "One compressed file"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/LogViewerView.cpp
 msgid "Folder"
 msgstr ""
 
@@ -1016,7 +1016,7 @@ msgstr ""
 msgid "Another task is running; install when it ends."
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/LogViewerView.cpp
 msgid "Install"
 msgstr ""
 
@@ -2440,6 +2440,86 @@ msgstr ""
 msgid "This launcher's version and its updates."
 msgstr ""
 
+#: src/app/LogViewerView.cpp
+msgid "No logs yet: one is written each time the game runs."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LogViewerView.cpp
+msgid "{0} lines"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LogViewerView.cpp
+msgid "the first {0} are left out"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Log: "
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "  (newest)"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Search the log"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LogViewerView.cpp
+msgid "Warnings {0}"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LogViewerView.cpp
+msgid "Errors {0}"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Follow"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Read what the game writes as it runs, and stay at the end"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Copy selected"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Copy"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Copied"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "the selected lines"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "the lines shown"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Click a line to select it, Shift+click to select up to it; without a selection, every line shown"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Open in app"
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "Nothing written yet."
+msgstr ""
+
+#: src/app/LogViewerView.cpp
+msgid "No line matches."
+msgstr ""
+
 #, c-format
 #: src/app/Main.cpp
 msgid "SDL_Init failed: %s"
@@ -2880,6 +2960,14 @@ msgstr ""
 
 #: src/app/SettingsView.cpp
 msgid "Looks at github.com/leskal/AnyPS5-Launcher/releases and downloads a new version in the background."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Built-in log viewer"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Open log shows a game's logs inside the launcher: colored by level, with a search, and following the log while the game runs. Off: logs open in the app that opens .log files."
 msgstr ""
 
 #: src/app/SettingsView.cpp
