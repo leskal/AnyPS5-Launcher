@@ -287,7 +287,9 @@ void LauncherApp::Frame() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
-    ImGui::Begin("Games", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    // The window itself never scrolls (its parts add up to a pixel or two more than it at
+    // some sizes, and the wheel would nudge everything); the lists inside scroll on their own.
+    ImGui::Begin("Games", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
     // F11 switches TV mode, wherever you are (but not over the first-time setup).
     if (ImGui::IsKeyPressed(ImGuiKey_F11, false) && !ImGui::IsPopupOpen("Welcome", ImGuiPopupFlags_AnyPopupLevel)) SetTvMode(!tvOn_);
     if (tvOn_) {
@@ -324,6 +326,7 @@ void LauncherApp::Frame() {
         DrawTvHints();
     }
     CloseFrontDialog() = false;  // no dialog took it
+    ImGui::SetScrollY(0.0f);
     ImGui::End();
 }
 
