@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/AnyPS5.hpp"
 #include "core/Encryption.hpp"
 #include "core/FileOps.hpp"
 #include "core/Modules.hpp"
@@ -146,23 +147,17 @@ GameEntry ReadEntry(PackageReader& package, const ScanOptions& options) {
     return entry;
 }
 
-// Windows drops these into folders on its own; they don't count as content.
-bool IsShellClutter(const std::string& name) {
-    std::string lower = name;
-    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lower == "desktop.ini" || lower == "thumbs.db";
-}
-
-// The parent of an app0 game folder or an app0.zar, when that is all it holds.
+// The parent of an app0 game folder or an app0.zar, which already has AnyPS5's
+// layout: unless it's the games folder itself, or it holds a second app0 or
+// app0.zar. Anything else in it (the player's files, a run's devlog and temp0) stays.
 std::filesystem::path App0Parent(const std::filesystem::path& game, const std::filesystem::path& root) {
-    const auto own = ToUtf8(game.filename());
-    if (own != "app0" && own != "app0.zar") return {};
+    if (!IsApp0Name(game.filename()) && !IsApp0ZarName(game.filename())) return {};
     const auto parent = game.parent_path();
     std::error_code error;
     if (parent.empty() || std::filesystem::equivalent(parent, root, error)) return {};
     for (std::filesystem::directory_iterator it(parent, error), end; !error && it != end; it.increment(error)) {
-        const auto name = ToUtf8(it->path().filename());
-        if (name != own && !IsShellClutter(name)) return {};
+        const auto name = it->path().filename();
+        if (name != game.filename() && (IsApp0Name(name) || IsApp0ZarName(name))) return {};
     }
     return error ? std::filesystem::path{} : parent;
 }
@@ -647,6 +642,16 @@ std::map<std::string, std::vector<std::size_t>> GroupByTitleId(const std::vector
     std::map<std::string, std::vector<std::size_t>> groups;
     for (std::size_t index = 0; index < games.size(); ++index) groups[games[index].metadata.titleId].push_back(index);
     return groups;
+}
+
+bool IsApp0Name(const std::filesystem::path& name) {
+    const auto text = ToUtf8(name);
+    return TargetIsWindows ? Lower(text) == "app0" : text == "app0";
+}
+
+bool IsApp0ZarName(const std::filesystem::path& name) {
+    const auto text = ToUtf8(name);
+    return TargetIsWindows ? Lower(text) == "app0.zar" : text == "app0.zar";
 }
 
 std::string_view ToString(PackageFormat format) {

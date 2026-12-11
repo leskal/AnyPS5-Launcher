@@ -439,8 +439,12 @@ TEST(AnApp0FolderAloneInItsParentIsUsedWhereItIs) {
     CHECK(!std::filesystem::exists(app0 / "sce_module" / "libGame.prx.guest.prx"));
     CHECK(fixture.Scan().app0Parent == parent);
 
-    // With anything else beside app0, the parent is left alone and app0 is the game's folder.
+    // Other files beside app0 don't change that: they stay where they are.
     fixture::WriteFolder(parent, {{"notes.txt", fixture::Bytes("mine")}});
+    CHECK(fixture.Scan().app0Parent == parent);
+
+    // A second app0.zar beside it would share the folder: then app0 is the game's folder.
+    fixture::WriteFolder(parent, {{"app0.zar", fixture::Bytes("not a game")}});
     const auto crowded = fixture.Scan();
     CHECK(crowded.app0Parent.empty());
     CHECK(HomeFor(crowded) == app0);
@@ -549,9 +553,94 @@ TEST(AnApp0ZarAloneInItsParentIsUsedWhereItIs) {
     CHECK(!std::filesystem::exists(ExecutableIn(parent, "PPSA00132")));
     CHECK(fixture.Scan().app0Parent == parent);
 
-    // With anything else beside it, the .zar is moved into a folder of its own as before.
+    // Other files beside it don't change that.
     fixture::WriteFolder(parent, {{"notes.txt", fixture::Bytes("mine")}});
-    CHECK(fixture.Scan().app0Parent.empty());
+    CHECK(fixture.Scan().app0Parent == parent);
+
+    // An app0 folder beside it is in the way: the .zar gets a folder named after its serial.
+    fixture::WriteFolder(parent, {{"app0/stray.txt", fixture::Bytes("x")}});
+    const auto crowded = fixture.Scan();
+    CHECK(crowded.app0Parent.empty());
+    CHECK(HomeFor(crowded) == parent / "PPSA00132");
+}
+
+// "Install with AnyPS5" must never turn Games\Foo\app0.zar into Games\Foo\app0\app0.zar.
+TEST(AnApp0ZarIsNeverMovedIntoAnApp0Folder) {
+    FakeRelinker relinker;
+
+    // Letter case: on Windows App0.zar is app0.zar and stays where it is. Elsewhere it
+    // isn't the name AnyPS5 looks for, so it's moved, but into a folder named after its serial.
+    {
+        InstallFixture fixture;
+        const auto parent = fixture.temp.Path() / "games" / "Dump";
+        const auto archive = parent / "App0.zar";
+        fixture::WriteZar(archive, SelfGame("PPSA00133"));
+        const auto original = ReadBytes(archive);
+        const auto game = fixture.Scan();
+        const auto home = TargetIsWindows ? parent : parent / "PPSA00133";
+        CHECK(game.app0Parent == (TargetIsWindows ? parent : std::filesystem::path{}));
+        CHECK(HomeFor(game) == home);
+        CHECK_EQ(fixture.Install(game, relinker).keptApp0, TargetIsWindows);
+        CHECK(ReadBytes(home / "app0.zar") == original);
+        CHECK(!std::filesystem::exists(parent / "App0"));
+        const auto installed = fixture.Scan();
+        CHECK(installed.home == home);
+        const auto removed = RemoveInstall(installed);
+        CHECK(removed.leftovers.empty());
+        CHECK(ReadBytes(archive) == original);
+        CHECK(fixture.Scan().home.empty());
+    }
+
+    // Other files beside it (the player's own, or a run's devlog and temp0) stay where they are.
+    {
+        InstallFixture fixture;
+        const auto parent = fixture.temp.Path() / "games" / "PPSA00134";
+        const auto archive = parent / "app0.zar";
+        fixture::WriteZar(archive, SelfGame("PPSA00134"));
+        fixture::WriteFolder(parent, {{"notes.txt", fixture::Bytes("mine")}, {"devlog/run.txt", fixture::Bytes("log")}, {"temp0/cache.bin", fixture::Bytes("tmp")}});
+        const auto original = ReadBytes(archive);
+        const auto game = fixture.Scan();
+        CHECK(game.app0Parent == parent);
+        CHECK(HomeFor(game) == parent);
+        CHECK(fixture.Install(game, relinker).keptApp0);
+        CHECK(ReadBytes(archive) == original);
+        CHECK(!std::filesystem::exists(parent / "app0" / "app0.zar"));
+        CHECK_EQ(ReadText(parent / "notes.txt"), std::string("mine"));
+        const auto removed = RemoveInstall(fixture.Scan());
+        CHECK(removed.restored == archive);
+        CHECK(removed.leftovers == (std::vector<std::string>{"devlog", "notes.txt", "temp0"}));
+        CHECK(ReadBytes(archive) == original);
+        CHECK_EQ(ReadText(parent / "notes.txt"), std::string("mine"));
+        // And installing again after that removal keeps it in place too.
+        CHECK(fixture.Install(fixture.Scan(), relinker).keptApp0);
+        CHECK(ReadBytes(archive) == original);
+
+        // An exe of that name that isn't the launcher's is never overwritten.
+        RemoveInstall(fixture.Scan());
+        fixture::WriteFolder(parent, {{ToUtf8(ExecutableIn(parent, "PPSA00134").filename()), fixture::Bytes("theirs")}});
+        CHECK_THROWS(fixture.Install(fixture.Scan(), relinker));
+        CHECK_EQ(ReadText(ExecutableIn(parent, "PPSA00134")), std::string("theirs"));
+        CHECK(ReadBytes(archive) == original);
+        CHECK(!std::filesystem::exists(parent / "app0"));
+    }
+
+    // Directly in the games folder: moved into a folder named after its serial, not app0.
+    {
+        InstallFixture fixture;
+        const auto archive = fixture.temp.Path() / "games" / "app0.zar";
+        fixture::WriteZar(archive, SelfGame("PPSA00135"));
+        const auto original = ReadBytes(archive);
+        const auto game = fixture.Scan();
+        const auto home = fixture.temp.Path() / "games" / "PPSA00135";
+        CHECK(game.app0Parent.empty());
+        CHECK(HomeFor(game) == home);
+        CHECK(!fixture.Install(game, relinker).keptApp0);
+        CHECK(!std::filesystem::exists(archive));
+        CHECK(ReadBytes(home / "app0.zar") == original);
+        CHECK(!std::filesystem::exists(fixture.temp.Path() / "games" / "app0"));
+        CHECK(RemoveInstall(fixture.Scan()).restored == archive);
+        CHECK(ReadBytes(archive) == original);
+    }
 }
 
 TEST(ZarInstallFailureLeavesTheArchiveWhereItWas) {

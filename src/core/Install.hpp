@@ -50,8 +50,9 @@ std::optional<InstallManifest> ReadInstallManifest(const std::filesystem::path& 
 
 std::filesystem::path ExecutableIn(const std::filesystem::path& home, std::string_view titleId);
 
-// Where a game is set up: its own folder; the parent of an app0 folder that is
-// alone in it; or for Games\Foo.zar the new folder Games\Foo.
+// Where a game is set up: its own folder; the parent of an app0 folder or an
+// app0.zar (GameEntry::app0Parent); for Games\Foo.zar the new folder Games\Foo;
+// for an app0.zar that can't stay where it is, Games\<serial>.
 std::filesystem::path HomeFor(const GameEntry& game);
 
 // A .zar's set-up folder that an earlier removal left because it held files the
