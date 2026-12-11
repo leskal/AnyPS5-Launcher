@@ -15,6 +15,8 @@ struct GameMetadata {
     std::string contentId;  // e.g. EP9000-PPSA21567_00-0000000000000000; may be empty
     std::string category;   // param.sfo CATEGORY: gd a game, gp an update, ac add-on content; may be empty
     std::string source;
+
+    bool operator==(const GameMetadata&) const = default;
 };
 
 // The store region a content ID belongs to, from its two-letter prefix:
@@ -31,6 +33,8 @@ std::string DecodeXmlEntities(std::string_view text);
 struct ChangeNote {
     std::string version;  // its app_ver, as written
     std::string text;
+
+    bool operator==(const ChangeNote&) const = default;
 };
 
 // Parses changeinfo.xml: <changeinfo><changes app_ver="01.02">text</changes>...</changeinfo>.

@@ -20,6 +20,8 @@ enum class ExecutableKind {
 struct ExecutableInfo {
     ExecutableKind kind = ExecutableKind::Missing;
     std::string detail;
+
+    bool operator==(const ExecutableInfo&) const = default;
 };
 
 inline constexpr std::size_t ExecutableHeadSize = 64;

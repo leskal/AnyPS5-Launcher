@@ -30,6 +30,8 @@ enum class ZarLayout {
 struct ModuleSummary {
     int elf = 0;
     int self = 0;
+
+    bool operator==(const ModuleSummary&) const = default;
 };
 
 // A game folder the launcher has set up for AnyPS5 holds this file. Beside it:
@@ -62,6 +64,8 @@ struct GameEntry {
     std::vector<std::string> moduleDirs;
     std::vector<std::uint8_t> icon;
     std::vector<ChangeNote> changes;  // from sce_sys/changeinfo/changeinfo.xml, newest first
+
+    bool operator==(const GameEntry&) const = default;
 };
 
 // The folders, relative to the game's root with "/", that hold modules (.prx, .sprx)
@@ -80,6 +84,8 @@ std::unique_ptr<PackageReader> OpenGamePackage(const GameEntry& game);
 struct ScanProblem {
     std::filesystem::path location;
     std::string message;
+
+    bool operator==(const ScanProblem&) const = default;
 };
 
 struct ScanOptions {
@@ -88,14 +94,40 @@ struct ScanOptions {
     std::string preferredLocale;
     std::uint64_t maxMetadataSize = 1u << 20;
     std::uint64_t maxIconSize = 8u << 20;
+    // Where the scan keeps what it read from each game (ScanCacheIndex and icons\), so the
+    // next scan reads only the games whose files changed. Empty: no cache.
+    std::filesystem::path cacheFolder;
+    // The launcher's version: a cache written by another version is not used, since its
+    // parsers may have read the games differently.
+    std::string cacheTag;
 };
+
+inline constexpr const char* ScanCacheIndex = "scan.json";
 
 struct ScanResult {
     std::vector<GameEntry> games;
     std::vector<ScanProblem> problems;
+    // The folders whose changes can change this result, for FolderWatch where it can't
+    // watch a whole tree: the games folders and the folders between them and the games,
+    // and each game's own folder, sce_sys, module folders and set-up folder.
+    std::vector<std::filesystem::path> folders;
+    std::size_t fromCache = 0;  // games taken from the cache without reading them
 };
 
+// Scans the roots for games. With options.cacheFolder, a game whose files (param, icon,
+// changeinfo, eboot, module folders; a .zar's size and time) are as the cache saw them
+// is taken from the cache, and the cache is rewritten with what this scan found.
 ScanResult Scan(const ScanOptions& options);
+
+// The same games, read the same, in the same places, and the same problems: a scan
+// that found nothing new.
+bool SameScan(const ScanResult& left, const ScanResult& right);
+
+// Whether a change at this path (a file or folder made, changed, renamed or deleted)
+// can make a new scan find something different from known: false for changes inside a
+// game that the scan doesn't read (its data files, the saves beside its exe while it
+// runs) and inside the excluded folders.
+bool AffectsScan(const std::filesystem::path& changed, const ScanResult& known, const std::vector<std::filesystem::path>& excluded);
 
 std::map<std::string, std::vector<std::size_t>> GroupByTitleId(const std::vector<GameEntry>& games);
 

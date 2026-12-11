@@ -25,6 +25,7 @@ add_library(launcher_core STATIC
     src/core/Executable.cpp
     src/core/Diagnosis.cpp
     src/core/FileOps.cpp
+    src/core/FolderWatch.cpp
     src/core/GameSettings.cpp
     src/core/Http.cpp
     src/core/Install.cpp
@@ -151,6 +152,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/PatchInfoTests.cpp
         tests/TrophyInputTests.cpp
         tests/FeatureTests.cpp
+        tests/FolderWatchTests.cpp
         tests/I18nTests.cpp
         tests/PkgTests.cpp
         tests/GameCheckTests.cpp

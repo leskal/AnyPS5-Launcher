@@ -35,6 +35,27 @@ LauncherApp::LauncherApp(SDL_Window* window, SDL_Renderer* renderer, float scale
     else StartScan();
 }
 
+void LauncherApp::WatchGameFolders() {
+    // Changes are let settle (a game being copied in keeps changing) before a scan.
+    constexpr std::uint64_t Settle = 2000;
+    if (const auto changes = folderWatch_.Take(); changes.Any()) {
+        bool matters = changes.overflowed;
+        const auto excluded = ScanExcluded();
+        for (const auto& path : changes.paths) {
+            if (matters) break;
+            matters = AffectsScan(path, result_, excluded);
+        }
+        if (matters) {
+            foldersChanged_ = true;
+            foldersChangedAt_ = SDL_GetTicks();
+        }
+    }
+    if (!foldersChanged_ || SDL_GetTicks() - foldersChangedAt_ < Settle) return;
+    // A task rescans when it ends; a game's run is left alone.
+    if (scan_.Running() || job_.Busy() || session_ || launching_ || rescanWanted_) return;
+    StartScan(true);
+}
+
 void LauncherApp::ThemeChanged() {
     ApplyCurrentTheme();
 }
@@ -49,35 +70,12 @@ LauncherApp::~LauncherApp() {
 void LauncherApp::Frame() {
     Picker().Poll();
     if (auto finished = scan_.Take()) {
-        icons_->Clear();
-        trophyAsked_.clear();
-        artAsked_.clear();
-        // An install or a removal moves the game (Game.zar <-> Game\app0.zar), so its
-        // old location is gone after the scan: keep the same game selected anyway.
-        std::optional<std::pair<std::string, std::filesystem::path>> previous;
-        if (const auto* game = SelectedGame()) previous.emplace(game->metadata.titleId, HomeFor(*game));
-        result_ = std::move(*finished);
-        if (previous && SelectedGame() == nullptr) {
-            const GameEntry* same = nullptr;
-            for (const auto& game : result_.games) {
-                if (game.metadata.titleId != previous->first) continue;
-                if (HomeFor(game) == previous->second) {
-                    same = &game;
-                    break;
-                }
-                if (same == nullptr) same = &game;
-            }
-            if (same != nullptr) selected_ = ToUtf8(same->location);
+        if (std::exchange(quietScan_, false) && scanned_ && SameScan(result_, *finished)) {
+            result_.folders = std::move(finished->folders);  // nothing new: the list stays as it is
+        } else {
+            ApplyScan(std::move(*finished));
         }
-        if (!selectAfterScan_.empty()) {
-            for (const auto& game : result_.games) {
-                if (ToUtf8(game.location) == selectAfterScan_) selected_ = selectAfterScan_;
-            }
-            selectAfterScan_.clear();
-        }
-        scanned_ = true;
-        RecoverSessions();
-        RefreshInstalls();
+        folderWatch_.Watch(GameFolders(settings_), result_.folders);
     }
     if (auto state = anyps5Loader_.Take(); state && !anyps5Pending_) {
         anyps5_ = std::move(*state);
@@ -330,6 +328,7 @@ void LauncherApp::BeforeFrame() {
 
 void LauncherApp::Tick() {
     WatchTrophies(false);
+    WatchGameFolders();
     toast_->Frame();
 }
 
@@ -497,11 +496,59 @@ bool LauncherApp::LanguageCombo(const char* id, std::string& value, float width)
     return value != before;
 }
 
-void LauncherApp::StartScan() {
+void LauncherApp::ApplyScan(ScanResult result) {
+    icons_->Clear();
+    trophyAsked_.clear();
+    artAsked_.clear();
+    // An install or a removal moves the game (Game.zar <-> Game\app0.zar), so its
+    // old location is gone after the scan: keep the same game selected anyway.
+    std::optional<std::pair<std::string, std::filesystem::path>> previous;
+    if (const auto* game = SelectedGame()) previous.emplace(game->metadata.titleId, HomeFor(*game));
+    result_ = std::move(result);
+    if (previous && SelectedGame() == nullptr) {
+        const GameEntry* same = nullptr;
+        for (const auto& game : result_.games) {
+            if (game.metadata.titleId != previous->first) continue;
+            if (HomeFor(game) == previous->second) {
+                same = &game;
+                break;
+            }
+            if (same == nullptr) same = &game;
+        }
+        if (same != nullptr) selected_ = ToUtf8(same->location);
+    }
+    if (!selectAfterScan_.empty()) {
+        for (const auto& game : result_.games) {
+            if (ToUtf8(game.location) == selectAfterScan_) selected_ = selectAfterScan_;
+        }
+        selectAfterScan_.clear();
+    }
+    scanned_ = true;
+    RecoverSessions();
+    RefreshInstalls();
+}
+
+std::vector<std::filesystem::path> LauncherApp::ScanExcluded() const {
+    return {layout_.library, layout_.userdata};
+}
+
+void LauncherApp::StartScan(bool quiet) {
     ScanOptions options;
     options.roots = GameFolders(settings_);  // PS5 and PS4
-    if (options.roots.empty()) return;
-    options.excluded = {layout_.library, layout_.userdata};
+    if (options.roots.empty()) {
+        folderWatch_.Stop();
+        return;
+    }
+    if (scan_.Running()) return;
+    quietScan_ = quiet;
+    // This scan sees the folders as they are now; only later changes call for another.
+    folderWatch_.Take();
+    foldersChanged_ = false;
+    options.excluded = ScanExcluded();
+    options.cacheFolder = layout_.library / "cache" / "scan";
+#ifdef LAUNCHER_VERSION
+    options.cacheTag = LAUNCHER_VERSION;
+#endif
     scan_.Start([options] {
         ScanResult result;
         try {

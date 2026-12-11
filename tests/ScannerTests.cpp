@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 
 #include "Fixtures.hpp"
 #include "Framework.hpp"
@@ -185,4 +186,155 @@ TEST(IconLargerThanLimitIsSkipped) {
     const auto result = Scan({.roots = {temp.Path()}, .maxIconSize = 4});
     CHECK_EQ(result.games.size(), std::size_t{1});
     CHECK(result.games.front().icon.empty());
+}
+
+namespace {
+
+ScanOptions Cached(const fixture::TempDir& temp, const std::string& tag = "1.0") {
+    return {.roots = {temp.Path() / "games"}, .cacheFolder = temp.Path() / "cache", .cacheTag = tag};
+}
+
+// Moves a file's time on, as a later write would, without waiting for the clock.
+void Touch(const std::filesystem::path& file) {
+    std::filesystem::last_write_time(file, std::filesystem::last_write_time(file) + std::chrono::seconds(5));
+}
+
+}
+
+TEST(SecondScanTakesUnchangedGamesFromTheCache) {
+    fixture::TempDir temp;
+    auto tree = fixture::Game("PPSA00020", "Cached");
+    tree["eboot.bin"] = fixture::Self();
+    tree["sce_module/libone.prx"] = fixture::Elf64();
+    tree["sce_sys/changeinfo/changeinfo.xml"] = fixture::Bytes(R"(<changeinfo><changes app_ver="01.00">First</changes></changeinfo>)");
+    fixture::WriteFolder(temp.Path() / "games" / "Folder", tree);
+    fixture::WriteZar(temp.Path() / "games" / "Packed.zar", fixture::Prefixed(fixture::Game("PPSA00021", "Packed"), "Inner/"));
+    const auto first = Scan(Cached(temp));
+    CHECK_EQ(first.games.size(), std::size_t{2});
+    CHECK_EQ(first.fromCache, std::size_t{0});
+    CHECK(std::filesystem::is_regular_file(temp.Path() / "cache" / launcher::ScanCacheIndex));
+    const auto second = Scan(Cached(temp));
+    CHECK_EQ(second.fromCache, std::size_t{2});
+    CHECK(launcher::SameScan(first, second));
+    const auto* packed = Find(second, "PPSA00021");
+    CHECK(packed != nullptr);
+    CHECK(packed->layout == ZarLayout::Nested);
+    CHECK_EQ(packed->innerPrefix, std::string("Inner/"));
+    CHECK_EQ(std::string(packed->icon.begin(), packed->icon.end()), std::string("not really a png"));
+}
+
+TEST(ChangedFilesAreReadAgain) {
+    fixture::TempDir temp;
+    const auto game = temp.Path() / "games" / "Folder";
+    fixture::WriteFolder(game, fixture::Game("PPSA00022", "Before"));
+    fixture::WriteZar(temp.Path() / "games" / "Packed.zar", fixture::Game("PPSA00023", "Packed"));
+    Scan(Cached(temp));
+
+    fixture::WriteFolder(game, {{"sce_sys/param.json", fixture::Bytes(fixture::ParamJson("PPSA00022", "After"))}});
+    Touch(game / "sce_sys/param.json");
+    auto result = Scan(Cached(temp));
+    CHECK_EQ(result.fromCache, std::size_t{1});
+    CHECK_EQ(Find(result, "PPSA00022")->metadata.name, std::string("After"));
+
+    // A module converted in place: same name, new contents.
+    fixture::WriteFolder(game, {{"sce_module/libtwo.prx", fixture::Self()}});
+    result = Scan(Cached(temp));
+    CHECK_EQ(Find(result, "PPSA00022")->modules.self, 1);
+    fixture::WriteFolder(game, {{"sce_module/libtwo.prx", fixture::Elf64()}});
+    Touch(game / "sce_module/libtwo.prx");
+    result = Scan(Cached(temp));
+    CHECK_EQ(Find(result, "PPSA00022")->modules.self, 0);
+    CHECK_EQ(Find(result, "PPSA00022")->modules.elf, 1);
+
+    fixture::WriteZar(temp.Path() / "games" / "Packed.zar", fixture::Game("PPSA00023", "Repacked"));
+    Touch(temp.Path() / "games" / "Packed.zar");
+    result = Scan(Cached(temp));
+    CHECK_EQ(Find(result, "PPSA00023")->metadata.name, std::string("Repacked"));
+}
+
+TEST(CacheOfAnotherVersionIsNotUsed) {
+    fixture::TempDir temp;
+    fixture::WriteFolder(temp.Path() / "games" / "Folder", fixture::Game("PPSA00024", "Game"));
+    Scan(Cached(temp, "1.0"));
+    CHECK_EQ(Scan(Cached(temp, "1.1")).fromCache, std::size_t{0});
+    CHECK_EQ(Scan(Cached(temp, "1.1")).fromCache, std::size_t{1});
+}
+
+TEST(GamesThatAreGoneLeaveTheCache) {
+    fixture::TempDir temp;
+    fixture::WriteFolder(temp.Path() / "games" / "Kept", fixture::Game("PPSA00025", "Kept"));
+    fixture::WriteFolder(temp.Path() / "games" / "Gone", fixture::Game("PPSA00026", "Gone"));
+    Scan(Cached(temp));
+    const auto icons = [&] {
+        std::size_t count = 0;
+        for ([[maybe_unused]] const auto& item : std::filesystem::directory_iterator(temp.Path() / "cache" / "icons")) ++count;
+        return count;
+    };
+    CHECK_EQ(icons(), std::size_t{2});
+    std::filesystem::remove_all(temp.Path() / "games" / "Gone");
+    const auto result = Scan(Cached(temp));
+    CHECK_EQ(result.games.size(), std::size_t{1});
+    CHECK_EQ(icons(), std::size_t{1});
+}
+
+TEST(ABrokenCacheIsIgnored) {
+    fixture::TempDir temp;
+    fixture::WriteFolder(temp.Path() / "games" / "Folder", fixture::Game("PPSA00027", "Game"));
+    std::filesystem::create_directories(temp.Path() / "cache");
+    fixture::WriteFolder(temp.Path() / "cache", {{launcher::ScanCacheIndex, fixture::Bytes("{not json")}});
+    auto result = Scan(Cached(temp));
+    CHECK_EQ(result.games.size(), std::size_t{1});
+    // A missing icon file is a miss too.
+    for (const auto& item : std::filesystem::directory_iterator(temp.Path() / "cache" / "icons")) std::filesystem::remove(item.path());
+    result = Scan(Cached(temp));
+    CHECK_EQ(result.fromCache, std::size_t{0});
+    CHECK_EQ(result.games.front().icon.size(), std::size_t{16});
+}
+
+TEST(ScanListsTheFoldersToWatch) {
+    fixture::TempDir temp;
+    const auto root = temp.Path() / "games";
+    fixture::WriteFolder(root / "sub" / "Folder", fixture::Game("PPSA00028", "Game"));
+    fixture::WriteZar(root / "Packed.zar", fixture::Game("PPSA00029", "Packed"));
+    const auto result = Scan({.roots = {root}});
+    const auto has = [&](const std::filesystem::path& path) { return std::find(result.folders.begin(), result.folders.end(), path) != result.folders.end(); };
+    CHECK(has(root));
+    CHECK(has(root / "sub"));
+    CHECK(has(root / "sub" / "Folder"));
+    CHECK(has(root / "sub" / "Folder" / "sce_sys"));
+    CHECK(!has(root / "sub" / "Folder" / "Media"));  // the game's data
+}
+
+TEST(OnlyChangesTheScanReadsCallForAScan) {
+    fixture::TempDir temp;
+    const auto root = temp.Path() / "games";
+    auto homeTree = fixture::Game("PPSA00030", "Home");
+    fixture::WriteFolder(root / "Home" / "app0", homeTree);
+    fixture::WriteFolder(root / "Home", {{launcher::GameHomeMarker, fixture::Bytes("{}")}});
+    fixture::WriteFolder(root / "Plain", fixture::Game("PPSA00031", "Plain"));
+    fixture::WriteZar(root / "Packed.zar", fixture::Game("PPSA00032", "Packed"));
+    const auto library = temp.Path() / "library";
+    const auto known = Scan({.roots = {root}});
+    CHECK_EQ(known.games.size(), std::size_t{3});
+    const auto affects = [&](const std::filesystem::path& path) { return launcher::AffectsScan(path, known, {library}); };
+    // Not read by the scan: the game's data, the saves beside the exe, the launcher's own folders.
+    CHECK(!affects(root / "Plain" / "Media" / "data.bin"));
+    CHECK(!affects(root / "Home" / "app0" / "Media" / "level.pak"));
+    CHECK(!affects(root / "Home" / "_sd" / "save.dat"));
+    CHECK(!affects(root / "Home" / "PPSA00030.exe"));
+    CHECK(!affects(library / "cache" / "scan" / "scan.json"));
+    // Read by it.
+    CHECK(affects(root / "Plain" / "eboot.bin"));
+    CHECK(affects(root / "Plain" / "EBOOT.ELF"));
+    CHECK(affects(root / "Plain" / "sce_sys" / "param.json"));
+    CHECK(affects(root / "Plain" / "sce_module" / "libc.prx"));
+    CHECK(affects(root / "Plain" / "Media"));  // on the way to Media/Modules
+    CHECK(affects(root / "Plain" / "Media" / "Plugins" / "x.prx"));
+    CHECK(affects(root / "Plain"));
+    CHECK(affects(root / "Home" / "app0.zar"));
+    CHECK(affects(root / "Home" / launcher::GameHomeMarker));
+    CHECK(affects(root / "Packed.zar"));
+    // Anything outside the games: a new game, maybe.
+    CHECK(affects(root / "New Game"));
+    CHECK(affects(root / "New.zar"));
 }

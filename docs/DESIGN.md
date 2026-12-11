@@ -51,6 +51,8 @@ The relinker's ordinary stdout is human text with no stability promise: show it 
 <library>\                                 one setting; rebuildable
   logs\<serial>\                          install.log, <time>.log, <time>.report.json
   shader-cache\<serial>\
+  cache\scan\                             scan.json and icons\<hash>.png: what the last scan read (see "Game discovery")
+  cache\prosperopatches\<titleId>.json     store info, kept a day
 <games>\<game>\                            a game set up for AnyPS5 (see "Installing a game")
   anyps5-launcher-install.json            marks the folder as set up
   <serial>.exe                            the relinker's output (+ its other outputs)
@@ -158,7 +160,14 @@ Metadata, matching AnyPS5's own parsers:
 
 Any read or parse failure becomes a problem entry for that path and the scan continues. Entries with the same serial (a folder and a `.zar`, or two versions) are grouped, and the user picks which one to use.
 
-To do: cache results by path, size and modification time; watch folders for changes.
+**Scan cache** (`ScanOptions::cacheFolder`, `<library>/cache/scan/`). `scan.json` keeps what was read from each game by its path, with a fingerprint; icons are kept beside it as `icons/<hash of the path>.png`. The next scan still walks the folders and checks each game's `param.json`/`param.sfo` and `eboot.bin` are there, but reads nothing more when the fingerprint matches:
+
+- a folder game: size and modification time of `sce_sys/param.json`, `param.sfo`, `icon0.png`, `changeinfo/changeinfo.xml`, `eboot.bin` and `eboot.elf`, and of every file in `sce_module`, `sce_modules`, `prx`, `Media/Modules` and `Media/Plugins` (a few stats and folder listings instead of opening files);
+- a `.zar`: its size and modification time (opening the archive is the slow part).
+
+The index records the launcher version (`cacheTag`) and the locale; a cache from another version is ignored, since its parsers may have read games differently. Each scan rewrites the index with only the games it found, and deletes icons nobody uses. Problems aren't cached, so a game that failed to read is tried again. A broken or missing index or icon just means reading those games again; the cache can be deleted at any time.
+
+**Folder watching** (`src/core/FolderWatch.cpp`). After each scan the launcher watches the games folders: on Windows each root with everything under it (`ReadDirectoryChangesW`), on Linux each folder in `ScanResult::folders` (inotify watches one folder at a time): the roots and the folders between them and the games, and each game's own folder, `sce_sys`, module folders and set-up folder. Nothing runs in the background; `LauncherApp::WatchGameFolders` takes the changes about four times a second. `AffectsScan` drops changes the scan wouldn't see: inside a game, anything but `eboot.*`, `sce_sys` and the module folders (so a game's data and the saves moved beside its exe while it runs don't count), and anything in the library or userdata folders. Once the rest have been still for two seconds (a game being copied in keeps changing), and no task, scan or game is running, a quiet scan starts; if it finds the same games (`SameScan`), the list, icons and selection stay as they are. A task rescans when it ends anyway, and changes made before a scan starts are dropped, since the scan sees them.
 
 Open question: MinGW's `recursive_directory_iterator` may follow NTFS junctions without reporting them as symlinks. The exclusion list covers the launcher's own folders; check the behaviour on Windows.
 

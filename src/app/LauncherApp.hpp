@@ -43,6 +43,7 @@
 #include "core/Archive.hpp"
 #include "core/Diagnosis.hpp"
 #include "core/FileOps.hpp"
+#include "core/FolderWatch.hpp"
 #include "core/GameSettings.hpp"
 #include "core/GameCheck.hpp"
 #include "core/I18n.hpp"
@@ -250,7 +251,14 @@ private:
     // in its own name. True when the choice changed.
     bool LanguageCombo(const char* id, std::string& value, float width);
 
-    void StartScan();
+    // quiet: started by a change in the games folders, not by the user or a task; if it
+    // finds the same games, the list stays as it is.
+    void StartScan(bool quiet = false);
+    void ApplyScan(ScanResult result);
+    // Takes what changed in the games folders and scans again once they have been
+    // still for a moment and nothing else is going on (no task, scan or game).
+    void WatchGameFolders();
+    std::vector<std::filesystem::path> ScanExcluded() const;
 
     // The AnyPS5 version a game uses: the one it's pinned to, else the selected one.
     const AnyPS5State& StateFor(const std::string& serial) const;
@@ -1108,6 +1116,10 @@ private:
     ScanResult result_;
     bool scanned_ = false;
     bool rescanWanted_ = false;
+    bool quietScan_ = false;          // the running scan is a quiet one (see StartScan)
+    FolderWatch folderWatch_;
+    bool foldersChanged_ = false;     // something that matters changed since the last scan
+    std::uint64_t foldersChangedAt_ = 0;  // SDL ticks of the latest such change
     std::optional<Message> message_;
 };
 
