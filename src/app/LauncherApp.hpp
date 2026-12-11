@@ -1218,6 +1218,7 @@ private:
     int tvPendingTab_ = -1;       // a tab to open once the dialog in front has closed
     bool openTvKeyboard_ = false;
     bool tvKeyboardOpen_ = false; // the keyboard was on screen in the last frame
+    ImVec2 menuAt_;               // under the status line's segment whose menu is open
 
     std::unique_ptr<OverlayWindow> overlay_;
     int overlayCard_ = 0;           // the focused card

@@ -317,13 +317,13 @@ inline bool ChipButton(const char* label, ChipIcon icon, ImVec4 tint) {
     return pressed;
 }
 
-enum class TopIcon { Versions, Rescan, Settings, Grid, Home, Package, Tv };
+enum class TopIcon { Rescan, Settings, Grid, Home, Package, Tv };
 
 // The small icons of the details panel and the home view's cards.
 enum class DetailGlyph { Trophy, Picture, Pad, Sliders };
 
 // The icons of the game menu's rows.
-enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore, Check };
+enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore, Check, None };
 
 // A round icon button for the top bar, the icon drawn in code. Returns true when pressed.
 // surface: the colour under the button when it sits in a group (no circle of its own until hovered).
@@ -422,18 +422,6 @@ inline bool IconButton(const char* id, TopIcon icon, const char* tooltip, bool d
         draw->AddRect(ImVec2(c.x - r * 1.2f, c.y - r * 0.85f), ImVec2(c.x + r * 1.2f, c.y + r * 0.6f), ink, 2.5f * scale, 0, line);
         draw->AddLine(ImVec2(c.x, c.y + r * 0.6f), ImVec2(c.x, c.y + r * 1.0f), ink, line);
         draw->AddLine(ImVec2(c.x - r * 0.55f, c.y + r * 1.05f), ImVec2(c.x + r * 0.55f, c.y + r * 1.05f), ink, line);
-        break;
-    }
-    case TopIcon::Versions: {
-        // Stacked layers: the AnyPS5 versions you can switch between.
-        const float w = r * 1.15f;
-        const float h = r * 0.58f;
-        for (int i = 2; i >= 0; --i) {
-            const float y = c.y - r * 0.55f + static_cast<float>(i) * r * 0.55f;
-            const ImVec2 diamond[4] = {ImVec2(c.x, y - h), ImVec2(c.x + w, y), ImVec2(c.x, y + h), ImVec2(c.x - w, y)};
-            draw->AddConvexPolyFilled(diamond, 4, ImGui::GetColorU32(back));
-            draw->AddPolyline(diamond, 4, ink, ImDrawFlags_Closed, line);
-        }
         break;
     }
     }

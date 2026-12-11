@@ -1395,14 +1395,6 @@ msgid "TV mode: full screen and larger, for a controller (F11)"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
-msgid "AnyPS5 versions (not while a game runs)"
-msgstr ""
-
-#: src/app/LauncherApp.cpp src/app/VersionsView.cpp
-msgid "AnyPS5 versions"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
 msgid "Settings (not while a game runs)"
 msgstr ""
 
@@ -1424,11 +1416,6 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp src/app/VersionsView.cpp
 msgid "AnyPS5 "
-msgstr ""
-
-#, c-format
-#: src/app/LauncherApp.cpp
-msgid "%s%sClick for AnyPS5 versions"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1464,7 +1451,19 @@ msgid " more to reinstall"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
-msgid "Update ready: "
+msgid "Folders"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "The games folders: click one to open it"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "No games folder set"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Update ready"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1490,13 +1489,36 @@ msgstr ""
 msgid "A newer launcher is out. Click to see what's new."
 msgstr ""
 
-#, c-format
-#: src/app/LauncherApp.cpp
-msgid "Open %s"
+#: src/app/LauncherApp.cpp src/app/VersionsView.cpp
+msgid "In use"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
-msgid "No games folder set"
+msgid "Not while a game runs"
+msgstr ""
+
+#: src/app/LauncherApp.cpp src/app/VersionsView.cpp
+msgid "Latest"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "No AnyPS5 version installed yet."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Manage versions..."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Open it"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Change folders in Settings..."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Not while a game runs or a task is busy"
 msgstr ""
 
 #, c-format
@@ -2153,10 +2175,6 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid ". Saves stay in the profile."
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Not while a game runs"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -3654,10 +3672,6 @@ msgid "·  %s"
 msgstr ""
 
 #: src/app/VersionsView.cpp
-msgid "In use"
-msgstr ""
-
-#: src/app/VersionsView.cpp
 msgid "Use"
 msgstr ""
 
@@ -3702,10 +3716,6 @@ msgid "Download  ·  999.9 MiB"
 msgstr ""
 
 #: src/app/VersionsView.cpp
-msgid "Latest"
-msgstr ""
-
-#: src/app/VersionsView.cpp
 msgid "Pre-release"
 msgstr ""
 
@@ -3715,6 +3725,10 @@ msgstr ""
 
 #: src/app/VersionsView.cpp
 msgid "Download  ·  "
+msgstr ""
+
+#: src/app/VersionsView.cpp
+msgid "AnyPS5 versions"
 msgstr ""
 
 #: src/app/VersionsView.cpp

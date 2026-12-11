@@ -1632,7 +1632,7 @@ void LauncherApp::DrawTopBar() {
     // Two groups: the library's own actions, then the launcher's.
     const float groupGap = 8.0f * s;
     const float libraryTools = icon * 4.0f + groupPad * 2.0f;
-    const float appTools = icon * 2.0f + groupPad * 2.0f;
+    const float appTools = icon + groupPad * 2.0f;
     const float tools = libraryTools + groupGap + appTools;
     const float profile = ProfileSelectorWidth();
     const float profileLeft = right - profile;
@@ -1673,11 +1673,9 @@ void LauncherApp::DrawTopBar() {
         place();
         if (IconButton("tv", TopIcon::Tv, T("TV mode: full screen and larger, for a controller (F11)"), false, false, &surface)) SetTvMode(true);
 
-        // The launcher: AnyPS5 versions and settings.
+        // The launcher: settings. (AnyPS5's versions are in the status line's AnyPS5 menu.)
         slot = 0;
         groupLeft = appLeft;
-        place();
-        if (IconButton("versions", TopIcon::Versions, session_ != nullptr ? T("AnyPS5 versions (not while a game runs)") : T("AnyPS5 versions"), session_ != nullptr, false, &surface)) OpenVersions();
         place();
         if (IconButton("settings", TopIcon::Settings, session_ != nullptr ? T("Settings (not while a game runs)") : T("Settings"), session_ != nullptr || job_.Busy(), false, &surface)) OpenSettings();
     }
@@ -1694,93 +1692,260 @@ void LauncherApp::DrawTopBar() {
     ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), top + height + style.ItemSpacing.y));
     ImGui::Dummy(ImVec2(0, 2.0f * s));
 
-    // Status line: counts, AnyPS5, problems.
+    // Status line: one rounded strip of segments (the counts, AnyPS5, what needs doing, the
+    // games folders), and the launcher's own update on the right.
+    enum class StatusGlyph { None, Pad, Layers, Folder, Warning, Reinstall, Download };
+    enum class StatusAction { None, Versions, Problems, Reinstall, Folders, Settings };
+    struct Segment {
+        std::vector<std::pair<std::string, ImVec4>> parts;  // text runs and their colours
+        StatusGlyph glyph = StatusGlyph::None;
+        ImVec4 tint;  // the icon's colour
+        bool chevron = false;
+        StatusAction action = StatusAction::None;
+        std::string tip;
+    };
+    const ImVec4 ink = style.Colors[ImGuiCol_Text];
+    std::vector<Segment> segments;
     if (scan_.Running()) {
-        Pill(T("Scanning..."), Dim);
+        segments.push_back({{{T("Scanning..."), Dim}}, StatusGlyph::Pad, Dim});
     } else if (scanned_) {
-        const std::string counts = std::to_string(result_.games.size()) + (result_.games.size() == 1 ? T(" game") : T(" games")) + "  \xC2\xB7  " +
-                                   std::to_string(installs_.size()) + T(" installed");
-        Pill(counts.c_str(), Dim);
+        segments.push_back({{{std::to_string(result_.games.size()), ink},
+                             {result_.games.size() == 1 ? T(" game") : T(" games"), Dim},
+                             {"   ", Dim},
+                             {std::to_string(installs_.size()), ink},
+                             {T(" installed"), Dim}},
+                            StatusGlyph::Pad,
+                            Dim});
     }
-    ImGui::SameLine();
     if (anyps5Loader_.Running() || anyps5Pending_) {
-        Pill(T("Checking AnyPS5..."), Dim);
+        segments.push_back({{{T("Checking AnyPS5..."), Dim}}, StatusGlyph::Layers, Dim});
     } else if (!anyps5_.probe.runtime) {
-        Pill(T("AnyPS5 not set up"), Amber);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", anyps5_.probe.problem.c_str());
+        segments.push_back({{{T("AnyPS5 not set up"), Amber}}, StatusGlyph::Warning, Amber, true, StatusAction::Versions, anyps5_.probe.problem});
     } else {
-        const std::string label = T("AnyPS5 ") + CurrentVersionLabel();
-        Pill(label.c_str(), Accent);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            ImGui::SetTooltip(T("%s%sClick for AnyPS5 versions"), anyps5_.version.empty() ? "" : (T("relinker ") + anyps5_.version).c_str(), anyps5_.version.empty() ? "" : "\n");
-        }
-        if (ImGui::IsItemClicked() && session_ == nullptr) OpenVersions();
+        segments.push_back({{{T("AnyPS5 ") + CurrentVersionLabel(), Accent}}, StatusGlyph::Layers, Accent, true, StatusAction::Versions,
+                            anyps5_.version.empty() ? std::string() : T("relinker ") + anyps5_.version});
     }
     if (!result_.problems.empty()) {
-        ImGui::SameLine();
         const std::string label = std::to_string(result_.problems.size()) + (result_.problems.size() == 1 ? T(" problem") : T(" problems"));
-        Pill(label.c_str(), Red);
-        if (ImGui::IsItemClicked()) ImGui::OpenPopup("problems");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Click to see them"));
-        if (ImGui::BeginPopup("problems")) {
-            for (const auto& problem : result_.problems) {
-                ImGui::TextColored(Red, "%s", ToUtf8(problem.location).c_str());
-                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 40);
-                ImGui::TextUnformatted(problem.message.c_str());
-                ImGui::PopTextWrapPos();
-                ImGui::Spacing();
-            }
-            ImGui::EndPopup();
-        }
+        segments.push_back({{{label, Red}}, StatusGlyph::Warning, Red, true, StatusAction::Problems, T("Click to see them")});
     }
     if (const auto outdated = GamesToReinstall(); !outdated.empty()) {
-        ImGui::SameLine();
         const std::string label = std::to_string(outdated.size()) + (outdated.size() == 1 ? T(" game to reinstall") : T(" games to reinstall"));
-        Pill(label.c_str(), Amber);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Converted with another AnyPS5 than the one they use now. Click to reinstall them one after another."));
-        if (ImGui::IsItemClicked() && !job_.Busy() && !session_ && reinstallQueue_.empty()) ReinstallAll();
+        segments.push_back({{{label, Amber}}, StatusGlyph::Reinstall, Amber, false,
+                            !job_.Busy() && !session_ && reinstallQueue_.empty() ? StatusAction::Reinstall : StatusAction::None,
+                            T("Converted with another AnyPS5 than the one they use now. Click to reinstall them one after another.")});
     }
     if (!reinstallQueue_.empty()) {
-        ImGui::SameLine();
-        Pill((std::to_string(reinstallQueue_.size()) + T(" more to reinstall")).c_str(), Dim);
+        segments.push_back({{{std::to_string(reinstallQueue_.size()) + T(" more to reinstall"), Dim}}, StatusGlyph::Reinstall, Dim});
     }
-    if (launcherUpdate_) {
-        ImGui::SameLine();
-        const auto& tag = launcherUpdate_->release.tag;
-        if (LauncherUpdateReady()) {
-            Pill((T("Update ready: ") + tag).c_str(), Green);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Downloaded. Click to see what's new and restart, or keep going: it's put in place when you close the launcher."));
-        } else if (launcherStager_.Running()) {
-            Pill((T("Launcher ") + tag + "  " + std::to_string(StagePercent()) + "%").c_str(), Dim);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Downloading the new launcher in the background."));
-        } else if (stagedLauncher_ && !stagedLauncher_->error.empty()) {
-            Pill((T("Launcher ") + tag).c_str(), Amber);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip(T("The download failed: %s\nClick to see the update and try again."), stagedLauncher_->error.c_str());
-        } else {
-            Pill((T("Launcher ") + tag).c_str(), Green);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("A newer launcher is out. Click to see what's new."));
+    if (!settings_.gamesFolder.empty() || !settings_.ps4GamesFolder.empty()) {
+        std::string which;
+        if (!settings_.gamesFolder.empty()) which = "PS5";
+        if (!settings_.ps4GamesFolder.empty()) which += which.empty() ? "PS4" : " \xC2\xB7 PS4";
+        segments.push_back({{{T("Folders"), ink}, {"  " + which, Dim}}, StatusGlyph::Folder, Dim, true, StatusAction::Folders, T("The games folders: click one to open it")});
+    } else {
+        segments.push_back({{{T("No games folder set"), Amber}}, StatusGlyph::Warning, Amber, false, !session_ && !job_.Busy() ? StatusAction::Settings : StatusAction::None});
+    }
+
+    // An icon in a segment or the update chip, u half its size.
+    const auto drawGlyph = [&](ImDrawList* draw, StatusGlyph glyph, ImVec2 c, float u, ImU32 color) {
+        const float line = std::max(1.3f * s, u * 0.16f);
+        switch (glyph) {
+        case StatusGlyph::Pad: DrawDetailGlyph(draw, DetailGlyph::Pad, c, u, color); break;
+        case StatusGlyph::Layers:
+            // Three sheets, one over another.
+            draw->AddQuad(ImVec2(c.x, c.y - u * 0.85f), ImVec2(c.x + u * 0.9f, c.y - u * 0.4f), ImVec2(c.x, c.y + u * 0.05f), ImVec2(c.x - u * 0.9f, c.y - u * 0.4f), color, line);
+            for (const float y : {0.05f, 0.5f}) {
+                draw->AddLine(ImVec2(c.x - u * 0.9f, c.y + u * y), ImVec2(c.x, c.y + u * (y + 0.45f)), color, line);
+                draw->AddLine(ImVec2(c.x, c.y + u * (y + 0.45f)), ImVec2(c.x + u * 0.9f, c.y + u * y), color, line);
+            }
+            break;
+        case StatusGlyph::Folder: DrawMenuGlyph(draw, MenuGlyph::Folder, c, u, color); break;
+        case StatusGlyph::Reinstall: DrawMenuGlyph(draw, MenuGlyph::Restore, c, u * 0.95f, color); break;
+        case StatusGlyph::Warning:
+            draw->AddTriangle(ImVec2(c.x, c.y - u * 0.9f), ImVec2(c.x + u * 0.95f, c.y + u * 0.75f), ImVec2(c.x - u * 0.95f, c.y + u * 0.75f), color, line);
+            draw->AddLine(ImVec2(c.x, c.y - u * 0.3f), ImVec2(c.x, c.y + u * 0.2f), color, line);
+            draw->AddCircleFilled(ImVec2(c.x, c.y + u * 0.47f), line * 0.6f, color);
+            break;
+        case StatusGlyph::Download:
+            draw->AddLine(ImVec2(c.x, c.y - u * 0.85f), ImVec2(c.x, c.y + u * 0.35f), color, line);
+            draw->AddLine(ImVec2(c.x - u * 0.5f, c.y - u * 0.1f), ImVec2(c.x, c.y + u * 0.4f), color, line);
+            draw->AddLine(ImVec2(c.x + u * 0.5f, c.y - u * 0.1f), ImVec2(c.x, c.y + u * 0.4f), color, line);
+            draw->AddLine(ImVec2(c.x - u * 0.8f, c.y + u * 0.85f), ImVec2(c.x + u * 0.8f, c.y + u * 0.85f), color, line);
+            break;
+        case StatusGlyph::None: break;
         }
-        if (ImGui::IsItemClicked()) StartLauncherUpdate();
+    };
+
+    const float font = ImGui::GetFontSize();
+    const float stripHeight = std::round(font * 1.9f);
+    const float rounding = stripHeight * 0.5f;
+    const float padX = 13.0f * s;
+    const float iconGap = 7.0f * s;
+    const float glyphSize = font * 0.95f;
+    const float chevronWidth = font * 0.55f;
+    const auto segmentWidth = [&](const Segment& segment) {
+        float width = padX * 2.0f;
+        if (segment.glyph != StatusGlyph::None) width += glyphSize + iconGap;
+        for (const auto& part : segment.parts) width += ImGui::CalcTextSize(part.first.c_str()).x;
+        if (segment.chevron) width += iconGap + chevronWidth;
+        return std::round(width);
+    };
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    const float lineEnd = start.x + ImGui::GetContentRegionAvail().x;
+    float stripWidth = 0.0f;
+    for (const auto& segment : segments) stripWidth += segmentWidth(segment);
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImU32 edge = ImGui::GetColorU32(Fade(ink, 0.09f));
+    draw->AddRectFilled(start, ImVec2(start.x + stripWidth, start.y + stripHeight), ImGui::GetColorU32(Card), rounding);
+    float x = start.x;
+    for (std::size_t i = 0; i < segments.size(); ++i) {
+        const auto& segment = segments[i];
+        const float width = segmentWidth(segment);
+        ImGui::SetCursorScreenPos(ImVec2(x, start.y));
+        ImGui::PushID(static_cast<int>(i));
+        const bool clicked = ImGui::InvisibleButton("##status", ImVec2(width, stripHeight)) && segment.action != StatusAction::None;
+        const bool hovered = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+        ImGui::PopID();
+        if (hovered && segment.action != StatusAction::None) {
+            // A lighter segment, rounded where the strip is.
+            ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
+            if (i == 0) corners |= ImDrawFlags_RoundCornersLeft;
+            if (i + 1 == segments.size()) corners |= ImDrawFlags_RoundCornersRight;
+            draw->AddRectFilled(ImVec2(x, start.y), ImVec2(x + width, start.y + stripHeight), ImGui::GetColorU32(Fade(ink, 0.07f)), rounding, corners);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        if (ImGui::IsItemHovered() && !segment.tip.empty()) ImGui::SetTooltip("%s", segment.tip.c_str());
+        if (i > 0) draw->AddLine(ImVec2(x, start.y + 1.0f), ImVec2(x, start.y + stripHeight - 1.0f), edge, 1.0f);
+        float cx = x + padX;
+        const float midY = start.y + stripHeight * 0.5f;
+        if (segment.glyph != StatusGlyph::None) {
+            drawGlyph(draw, segment.glyph, ImVec2(cx + glyphSize * 0.5f, midY), glyphSize * 0.5f, ImGui::GetColorU32(segment.tint));
+            cx += glyphSize + iconGap;
+        }
+        for (const auto& [text, color] : segment.parts) {
+            draw->AddText(ImVec2(cx, midY - font * 0.5f), ImGui::GetColorU32(color), text.c_str());
+            cx += ImGui::CalcTextSize(text.c_str()).x;
+        }
+        if (segment.chevron) Chevron(ImVec2(cx + iconGap + chevronWidth * 0.5f, midY), chevronWidth * 0.5f, ImGui::GetColorU32(Fade(segment.tint, 0.9f)));
+        if (clicked) {
+            switch (segment.action) {
+            case StatusAction::Versions:
+                ImGui::OpenPopup("anyps5-menu");
+                menuAt_ = ImVec2(x, start.y + stripHeight + 6.0f * s);
+                break;
+            case StatusAction::Problems: ImGui::OpenPopup("problems"); break;
+            case StatusAction::Reinstall: ReinstallAll(); break;
+            case StatusAction::Folders:
+                ImGui::OpenPopup("folders");
+                menuAt_ = ImVec2(x, start.y + stripHeight + 6.0f * s);
+                break;
+            case StatusAction::Settings: OpenSettings(); break;
+            case StatusAction::None: break;
+            }
+        }
+        x += width;
     }
-    // The games folders, each a chip that opens it.
-    const auto folderChip = [&](const char* platform, const std::string& folder) {
-        ImGui::SameLine();
-        const std::string label = std::string(platform) + "  " + folder;
-        Pill(label.c_str(), Dim);
+    draw->AddRect(start, ImVec2(start.x + stripWidth, start.y + stripHeight), edge, rounding, 0, 1.0f);
+
+    // The launcher's update, on the right: a light chip in its colour, as the other chips but on its own.
+    if (launcherUpdate_) {
+        const auto& tag = launcherUpdate_->release.tag;
+        std::string label;
+        ImVec4 color = Green;
+        std::string tip;
+        if (LauncherUpdateReady()) {
+            label = std::string(T("Update ready")) + "  \xC2\xB7  " + tag;
+            tip = T("Downloaded. Click to see what's new and restart, or keep going: it's put in place when you close the launcher.");
+        } else if (launcherStager_.Running()) {
+            label = T("Launcher ") + tag + "  " + std::to_string(StagePercent()) + "%";
+            color = Dim;
+            tip = T("Downloading the new launcher in the background.");
+        } else if (stagedLauncher_ && !stagedLauncher_->error.empty()) {
+            label = T("Launcher ") + tag;
+            color = Amber;
+            char text[512];
+            std::snprintf(text, sizeof(text), T("The download failed: %s\nClick to see the update and try again."), stagedLauncher_->error.c_str());
+            tip = text;
+        } else {
+            label = T("Launcher ") + tag;
+            tip = T("A newer launcher is out. Click to see what's new.");
+        }
+        const float chipWidth = std::round(padX * 2.0f + glyphSize + iconGap + ImGui::CalcTextSize(label.c_str()).x);
+        ImVec2 at(lineEnd - chipWidth, start.y);
+        if (at.x < start.x + stripWidth + 12.0f * s) at = ImVec2(start.x, start.y + stripHeight + style.ItemSpacing.y);  // no room beside it: under it
+        ImGui::SetCursorScreenPos(at);
+        if (ImGui::InvisibleButton("##launcher-update", ImVec2(chipWidth, stripHeight))) StartLauncherUpdate();
+        const bool hovered = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
         if (ImGui::IsItemHovered()) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            ImGui::SetTooltip(T("Open %s"), folder.c_str());
+            ImGui::SetTooltip("%s", tip.c_str());
         }
-        if (ImGui::IsItemClicked()) OpenFolder(FromUtf8(folder));
-    };
-    if (!settings_.gamesFolder.empty()) folderChip("PS5", settings_.gamesFolder);
-    if (!settings_.ps4GamesFolder.empty()) folderChip("PS4", settings_.ps4GamesFolder);
-    if (settings_.gamesFolder.empty() && settings_.ps4GamesFolder.empty()) {
-        ImGui::SameLine();
-        Pill(T("No games folder set"), Amber);
-        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        if (ImGui::IsItemClicked() && !session_ && !job_.Busy()) OpenSettings();
+        const ImVec2 end(at.x + chipWidth, at.y + stripHeight);
+        draw->AddRectFilled(at, end, ImGui::GetColorU32(Fade(color, hovered ? 0.2f : 0.1f)), rounding);
+        draw->AddRect(at, end, ImGui::GetColorU32(Fade(color, hovered ? 0.7f : 0.4f)), rounding, 0, 1.0f);
+        drawGlyph(draw, StatusGlyph::Download, ImVec2(at.x + padX + glyphSize * 0.5f, at.y + stripHeight * 0.5f), glyphSize * 0.5f, ImGui::GetColorU32(color));
+        draw->AddText(ImVec2(at.x + padX + glyphSize + iconGap, at.y + (stripHeight - font) * 0.5f), ImGui::GetColorU32(color), label.c_str());
+        ImGui::SetCursorScreenPos(ImVec2(start.x, std::max(start.y, at.y)));
+    } else {
+        ImGui::SetCursorScreenPos(start);
+    }
+    ImGui::Dummy(ImVec2(0, stripHeight));
+
+    if (ImGui::BeginPopup("problems")) {
+        for (const auto& problem : result_.problems) {
+            ImGui::TextColored(Red, "%s", ToUtf8(problem.location).c_str());
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 40);
+            ImGui::TextUnformatted(problem.message.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Spacing();
+        }
+        ImGui::EndPopup();
+    }
+    // AnyPS5: the versions installed, the one in use ticked; choosing another uses it, as
+    // Use in AnyPS5 versions does. The last row opens that dialog.
+    if (ImGui::IsPopupOpen("anyps5-menu")) ImGui::SetNextWindowPos(menuAt_, ImGuiCond_Appearing);
+    if (BeginGameMenu("anyps5-menu")) {
+        std::optional<Release> newest;
+        if (releases_) newest = NewestRelease(releases_->releases);
+        const auto labelOf = [](const VersionEntry& entry) { return entry.Local() ? entry.Label() + "  (" + ToUtf8(entry.folder) + ")" : entry.Label(); };
+        // As wide as the longest name with room for "In use" after it.
+        float widest = 0.0f;
+        for (const auto& entry : versions_.versions) widest = std::max(widest, ImGui::CalcTextSize(labelOf(entry).c_str()).x);
+        ImGui::Dummy(ImVec2(widest + ImGui::CalcTextSize(T("In use")).x + ImGui::GetFontSize() * 2.1f + 40.0f * s, 0.0f));
+        for (const auto& entry : versions_.versions) {
+            const bool inUse = entry.id == settings_.anyps5Version;
+            std::string blocker;
+            if (!inUse && session_) blocker = T("Not while a game runs");
+            else if (!inUse && job_.Busy()) blocker = T("Another task is running");
+            else if (!inUse && !ProbeFor(entry).runtime) blocker = ProbeFor(entry).problem;
+            const std::string label = labelOf(entry);
+            ImGui::PushID(entry.id.c_str());
+            if (MenuRow(label.c_str(), inUse ? MenuGlyph::Check : MenuGlyph::None, blocker) && !inUse) SelectVersion(entry.id);
+            ImGui::PopID();
+            // "In use" or "Latest" at the row's right end.
+            const char* note = inUse ? T("In use") : newest && !entry.Local() && entry.tag == newest->tag ? T("Latest") : nullptr;
+            if (note != nullptr) {
+                const ImVec2 end = ImGui::GetItemRectMax();
+                const ImVec2 size = ImGui::CalcTextSize(note);
+                const bool lit = ImGui::IsItemHovered();
+                ImGui::GetWindowDrawList()->AddText(ImVec2(end.x - size.x - 12.0f * s, end.y - (ImGui::GetItemRectSize().y + size.y) * 0.5f),
+                                                    ImGui::GetColorU32(lit ? ImVec4(0.1f, 0.1f, 0.12f, 1.0f) : inUse ? Accent : Green), note);
+            }
+        }
+        if (versions_.versions.empty()) ImGui::TextColored(Dim, "  %s", T("No AnyPS5 version installed yet."));
+        ImGui::Separator();
+        if (MenuRow(T("Manage versions..."), MenuGlyph::Install, session_ ? T("Not while a game runs") : "")) OpenVersions();
+        ImGui::EndPopup();
+    }
+    // The folders: each opens in Explorer; the last row changes them.
+    if (ImGui::IsPopupOpen("folders")) ImGui::SetNextWindowPos(menuAt_, ImGuiCond_Appearing);
+    if (BeginGameMenu("folders")) {
+        if (!settings_.gamesFolder.empty() && MenuRow(("PS5   " + settings_.gamesFolder).c_str(), MenuGlyph::Folder, "", T("Open it"))) OpenFolder(FromUtf8(settings_.gamesFolder));
+        if (!settings_.ps4GamesFolder.empty() && MenuRow(("PS4   " + settings_.ps4GamesFolder).c_str(), MenuGlyph::Folder, "", T("Open it"))) OpenFolder(FromUtf8(settings_.ps4GamesFolder));
+        ImGui::Separator();
+        if (MenuRow(T("Change folders in Settings..."), MenuGlyph::Sliders, session_ || job_.Busy() ? T("Not while a game runs or a task is busy") : "")) OpenSettings();
+        ImGui::EndPopup();
     }
     if (!settingsError_.empty()) ImGui::TextColored(Red, T("Settings: %s"), settingsError_.c_str());
     if (!profileError_.empty()) ImGui::TextColored(Red, T("Profile: %s"), profileError_.c_str());
@@ -3532,6 +3697,7 @@ void LauncherApp::DrawMenuGlyph(ImDrawList* draw, MenuGlyph glyph, ImVec2 c, flo
         draw->AddLine(ImVec2(c.x + u * 0.85f, c.y + u * 0.4f), ImVec2(c.x - u * 0.8f, c.y + u * 0.4f), ink, line);
         draw->AddLine(ImVec2(c.x - u * 0.42f, c.y + u * 0.78f), ImVec2(c.x - u * 0.82f, c.y + u * 0.4f), ink, line);
         break;
+    case MenuGlyph::None: break;
     case MenuGlyph::Check:
         // A tick in a ring: checked.
         draw->AddCircle(c, u * 0.82f, ink, 0, line);

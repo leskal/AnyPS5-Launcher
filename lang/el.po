@@ -4261,3 +4261,35 @@ msgstr "Έξοδος από το %s;"
 #: src/app/GameOverlayView.cpp
 msgid "What wasn't saved in the game is lost."
 msgstr "Ό,τι δεν αποθηκεύτηκε στο παιχνίδι θα χαθεί."
+
+#: src/app/LauncherApp.cpp
+msgid "Folders"
+msgstr "Φάκελοι"
+
+#: src/app/LauncherApp.cpp
+msgid "The games folders: click one to open it"
+msgstr "Οι φάκελοι παιχνιδιών: κάντε κλικ σε έναν για να τον ανοίξετε"
+
+#: src/app/LauncherApp.cpp
+msgid "Update ready"
+msgstr "Έτοιμη ενημέρωση"
+
+#: src/app/LauncherApp.cpp
+msgid "No AnyPS5 version installed yet."
+msgstr "Δεν έχει εγκατασταθεί ακόμη καμία έκδοση του AnyPS5."
+
+#: src/app/LauncherApp.cpp
+msgid "Manage versions..."
+msgstr "Διαχείριση εκδόσεων..."
+
+#: src/app/LauncherApp.cpp
+msgid "Open it"
+msgstr "Άνοιγμα"
+
+#: src/app/LauncherApp.cpp
+msgid "Change folders in Settings..."
+msgstr "Αλλαγή φακέλων στις Ρυθμίσεις..."
+
+#: src/app/LauncherApp.cpp
+msgid "Not while a game runs or a task is busy"
+msgstr "Όχι όσο τρέχει ένα παιχνίδι ή μια εργασία"
