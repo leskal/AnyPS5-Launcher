@@ -2125,7 +2125,8 @@ void LauncherApp::DrawChanges(const GameEntry& game) {
 void LauncherApp::DrawHome() {
     const auto& style = ImGui::GetStyle();
     const float height = -FooterHeight();
-    ImGui::BeginChild("home", ImVec2(0, height), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
+    // The view never scrolls: the wheel and the pad move along the row instead.
+    ImGui::BeginChild("home", ImVec2(0, height), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     const ImVec2 origin = ImGui::GetWindowPos();
     const ImVec2 size = ImGui::GetWindowSize();
     auto* draw = ImGui::GetWindowDrawList();
@@ -2362,33 +2363,40 @@ void LauncherApp::DrawHome() {
         ImGui::EndGroup();
 
         // Activity cards along the bottom, like the console's.
-        // As tall as fits below the status, so the cards are never cut off at the bottom.
+        // As tall as fits below the status. Where even the smallest doesn't fit (a short
+        // window, a long status), they are left out rather than scrolled to: the "..."
+        // menu has the same four.
         const float roomBelow = size.y - ImGui::GetCursorPosY() - 16.0f * s - 20.0f * s;
         const float cardHeight = std::clamp(std::min(size.y * 0.2f, roomBelow), 80.0f * s, 140.0f * s);
         const float cardWidth = std::max(cardHeight * 1.75f, 220.0f * s);
         const float cardGap = 14.0f * s;
         const float bottom = size.y - cardHeight - 20.0f * s;
-        ImGui::SetCursorPos(ImVec2(left, std::max(ImGui::GetCursorPosY() + 16.0f * s, bottom)));
-        bool loading = false;
-        const auto* set = TrophiesOf(*selected, loading);
-        std::string trophyLine = T("No trophy list");
-        float trophyShare = -1.0f;
-        if (loading) {
-            trophyLine = T("Reading...");
-        } else if (set != nullptr && set->encrypted) {
-            trophyLine = std::to_string(set->lockedCount) + T(" trophies, locked");
-        } else if (set != nullptr) {
-            trophyLine = std::to_string(set->Count().earned) + T(" of ") + std::to_string(set->Count().total) + "  \xC2\xB7  " + std::to_string(set->Percent()) + "%";
-            trophyShare = static_cast<float>(set->Percent()) / 100.0f;
+        const bool cardsFit = roomBelow >= 80.0f * s;
+        if (cardsFit) {
+            ImGui::SetCursorPos(ImVec2(left, std::max(ImGui::GetCursorPosY() + 16.0f * s, bottom)));
+            bool loading = false;
+            const auto* set = TrophiesOf(*selected, loading);
+            std::string trophyLine = T("No trophy list");
+            float trophyShare = -1.0f;
+            if (loading) {
+                trophyLine = T("Reading...");
+            } else if (set != nullptr && set->encrypted) {
+                trophyLine = std::to_string(set->lockedCount) + T(" trophies, locked");
+            } else if (set != nullptr) {
+                trophyLine = std::to_string(set->Count().earned) + T(" of ") + std::to_string(set->Count().total) + "  \xC2\xB7  " + std::to_string(set->Percent()) + "%";
+                trophyShare = static_cast<float>(set->Percent()) / 100.0f;
+            }
+            if (HomeCard(T("Trophies"), trophyLine.c_str(), DetailGlyph::Trophy, ImVec2(cardWidth, cardHeight), trophyShare)) OpenTrophies();
+            ImGui::SameLine(0, cardGap);
+            if (HomeCard(T("Screenshots"), T("Captured while playing"), DetailGlyph::Picture, ImVec2(cardWidth, cardHeight))) OpenScreenshots(*selected);
+            ImGui::SameLine(0, cardGap);
+            if (HomeCard(T("Controls"), T("Keys and pad"), DetailGlyph::Pad, ImVec2(cardWidth, cardHeight))) OpenControls(*selected);
+            ImGui::SameLine(0, cardGap);
+            if (HomeCard(T("Game settings"), T("How the game runs"), DetailGlyph::Sliders, ImVec2(cardWidth, cardHeight))) OpenGameSettings(*selected);
         }
-        if (HomeCard(T("Trophies"), trophyLine.c_str(), DetailGlyph::Trophy, ImVec2(cardWidth, cardHeight), trophyShare)) OpenTrophies();
-        ImGui::SameLine(0, cardGap);
-        if (HomeCard(T("Screenshots"), T("Captured while playing"), DetailGlyph::Picture, ImVec2(cardWidth, cardHeight))) OpenScreenshots(*selected);
-        ImGui::SameLine(0, cardGap);
-        if (HomeCard(T("Controls"), T("Keys and pad"), DetailGlyph::Pad, ImVec2(cardWidth, cardHeight))) OpenControls(*selected);
-        ImGui::SameLine(0, cardGap);
-        if (HomeCard(T("Game settings"), T("How the game runs"), DetailGlyph::Sliders, ImVec2(cardWidth, cardHeight))) OpenGameSettings(*selected);
     }
+    // Nothing (the pad moving to a card, a long name) scrolls it either.
+    ImGui::SetScrollY(0.0f);
     ImGui::EndChild();
 }
 
