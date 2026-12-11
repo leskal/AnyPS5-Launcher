@@ -25,6 +25,18 @@ void CloseJob(void* job);
 // Returns ERROR_NOT_FOUND (1168) when there is none.
 unsigned long JobWindowRect(void* job, long* x, long* y, long* width, long* height);
 
+// Brings the job's largest window to the front (allowed while this process is in front).
+unsigned long FocusJobWindow(void* job);
+
+// Presses (or lets go of) a key by its scan code (set 1), for the window in front.
+void SendScanCode(unsigned short scanCode, bool extended, bool up);
+
+// Shift+F1 anywhere, as a WM_HOTKEY thread message with this id; false when another
+// program has it. IsHotkeyMessage takes a MSG*.
+bool RegisterShiftF1(int id);
+void UnregisterHotkey(int id);
+bool IsHotkeyMessage(const void* message, int id);
+
 // Asks Windows 11 to round the window's corners; does nothing on older Windows.
 void RoundWindowCorners(void* window);
 

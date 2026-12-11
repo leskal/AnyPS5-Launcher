@@ -327,7 +327,7 @@ void LauncherApp::Frame() {
     ImGui::End();
 }
 
-bool LauncherApp::TakeEvent(const SDL_Event& event) { return CaptureEvent(event); }
+bool LauncherApp::TakeEvent(const SDL_Event& event) { return OverlayEvent(event) || CaptureEvent(event); }
 
 void LauncherApp::BeforeFrame() {
     if (languageWanted_) {
@@ -339,6 +339,14 @@ void LauncherApp::BeforeFrame() {
     padTestDrawn_ = false;
     if (testing) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
     else io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    // While a game is in front (the pads reach the launcher then, for the overlay), the
+    // launcher's own window doesn't move with them.
+    const bool padsHere = (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0 || !overlayBackground_;
+    if (padsHere != launcherPads_) {
+        launcherPads_ = padsHere;
+        ImGui_ImplSDL3_SetGamepadMode(padsHere ? ImGui_ImplSDL3_GamepadMode_AutoFirst : ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
+        io.ClearInputKeys();
+    }
     // While the on-screen keyboard is up, the real one types into it rather than moving around it.
     if (tvKeyboardOpen_) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
     else io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
@@ -354,11 +362,12 @@ void LauncherApp::Tick() {
     const bool inFront = (flags & SDL_WINDOW_INPUT_FOCUS) != 0 && (flags & SDL_WINDOW_MINIMIZED) == 0;
     const bool musicHere = (settings_.view == "home" || tvOn_) && inFront && !session_ && !launching_;
     music_.Update(musicHere ? SelectedGame() : nullptr, static_cast<float>(settings_.homeMusicVolume) / 100.0f);
+    OverlayTick();
     toast_->Frame();
 }
 
 bool LauncherApp::Animating() const {
-    return job_.Busy() || scan_.Running() || launching_ || toast_->Busy() || music_.Busy();
+    return job_.Busy() || scan_.Running() || launching_ || toast_->Busy() || music_.Busy() || (overlay_ && overlay_->Visible()) || screenshotAt_ != 0;
 }
 
 void LauncherApp::ApplySettings() {

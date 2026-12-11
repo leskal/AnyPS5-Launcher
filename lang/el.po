@@ -4169,3 +4169,95 @@ msgstr "κενό"
 #: src/app/TvModeView.cpp
 msgid "Convert to ELF"
 msgstr "Μετατροπή σε ELF"
+
+#: src/app/SettingsView.cpp
+msgid "In-game overlay"
+msgstr "Μενού μέσα στο παιχνίδι"
+
+#: src/app/SettingsView.cpp
+msgid "The PS or Guide button (or Share and Options together, or Shift+F1) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."
+msgstr "Το κουμπί PS ή Guide (ή Share και Options μαζί, ή Shift+F1) ανοίγει μια μπάρα πάνω από το παιχνίδι: τρόπαια, στιγμιότυπο, χειριστήρια, χρόνο παιχνιδιού και Έξοδο από το παιχνίδι."
+
+#: src/app/SettingsView.cpp
+msgid "The PS or Guide button (or Share and Options together) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."
+msgstr "Το κουμπί PS ή Guide (ή Share και Options μαζί) ανοίγει μια μπάρα πάνω από το παιχνίδι: τρόπαια, στιγμιότυπο, χειριστήρια, χρόνο παιχνιδιού και Έξοδο από το παιχνίδι."
+
+#: src/app/GameOverlayView.cpp
+msgid "None in this game"
+msgstr "Κανένα σε αυτό το παιχνίδι"
+
+#: src/app/GameOverlayView.cpp
+msgid "Needs the PS4 trophy key"
+msgstr "Χρειάζεται το κλειδί τροπαίων PS4"
+
+#: src/app/GameOverlayView.cpp
+msgid "Taken with %s"
+msgstr "Λήψη με %s"
+
+#: src/app/GameOverlayView.cpp
+msgid "Press %s in the game"
+msgstr "Πατήστε %s στο παιχνίδι"
+
+#: src/app/GameOverlayView.cpp
+msgid "No key set for it"
+msgstr "Δεν έχει οριστεί πλήκτρο"
+
+#: src/app/GameOverlayView.cpp
+msgid "None connected"
+msgstr "Κανένα συνδεδεμένο"
+
+#: src/app/GameOverlayView.cpp
+msgid "Just started"
+msgstr "Μόλις ξεκίνησε"
+
+#: src/app/GameOverlayView.cpp
+msgid " this session"
+msgstr " σε αυτή τη συνεδρία"
+
+#: src/app/GameOverlayView.cpp
+msgid "Asks first"
+msgstr "Ρωτά πρώτα"
+
+#: src/app/GameOverlayView.cpp
+msgid "Play time"
+msgstr "Χρόνος παιχνιδιού"
+
+#: src/app/GameOverlayView.cpp
+msgid "Quit game"
+msgstr "Έξοδος από το παιχνίδι"
+
+#: src/app/GameOverlayView.cpp
+msgid "This session "
+msgstr "Αυτή η συνεδρία: "
+
+#: src/app/GameOverlayView.cpp
+msgid "under a minute"
+msgstr "λιγότερο από ένα λεπτό"
+
+#: src/app/GameOverlayView.cpp
+msgid "total "
+msgstr "συνολικά "
+
+#: src/app/GameOverlayView.cpp
+msgid "Back to game"
+msgstr "Πίσω στο παιχνίδι"
+
+#: src/app/GameOverlayView.cpp
+msgid "This game has no trophies."
+msgstr "Αυτό το παιχνίδι δεν έχει τρόπαια."
+
+#: src/app/GameOverlayView.cpp
+msgid "This PS4 game's trophies need the PS4 trophy key: add it in the launcher, Settings > Trophies."
+msgstr "Τα τρόπαια αυτού του παιχνιδιού PS4 χρειάζονται το κλειδί τροπαίων PS4: προσθέστε το στον launcher, Ρυθμίσεις > Τρόπαια."
+
+#: src/app/GameOverlayView.cpp
+msgid "Locked"
+msgstr "Κλειδωμένο"
+
+#: src/app/GameOverlayView.cpp
+msgid "Quit %s?"
+msgstr "Έξοδος από το %s;"
+
+#: src/app/GameOverlayView.cpp
+msgid "What wasn't saved in the game is lost."
+msgstr "Ό,τι δεν αποθηκεύτηκε στο παιχνίδι θα χαθεί."

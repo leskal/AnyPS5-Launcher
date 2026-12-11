@@ -144,4 +144,12 @@ bool GameSession::WindowRect(int& x, int& y, int& width, int& height) const {
 #endif
 }
 
+bool GameSession::Focus() const {
+#ifdef _WIN32
+    return job_ != nullptr && win::FocusJobWindow(job_) == 0;
+#else
+    return false;
+#endif
+}
+
 }

@@ -100,6 +100,7 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     for (const auto& [key, target] : {std::pair<const char*, bool*>{"onlineInfo", &result.settings.onlineInfo},
                                       std::pair<const char*, bool*>{"trophyPopups", &result.settings.trophyPopups},
                                       std::pair<const char*, bool*>{"trophySound", &result.settings.trophySound},
+                                      std::pair<const char*, bool*>{"gameOverlay", &result.settings.gameOverlay},
                                       std::pair<const char*, bool*>{"hideWhilePlaying", &result.settings.hideWhilePlaying},
                                       std::pair<const char*, bool*>{"checkUpdates", &result.settings.checkUpdates},
                                       std::pair<const char*, bool*>{"logViewer", &result.settings.logViewer},
@@ -168,6 +169,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     else document["language"] = settings.language;
     document["onlineInfo"] = settings.onlineInfo;
     document["trophyPopups"] = settings.trophyPopups;
+    document["gameOverlay"] = settings.gameOverlay;
     document["trophySound"] = settings.trophySound;
     if (settings.lastBackupFile.empty()) {
         document.erase("lastBackupFile");

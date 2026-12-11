@@ -249,6 +249,18 @@ TEST(LogViewerSettingIsSaved) {
     CHECK(!LoadSettings(file).settings.logViewer);
 }
 
+TEST(TheGameOverlayIsOnUntilTurnedOff) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK(settings.gameOverlay);
+    settings.gameOverlay = false;
+    SaveSettings(file, settings);
+    CHECK(!LoadSettings(file).settings.gameOverlay);
+    WriteText(file, R"({"theme": "dark"})");
+    CHECK(LoadSettings(file).settings.gameOverlay);
+}
+
 TEST(TvModeIsKeptForTheNextStart) {
     fixture::TempDir temp;
     const auto file = temp.Path() / "anyps5-launcher.json";

@@ -49,6 +49,7 @@ struct Settings {
     bool onlineInfo = true;        // look up each game's update list on PROSPEROPatches / ORBISPatches
     bool trophyPopups = true;      // a card over the game when it earns a trophy
     bool trophySound = true;       // and a short chime with it
+    bool gameOverlay = true;       // the PS / Guide button (Share+Options, Shift+F1) opens a bar over the running game
     // Where the card shows: "top-left", "top-center", "top-right", "bottom-left",
     // "bottom-center" or "bottom-right" of the game's window.
     std::string trophyPosition = "top-right";

@@ -653,6 +653,15 @@ void LauncherApp::DrawSettingsPage(float width) {
         break;
     case SettingsPage::Playing:
         ToggleRow("hide", T("Minimize the launcher"), T("Once the game's window shows. It comes back when the game ends."), &draft_.hideWhilePlaying);
+#ifdef _WIN32
+        ToggleRow("overlay", T("In-game overlay"),
+                  T("The PS or Guide button (or Share and Options together, or Shift+F1) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."),
+                  &draft_.gameOverlay);
+#else
+        ToggleRow("overlay", T("In-game overlay"),
+                  T("The PS or Guide button (or Share and Options together) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."),
+                  &draft_.gameOverlay);
+#endif
         GroupLabel(T("Trophies"));
         DrawTrophyCardSettings();
         break;

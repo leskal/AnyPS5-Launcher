@@ -126,7 +126,7 @@ msgstr ""
 msgid "Every game uses AnyPS5's built-in keys again (games with their own controls keep them)"
 msgstr ""
 
-#: src/app/ControlsView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SettingsView.cpp src/app/VersionsView.cpp
+#: src/app/ControlsView.cpp src/app/GameOverlayView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SettingsView.cpp src/app/VersionsView.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -148,6 +148,158 @@ msgstr ""
 
 #: src/app/ControlsView.cpp src/app/GameSettingsView.cpp
 msgid " uses them from its next start."
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "None in this game"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "Needs the PS4 trophy key"
+msgstr ""
+
+#, c-format
+#: src/app/GameOverlayView.cpp
+msgid "Taken with %s"
+msgstr ""
+
+#, c-format
+#: src/app/GameOverlayView.cpp
+msgid "Press %s in the game"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "No key set for it"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "None connected"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "Just started"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid " this session"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "Asks first"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SettingsView.cpp src/app/SetupView.cpp src/app/TrophiesView.cpp src/app/TvModeView.cpp
+msgid "Trophies"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/core/InputMapping.cpp
+msgid "Screenshot"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "Controllers"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "Play time"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "Quit game"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "This session "
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "under a minute"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "total "
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/ScreenshotsView.cpp
+msgid "Open"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "Back to game"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "Vibrate"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/TvModeView.cpp
+msgid "Select"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SetupView.cpp src/app/TvModeView.cpp
+msgid "Back"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "This game has no trophies."
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "This PS4 game's trophies need the PS4 trophy key: add it in the launcher, Settings > Trophies."
+msgstr ""
+
+#, c-format
+#: src/app/GameOverlayView.cpp src/app/TrophiesView.cpp
+msgid "%d of %d earned  ·  %d%%"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "Locked"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/TrophiesView.cpp
+msgid "Earned"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/TrophiesView.cpp
+msgid "Hidden trophy"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/LauncherApp.cpp src/app/TrophiesView.cpp
+msgid "Trophy "
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "No controller found."
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "Gamepad"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "  ·  Bluetooth"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "  ·  USB"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "  ·  charging"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+msgid "  ·  battery "
+msgstr ""
+
+#, c-format
+#: src/app/GameOverlayView.cpp
+msgid "Quit %s?"
+msgstr ""
+
+#: src/app/GameOverlayView.cpp
+msgid "What wasn't saved in the game is lost."
 msgstr ""
 
 #: src/app/GameSettingsView.cpp
@@ -1557,10 +1709,6 @@ msgstr ""
 msgid " of "
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SettingsView.cpp src/app/SetupView.cpp src/app/TrophiesView.cpp src/app/TvModeView.cpp
-msgid "Trophies"
-msgstr ""
-
 #: src/app/LauncherApp.cpp src/app/TvModeView.cpp
 msgid "Screenshots"
 msgstr ""
@@ -1764,10 +1912,6 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Hide"
-msgstr ""
-
-#: src/app/LauncherApp.cpp src/app/TrophiesView.cpp
-msgid "Trophy "
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2556,10 +2700,6 @@ msgid " pictures"
 msgstr ""
 
 #: src/app/ScreenshotsView.cpp
-msgid "Open"
-msgstr ""
-
-#: src/app/ScreenshotsView.cpp
 msgid "Can't delete"
 msgstr ""
 
@@ -2576,31 +2716,7 @@ msgid "Joy-Con pair"
 msgstr ""
 
 #: src/app/SettingsView.cpp
-msgid "Gamepad"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "No controller found."
-msgstr ""
-
-#: src/app/SettingsView.cpp
 msgid "USB: use a cable that carries data, not only charge. Bluetooth: pair it in Windows first (DualSense and DualShock 4: hold Create/Share and PS until the light flashes)."
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "  ·  Bluetooth"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "  ·  USB"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "  ·  charging"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "  ·  battery "
 msgstr ""
 
 #: src/app/SettingsView.cpp
@@ -2617,10 +2733,6 @@ msgstr ""
 
 #: src/app/SettingsView.cpp
 msgid "Shows the buttons, sticks and triggers as you press them"
-msgstr ""
-
-#: src/app/SettingsView.cpp
-msgid "Vibrate"
 msgstr ""
 
 #: src/app/SettingsView.cpp
@@ -2889,10 +3001,6 @@ msgid "Edit..."
 msgstr ""
 
 #: src/app/SettingsView.cpp
-msgid "Controllers"
-msgstr ""
-
-#: src/app/SettingsView.cpp
 msgid "Pads the launcher sees now. Games read them through AnyPS5; the launcher can be used with one too (✕ plays, △ opens a game's actions)."
 msgstr ""
 
@@ -2930,6 +3038,18 @@ msgstr ""
 
 #: src/app/SettingsView.cpp
 msgid "Once the game's window shows. It comes back when the game ends."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "In-game overlay"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "The PS or Guide button (or Share and Options together, or Shift+F1) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "The PS or Guide button (or Share and Options together) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."
 msgstr ""
 
 #: src/app/SettingsView.cpp src/app/SetupView.cpp
@@ -3299,10 +3419,6 @@ msgstr ""
 msgid "Step %d of %d"
 msgstr ""
 
-#: src/app/SetupView.cpp src/app/TvModeView.cpp
-msgid "Back"
-msgstr ""
-
 #: src/app/SetupView.cpp
 msgid "Start playing"
 msgstr ""
@@ -3322,11 +3438,6 @@ msgstr ""
 
 #: src/app/TrophiesView.cpp
 msgid "No trophy list in the game files (sce_sys/trophy2 or sce_sys/trophy)."
-msgstr ""
-
-#, c-format
-#: src/app/TrophiesView.cpp
-msgid "%d of %d earned  ·  %d%%"
 msgstr ""
 
 #, c-format
@@ -3367,19 +3478,11 @@ msgid "This game has no trophy list in its files (sce_sys/trophy2 or sce_sys/tro
 msgstr ""
 
 #: src/app/TrophiesView.cpp
-msgid "Earned"
-msgstr ""
-
-#: src/app/TrophiesView.cpp
 msgid "Not earned"
 msgstr ""
 
 #: src/app/TrophiesView.cpp
 msgid "Show hidden trophies"
-msgstr ""
-
-#: src/app/TrophiesView.cpp
-msgid "Hidden trophy"
 msgstr ""
 
 #: src/app/TrophiesView.cpp
@@ -3432,10 +3535,6 @@ msgstr ""
 
 #: src/app/TvModeView.cpp
 msgid "Tabs"
-msgstr ""
-
-#: src/app/TvModeView.cpp
-msgid "Select"
 msgstr ""
 
 #: src/app/TvModeView.cpp
@@ -3890,10 +3989,6 @@ msgstr ""
 
 #: src/core/InputMapping.cpp
 msgid "Mouse moves the stick"
-msgstr ""
-
-#: src/core/InputMapping.cpp
-msgid "Screenshot"
 msgstr ""
 
 #: src/core/InputMapping.cpp

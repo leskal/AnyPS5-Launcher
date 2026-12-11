@@ -36,6 +36,8 @@ public:
     bool StopRequested() const { return stopRequested_; }
     // The game's main window in screen pixels (Windows); false when it can't be found.
     bool WindowRect(int& x, int& y, int& width, int& height) const;
+    // Brings the game's window to the front again (Windows); false when it can't.
+    bool Focus() const;
 
 private:
     std::string titleId_;

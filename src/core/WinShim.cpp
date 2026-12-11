@@ -158,6 +158,7 @@ struct WindowSearch {
     HANDLE job;
     RECT best;
     LONGLONG area;
+    HWND window;
 };
 
 BOOL CALLBACK VisitWindow(HWND window, LPARAM parameter) {
@@ -178,6 +179,7 @@ BOOL CALLBACK VisitWindow(HWND window, LPARAM parameter) {
     if (area > search->area) {
         search->area = area;
         search->best = rect;
+        search->window = window;
     }
     return TRUE;
 }
@@ -324,7 +326,7 @@ unsigned long RecycleItem(const wchar_t* path) {
 
 unsigned long JobWindowRect(void* job, long* x, long* y, long* width, long* height) {
     if (job == nullptr) return ERROR_INVALID_HANDLE;
-    WindowSearch search{static_cast<HANDLE>(job), RECT{}, 0};
+    WindowSearch search{static_cast<HANDLE>(job), RECT{}, 0, nullptr};
     EnumWindows(VisitWindow, reinterpret_cast<LPARAM>(&search));
     if (search.area <= 0) return ERROR_NOT_FOUND;
     *x = search.best.left;
@@ -332,6 +334,31 @@ unsigned long JobWindowRect(void* job, long* x, long* y, long* width, long* heig
     *width = search.best.right - search.best.left;
     *height = search.best.bottom - search.best.top;
     return ERROR_SUCCESS;
+}
+
+unsigned long FocusJobWindow(void* job) {
+    if (job == nullptr) return ERROR_INVALID_HANDLE;
+    WindowSearch search{static_cast<HANDLE>(job), RECT{}, 0, nullptr};
+    EnumWindows(VisitWindow, reinterpret_cast<LPARAM>(&search));
+    if (search.window == nullptr) return ERROR_NOT_FOUND;
+    return SetForegroundWindow(search.window) ? ERROR_SUCCESS : GetLastError();
+}
+
+void SendScanCode(unsigned short scanCode, bool extended, bool up) {
+    INPUT input{};
+    input.type = INPUT_KEYBOARD;
+    input.ki.wScan = scanCode;
+    input.ki.dwFlags = KEYEVENTF_SCANCODE | (extended ? KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYEVENTF_KEYUP : 0);
+    SendInput(1, &input, sizeof(input));
+}
+
+bool RegisterShiftF1(int id) { return RegisterHotKey(nullptr, id, MOD_SHIFT | MOD_NOREPEAT, VK_F1) != FALSE; }
+
+void UnregisterHotkey(int id) { UnregisterHotKey(nullptr, id); }
+
+bool IsHotkeyMessage(const void* message, int id) {
+    const auto* msg = static_cast<const MSG*>(message);
+    return msg != nullptr && msg->message == WM_HOTKEY && static_cast<int>(msg->wParam) == id;
 }
 
 void RoundWindowCorners(void* window) {

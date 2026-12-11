@@ -38,6 +38,7 @@
 #include "app/Platform.hpp"
 #include "app/Processes.hpp"
 #include "app/HomeMusic.hpp"
+#include "app/OverlayWindow.hpp"
 #include "app/TrophyToast.hpp"
 #include "app/Ui.hpp"
 #include "core/AnyPS5.hpp"
@@ -204,6 +205,8 @@ public:
     void Frame();
 
     bool TakeEvent(const SDL_Event& event);
+    // A pad's event while another window is in front: nothing in the launcher's window changes.
+    bool QuietEvent(const SDL_Event& event) const;
 
     // Runs every loop, even while the launcher is minimized: trophy cards over the game.
     // While a pad's test is on screen the pad only shows there: it doesn't move
@@ -522,6 +525,18 @@ private:
 
     // Search with the pad: a keyboard on screen, the games filtered as you type.
     void DrawTvKeyboard();
+
+    // The in-game overlay (GameOverlayView.cpp): a bar of cards over the running game.
+    bool OverlayWanted();
+    bool OverlayEvent(const SDL_Event& event);
+    void OpenOverlay();
+    void CloseOverlay(bool backToGame);
+    void OverlayTick();
+    void DrawOverlay(float s);
+    void DrawOverlayTrophies(ImVec2 at, ImVec2 size, float s);
+    void DrawOverlayPads(ImVec2 at, ImVec2 size, float s);
+    void DrawOverlayQuit(ImVec2 at, ImVec2 size, float s);
+    std::string ScreenshotKeyName() const;  // the game's Screenshot key ("F12"), empty when it has none
 
     // ---- home view: a row of tiles, the selected one large ---------------------------
 
@@ -1203,6 +1218,20 @@ private:
     int tvPendingTab_ = -1;       // a tab to open once the dialog in front has closed
     bool openTvKeyboard_ = false;
     bool tvKeyboardOpen_ = false; // the keyboard was on screen in the last frame
+
+    std::unique_ptr<OverlayWindow> overlay_;
+    int overlayCard_ = 0;           // the focused card
+    int overlayPanel_ = 0;          // 0: the bar; 1: trophies; 2: controllers; 3: "Quit the game?"
+    int overlayRow_ = 0;            // the focused row in a panel
+    float overlayScroll_ = 0.0f;
+    std::optional<TrophySet> overlayTrophies_;  // with what is earned, read when the overlay opens
+    bool overlayBackground_ = false; // pads reach the launcher while the game is in front
+    bool overlayHotkey_ = false;     // Shift+F1 is ours (Windows)
+    bool launcherPads_ = true;       // the main window's ImGui reads the pads
+    std::uint64_t padsRefreshedAt_ = 0;
+    std::uint64_t screenshotAt_ = 0; // SDL ticks: press the screenshot key then, in the game
+    bool screenshotDown_ = false;
+    std::string overlayShotKey_;     // ScreenshotKeyName() when the overlay opened
     float tvTop_ = 0.0f;          // where the tab bar ends and the hints begin: dialogs fit between them
     float tvBottom_ = 0.0f;
 };

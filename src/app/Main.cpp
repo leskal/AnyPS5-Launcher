@@ -194,9 +194,14 @@ int main(int argc, char** argv) {
                 SDL_WaitEventTimeout(nullptr, IdleWait);
             }
             SDL_Event event;
+            bool quietOnly = false;  // only presses on a pad while the game is in front: nothing here to redraw
+            bool polled = false;
             while (SDL_PollEvent(&event)) {
-                busyUntil = SDL_GetTicks() + BusyAfterInput;
-                if (app.TakeEvent(event)) continue;  // a key for the controls window
+                const bool quiet = app.QuietEvent(event);
+                quietOnly = quiet && (quietOnly || !polled);
+                polled = true;
+                if (!quiet) busyUntil = SDL_GetTicks() + BusyAfterInput;
+                if (app.TakeEvent(event)) continue;  // a key for the controls window, or the in-game overlay's
                 ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT && app.CloseRequested()) done = true;
                 if (event.type == SDL_EVENT_SYSTEM_THEME_CHANGED) app.ThemeChanged();
@@ -209,6 +214,7 @@ int main(int argc, char** argv) {
                 if (app.Animating()) SDL_Delay(10);  // a trophy card over the game; else the wait above
                 continue;
             }
+            if (quietOnly && !app.Animating() && SDL_GetTicks() >= busyUntil && !InputHeld()) continue;
             ImGui_ImplSDLRenderer3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             app.BeforeFrame();

@@ -3,6 +3,7 @@
 // search. Trophies, Screenshots and Settings are the launcher's usual dialogs.
 
 #include "app/LauncherApp.hpp"
+#include "app/PadGlyphs.hpp"
 
 #include <imgui_internal.h>
 
@@ -16,101 +17,10 @@ namespace {
 // the room, the usual sizes are too small to read.
 constexpr float TvPoints = 720.0f;
 
-// How the pad in hand names its buttons; Keyboard when no pad is plugged in.
-enum class PadStyle { Keyboard, PlayStation, Xbox, Nintendo };
-
-enum class PadButton { South, East, North, West, Shoulders };
-
-PadStyle StyleOf(SDL_GamepadType type) {
-    switch (type) {
-    case SDL_GAMEPAD_TYPE_PS3:
-    case SDL_GAMEPAD_TYPE_PS4:
-    case SDL_GAMEPAD_TYPE_PS5: return PadStyle::PlayStation;
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return PadStyle::Nintendo;
-    default: return PadStyle::Xbox;
-    }
-}
-
-std::string ClockText() {
-    const std::time_t now = std::time(nullptr);
-    std::tm local{};
-#ifdef _WIN32
-    localtime_s(&local, &now);
-#else
-    localtime_r(&now, &local);
-#endif
-    char text[16];
-    std::strftime(text, sizeof(text), "%H:%M", &local);
-    return text;
-}
-
 // Drops the last character (a whole UTF-8 one).
 void PopCharacter(std::string& text) {
     while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
     if (!text.empty()) text.pop_back();
-}
-
-// A button's mark, as the pad in hand prints it: the PlayStation shapes, letters on the
-// others, a key's name on a keyboard. Returns how wide it is; with no draw list, only that.
-float DrawPadButton(ImDrawList* draw, PadStyle style, PadButton button, ImVec2 at, float size, const char* keyName = nullptr) {
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
-    const ImU32 disc = ImGui::GetColorU32(ImGuiCol_Text, 0.14f);
-    const float r = size * 0.5f;
-    const ImVec2 c(at.x + r, at.y + r);
-    // A key cap or a shoulder button: its name on a rounded plate.
-    const auto chip = [&](const char* text, float x) {
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.8f);
-        const ImVec2 t = ImGui::CalcTextSize(text);
-        const float w = std::max(size, t.x + size * 0.6f);
-        if (draw != nullptr) {
-            draw->AddRectFilled(ImVec2(x, at.y), ImVec2(x + w, at.y + size), disc, size * 0.3f);
-            draw->AddText(ImVec2(x + (w - t.x) * 0.5f, at.y + (size - t.y) * 0.5f), ink, text);
-        }
-        ImGui::PopFont();
-        return w;
-    };
-    if (button == PadButton::Shoulders) {
-        const char* names[][2] = {{"", ""}, {"L1", "R1"}, {"LB", "RB"}, {"L", "R"}};
-        const auto& pair = names[static_cast<int>(style)];
-        const float left = chip(pair[0], at.x);
-        return left + 4.0f * scale + chip(pair[1], at.x + left + 4.0f * scale);
-    }
-    if (style == PadStyle::Keyboard) {
-        const char* keys[] = {"Enter", "Esc", "Menu", "Ctrl+F"};
-        return chip(keyName != nullptr ? keyName : keys[static_cast<int>(button)], at.x);
-    }
-    if (draw == nullptr) return size;
-    draw->AddCircleFilled(c, r, disc);
-    if (style == PadStyle::PlayStation) {
-        const float u = r * 0.42f;
-        const float line = std::max(1.5f, 1.6f * scale);
-        switch (button) {
-        case PadButton::South:
-            draw->AddLine(ImVec2(c.x - u * 0.8f, c.y - u * 0.8f), ImVec2(c.x + u * 0.8f, c.y + u * 0.8f), ink, line);
-            draw->AddLine(ImVec2(c.x + u * 0.8f, c.y - u * 0.8f), ImVec2(c.x - u * 0.8f, c.y + u * 0.8f), ink, line);
-            break;
-        case PadButton::East: draw->AddCircle(c, u * 0.95f, ink, 0, line); break;
-        case PadButton::North:
-            draw->AddTriangle(ImVec2(c.x, c.y - u * 1.15f), ImVec2(c.x + u * 1.2f, c.y + u * 0.85f), ImVec2(c.x - u * 1.2f, c.y + u * 0.85f), ink, line);
-            break;
-        case PadButton::West: draw->AddRect(ImVec2(c.x - u * 0.95f, c.y - u * 0.95f), ImVec2(c.x + u * 0.95f, c.y + u * 0.95f), ink, 1.0f * scale, 0, line); break;
-        case PadButton::Shoulders: break;
-        }
-        return size;
-    }
-    // The letter in the button's place: Xbox A B Y X, Nintendo B A X Y (south, east, north, west).
-    const char* letters[] = {"A", "B", "Y", "X"};
-    const char* nintendo[] = {"B", "A", "X", "Y"};
-    const char* letter = (style == PadStyle::Nintendo ? nintendo : letters)[static_cast<int>(button)];
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.85f);
-    const ImVec2 t = ImGui::CalcTextSize(letter);
-    draw->AddText(ImVec2(c.x - t.x * 0.5f, c.y - t.y * 0.5f), ink, letter);
-    ImGui::PopFont();
-    return size;
 }
 
 }  // namespace
