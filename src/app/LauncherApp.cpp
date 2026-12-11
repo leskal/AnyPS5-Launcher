@@ -1959,12 +1959,14 @@ int LauncherApp::FooterLines() const {
 }
 
 float LauncherApp::FooterHeight() const {
-    const float extra = job_.Busy() ? JobRowHeight() - ImGui::GetFrameHeight() : 0.0f;
+    // The first line is always as tall as the task's row, so the footer keeps its height when a
+    // task, a message or the tips take it.
+    const float extra = FooterLines() > 0 ? JobRowHeight() - ImGui::GetFrameHeight() : 0.0f;
     const float lines = ImGui::GetFrameHeightWithSpacing() * static_cast<float>(FooterLines()) + ImGui::GetStyle().ItemSpacing.y + extra;
     return tvOn_ ? lines + TvHintHeight() : lines;
 }
 
-float LauncherApp::JobRowHeight() const { return ImGui::GetFrameHeight() * 1.45f; }
+float LauncherApp::JobRowHeight() const { return ImGui::GetFrameHeight() * 1.25f; }
 
 void LauncherApp::DrawPlatformTag(ImDrawList* draw, const GameEntry& game, ImVec2 topRight, float height) const {
     const auto platform = PlatformOf(game.metadata.titleId);
@@ -4086,6 +4088,72 @@ void LauncherApp::DrawJobRow() {
     ImGui::Dummy(ImVec2(width, height));
 }
 
+void LauncherApp::DrawMessageRow() {
+    // Drawn like the running task's row (DrawJobRow), so the footer has one look: the same
+    // panel, a ring where the spinner goes (a tick or "!" in the message's colour), the title,
+    // a divider, the text (cut to fit, whole in a tooltip) and a round button like Cancel.
+    const float s = scale_;
+    const auto& style = ImGui::GetStyle();
+    const float font = ImGui::GetFontSize();
+    const float height = JobRowHeight();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    auto* draw = ImGui::GetWindowDrawList();
+    const float mid = at.y + height * 0.5f;
+    const ImVec4 color = message_->color;
+    const ImU32 tint = ImGui::GetColorU32(color);
+    const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 dim = ImGui::GetColorU32(Dim);
+
+    // The panel the row sits on.
+    draw->AddRectFilled(at, ImVec2(at.x + width, at.y + height), ImGui::GetColorU32(Card), height * 0.5f);
+
+    // The ring, where the task's spinner is: a tick for done, "!" for anything else.
+    const float r = font * 0.42f;
+    const float line = std::max(2.0f, 2.2f * s);
+    const ImVec2 c(at.x + height * 0.5f, mid);
+    draw->AddCircle(c, r, tint, 24, line);
+    if (color.x == Green.x && color.y == Green.y && color.z == Green.z) {
+        const ImVec2 tick[3] = {ImVec2(c.x - r * 0.45f, c.y + r * 0.02f), ImVec2(c.x - r * 0.12f, c.y + r * 0.35f), ImVec2(c.x + r * 0.47f, c.y - r * 0.33f)};
+        draw->AddPolyline(tick, 3, tint, ImDrawFlags_None, line * 0.8f);
+    } else {
+        draw->AddLine(ImVec2(c.x, c.y - r * 0.5f), ImVec2(c.x, c.y + r * 0.1f), tint, line * 0.8f);
+        draw->AddCircleFilled(ImVec2(c.x, c.y + r * 0.42f), line * 0.5f, tint);
+    }
+
+    // Close, on the right: a round button the height of Cancel.
+    const float button = height - height * 0.3f;
+    const ImVec2 b(at.x + width - height * 0.2f - button, mid - button * 0.5f);
+    ImGui::SetCursorScreenPos(b);
+    const bool close = ImGui::InvisibleButton("##close-message", ImVec2(button, button));
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetTooltip("%s", T("Close"));
+    const ImVec2 bc(b.x + button * 0.5f, mid);
+    draw->AddCircleFilled(bc, button * 0.5f, ImGui::GetColorU32(hovered ? style.Colors[ImGuiCol_ButtonHovered] : style.Colors[ImGuiCol_Button]));
+    const float k = font * 0.28f;
+    draw->AddLine(ImVec2(bc.x - k, bc.y - k), ImVec2(bc.x + k, bc.y + k), text, line * 0.8f);
+    draw->AddLine(ImVec2(bc.x + k, bc.y - k), ImVec2(bc.x - k, bc.y + k), text, line * 0.8f);
+
+    // The title where the task's name goes, a divider, then the text in what is left.
+    float x = at.x + height * 0.5f + r + font * 0.7f;
+    const float right = b.x - font * 0.8f;
+    const std::string title = Elide(message_->title, std::max(0.0f, (right - x) * 0.5f));
+    const ImVec2 titleSize = ImGui::CalcTextSize(title.c_str());
+    draw->AddText(ImVec2(x, mid - titleSize.y * 0.5f), text, title.c_str());
+    x += titleSize.x + font * 0.9f;
+    if (!message_->text.empty()) {
+        draw->AddLine(ImVec2(x, mid - font * 0.55f), ImVec2(x, mid + font * 0.55f), ImGui::GetColorU32(ImGuiCol_Text, 0.14f), 1.0f);
+        x += font * 0.9f;
+        const std::string body = Elide(message_->text, std::max(0.0f, right - x));
+        draw->AddText(ImVec2(x, mid - font * 0.5f), dim, body.c_str());
+        if (body != message_->text && ImGui::IsMouseHoveringRect(ImVec2(x, at.y), ImVec2(right, at.y + height))) ImGui::SetTooltip("%s", message_->text.c_str());
+    }
+
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(width, height));
+    if (close) message_.reset();
+}
+
 void LauncherApp::DrawFooter() {
     if (!tvOn_) ImGui::Separator();
     const auto& style = ImGui::GetStyle();
@@ -4096,7 +4164,10 @@ void LauncherApp::DrawFooter() {
     } else {
         jobShown_ = 0.0f;
     }
+    // A line of text in the first line's place sits in the middle of the task row's height.
+    const float firstPad = (JobRowHeight() - ImGui::GetFrameHeight()) * 0.5f;
     if (session_) {
+        if (!drew) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + firstPad);
         drew = true;
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Green, T("Playing %s"), session_->Name().c_str());
@@ -4104,13 +4175,9 @@ void LauncherApp::DrawFooter() {
         ImGui::TextColored(Dim, T("profile %s"), layout_.profile.c_str());
     }
     if (!drew && message_) {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(message_->color, "%s:", message_->title.c_str());
-        ImGui::SameLine();
-        ImGui::TextUnformatted(message_->text.c_str());
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
-        if (ImGui::Button("x", ImVec2(ImGui::GetFrameHeight(), 0))) message_.reset();
+        DrawMessageRow();
     } else if (!drew && !tvOn_) {
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + firstPad);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Dim, "%s", settings_.view == "home" ? T("Scroll or click to pick a game; double-click to play; \"...\" beside Play for every action.")
                                                                 : T("Select a game to see it; double-click to play; right-click for every action."));

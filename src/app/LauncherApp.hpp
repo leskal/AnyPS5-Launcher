@@ -816,6 +816,10 @@ private:
     // progress (a sliding light while the size isn't known), the amount done, and Cancel.
     void DrawJobRow();
 
+    // The last message (done, failed, a warning), drawn like DrawJobRow: a ring with a tick or
+    // "!", the title, the text and a round close button.
+    void DrawMessageRow();
+
     void DrawFooter();
 
     void DrawNewProfile();
