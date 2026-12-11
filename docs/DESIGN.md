@@ -60,7 +60,7 @@ The relinker's ordinary stdout is human text with no stability promise: show it 
   app0.zar                                .zar games: the archive, moved here unchanged
   anyps5-launcher-session.json            only while a game runs: where the save folders came from
   _sd\ _sd_mem\ _trophy\ data\ download0\  only while a game runs: the profile's folders, moved in
-  temp0\ devlog\                           only while a game runs: the game's, moved in from userdata and the logs
+  temp0\ devlog\                           only while a game runs: the game's; temp0 moved in from userdata, devlog made empty and collected into the logs after
 ```
 
 The launcher makes no links of any kind: no hard links, junctions or symbolic links. Files are only moved (renamed, or copied and deleted across drives) or extracted.
@@ -107,7 +107,7 @@ Rules:
 | Player name | player | not possible yet: `"Player"` is hard-coded in `libSceUserService` |
 | `data`, `download0` | game | moved in and back |
 | `temp0` (temporary storage, `/temp0`) | game | moved in and back, from `games\<serial>\temp0`; the game may clear it |
-| `devlog\app` (the game's own `/devlog/app`) | game | moved in and back, from `logs\<serial>\devlog`; AnyPS5 makes it at every start, at a fixed place |
+| `devlog\app` (the game's own `/devlog/app`) | game | starts empty beside the exe; after the run its files are added to `logs\<serial>\devlog`, replacing same-named ones (so a file there held open can't stop the start); AnyPS5 makes it at every start, at a fixed place |
 | Owned add-ons | game | `ANYPS5_ENTITLEMENTS` |
 | Shader cache | machine | `ANYPS5_SHADER_CACHE_DIR` |
 | Log | machine | `ANYPS5_LOG_FILE`; the launcher builds the file name, `{date}` isn't expanded |
@@ -124,8 +124,8 @@ Implemented in `src/core/Launch.cpp` and `src/app/Processes.cpp`.
    - `profiles\<profile>\saves\<serial>\_sd`, `_sd_mem` → `<game>\_sd`, `_sd_mem`
    - `profiles\<profile>\_trophy\<serial>` → `<game>\_trophy`
    - `games\<serial>\data`, `download0`, `temp0` → `<game>\data`, `download0`, `temp0`
-   - `logs\<serial>\devlog` → `<game>\devlog`
-   `devlog` and `temp0` left beside the exe by an older launcher are first moved to those places when nothing is there yet (`PutAwayRunFolders`; Remove install does the same), so Remove install leaves the game's folder as it was.
+   - an empty `<game>\devlog`; after the run its files are added to `logs\<serial>\devlog` (`collect` in the session file, `MergeTree`). The logs' `devlog` itself is never moved, so an editor, Explorer window or antivirus holding one of its files open can't stop the start (it did: Windows refuses to move a folder with an open file in it).
+   `devlog` and `temp0` left beside the exe by an older launcher are first put in those places (`PutAwayRunFolders`; Remove install does the same): `devlog`'s files are added to the logs' one, `temp0` is moved only when nothing is there yet. So Remove install leaves the game's folder as it was.
    `anyps5-launcher-session.json` is written first and lists where each came from. A folder with files already at one of those places is never touched; the start is refused and names it.
 3. Start `<game>\<serial>.exe` in its own folder, with `CREATE_NO_WINDOW`, the environment variables above plus the title's `env` from `tools\titles.json`, and inside a Job Object. The game counts as running while any process in the job is alive, so a title that restarts itself is still tracked, and Stop ends all of them. Output goes to the log through `ANYPS5_LOG_FILE`; `ANYPS5_ENTITLEMENTS` is set only when `games\<serial>\anyps5-entitlements.ini` exists, because AnyPS5 stops the game when the variable names a file it can't read.
 4. After exit, move the folders back to the profile (`FinishRun`), then move `anyps5-report.json` to the logs folder and read it for the list's status column. No report means the game crashed or was killed. If the launcher or the PC stopped during a game, the next scan finds the session file and moves the folders back.

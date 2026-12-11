@@ -116,6 +116,34 @@ void MoveTree(const std::filesystem::path& source, const std::filesystem::path& 
     RemoveTree(source);
 }
 
+void MergeTree(const std::filesystem::path& source, const std::filesystem::path& target) {
+    std::error_code error;
+    std::filesystem::create_directories(target, error);
+    if (error) throw FileError(error, "cannot create " + ToUtf8(target) + ": " + ReadableError(error));
+    std::vector<std::filesystem::path> entries;
+    for (auto it = std::filesystem::directory_iterator(source, error); !error && it != std::filesystem::directory_iterator(); it.increment(error)) entries.push_back(it->path());
+    if (error) throw FileError(error, "cannot read " + ToUtf8(source) + ": " + ReadableError(error));
+    for (const auto& entry : entries) {
+        const auto to = target / entry.filename();
+        if (std::filesystem::is_directory(std::filesystem::symlink_status(entry, error))) {
+            MergeTree(entry, to);
+            continue;
+        }
+        // A folder where the run now has a file of that name: the newer one wins.
+        if (std::filesystem::is_directory(std::filesystem::symlink_status(to, error))) RemoveTree(to);
+        try {
+            ReplaceExistingFile(entry, to);
+        } catch (const std::system_error& failure) {
+            if (!IsOtherDrive(failure)) throw;
+            error.clear();
+            std::filesystem::copy_file(entry, to, std::filesystem::copy_options::overwrite_existing, error);
+            if (error) throw FileError(error, "cannot copy " + ToUtf8(entry) + " to " + ToUtf8(to) + ": " + ReadableError(error));
+            RemoveTree(entry);
+        }
+    }
+    RemoveTree(source);
+}
+
 void RemoveTree(const std::filesystem::path& path) {
     std::error_code error;
     for (int attempt = 0; attempt < 20; ++attempt) {

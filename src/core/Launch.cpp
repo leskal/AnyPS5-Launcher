@@ -69,7 +69,8 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
 
     // The converted exe makes its own folder the current one at start, and AnyPS5
     // keeps saves, trophies, data and download0 there, and the game's devlog and
-    // temp0. They are moved in for the run and moved back by FinishRun.
+    // temp0. They are moved in for the run and moved back by FinishRun; devlog
+    // starts empty and its files are added to the logs' one afterwards.
     PutAwayRunFolders(install, layout, serial);
     std::vector<SessionItem> items{{"_sd", saves / "_sd"},
                                    {"_sd_mem", saves / "_sd_mem"},
@@ -108,7 +109,7 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
 }
 
 std::vector<SessionItem> GameRunFolders(const Layout& layout, std::string_view serial) {
-    return {{"temp0", layout.GameData(serial) / "temp0"}, {"devlog", layout.Logs(serial) / "devlog"}};
+    return {{"temp0", layout.GameData(serial) / "temp0"}, {"devlog", layout.Logs(serial) / "devlog", true}};
 }
 
 std::vector<std::string> PutAwayRunFolders(const std::filesystem::path& home, const Layout& layout, std::string_view serial) {
@@ -118,6 +119,11 @@ std::vector<std::string> PutAwayRunFolders(const std::filesystem::path& home, co
     for (const auto& item : GameRunFolders(layout, serial)) {
         const auto here = home / FromUtf8(item.name);
         if (!std::filesystem::is_directory(std::filesystem::symlink_status(here, error))) continue;
+        if (item.collect) {
+            MergeTree(here, item.origin);
+            moved.push_back(item.name);
+            continue;
+        }
         if (std::filesystem::exists(item.origin, error)) {
             if (!std::filesystem::is_directory(item.origin, error) || !std::filesystem::is_empty(item.origin, error)) continue;
             std::filesystem::remove(item.origin, error);

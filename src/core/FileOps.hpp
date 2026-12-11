@@ -20,6 +20,11 @@ void RenameNew(const std::filesystem::path& source, const std::filesystem::path&
 // complete. Never overwrites: the target must not exist.
 void MoveTree(const std::filesystem::path& source, const std::filesystem::path& target);
 
+// Moves every file under `source` to the same place under `target`, replacing a
+// file of the same name there; folders are merged, and `source` is deleted at the
+// end. Works across drives (copies, then deletes). Can be run again after a failure.
+void MergeTree(const std::filesystem::path& source, const std::filesystem::path& target);
+
 // Deletes a file or folder tree, retrying for a few seconds while something still
 // holds a file and clearing read-only flags. Throws when it can't.
 void RemoveTree(const std::filesystem::path& path);

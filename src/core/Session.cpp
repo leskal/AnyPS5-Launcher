@@ -42,14 +42,19 @@ std::vector<SessionItem> ReadMarker(const std::filesystem::path& home) {
         if (!item.is_object() || !item.contains("name") || !item.contains("origin") || !item["name"].is_string() || !item["origin"].is_string()) continue;
         const auto name = item["name"].get<std::string>();
         if (name.empty() || name.find_first_of("/\\:") != std::string::npos || name == "." || name == "..") continue;
-        items.push_back({name, FromUtf8(item["origin"].get<std::string>())});
+        const bool collect = item.contains("collect") && item["collect"].is_boolean() && item["collect"].get<bool>();
+        items.push_back({name, FromUtf8(item["origin"].get<std::string>()), collect});
     }
     return items;
 }
 
 void WriteMarker(const std::filesystem::path& home, const std::vector<SessionItem>& items) {
     nlohmann::json list = nlohmann::json::array();
-    for (const auto& item : items) list.push_back({{"name", item.name}, {"origin", ToUtf8(item.origin)}});
+    for (const auto& item : items) {
+        nlohmann::json entry{{"name", item.name}, {"origin", ToUtf8(item.origin)}};
+        if (item.collect) entry["collect"] = true;
+        list.push_back(std::move(entry));
+    }
     WriteFileAtomically(home / SessionMarker, nlohmann::json{{"version", 1}, {"items", list}}.dump(4) + "\n");
 }
 
@@ -59,6 +64,10 @@ void MoveBack(const std::filesystem::path& home, const SessionItem& item) {
     std::filesystem::create_directories(item.origin.parent_path(), error);
     if (!Exists(here)) {
         std::filesystem::create_directories(item.origin, error);
+        return;
+    }
+    if (item.collect) {
+        MergeTree(here, item.origin);
         return;
     }
     // An earlier move-back to another drive copied everything but couldn't delete the
@@ -89,7 +98,13 @@ void MoveInSession(const std::filesystem::path& home, const std::vector<SessionI
     std::vector<SessionItem> moved;
     try {
         for (const auto& item : items) {
-            MoveTree(item.origin, home / FromUtf8(item.name));
+            const auto here = home / FromUtf8(item.name);
+            if (item.collect) {
+                std::filesystem::create_directories(here, error);
+                if (error) throw std::system_error(error, "cannot create " + ToUtf8(here));
+            } else {
+                MoveTree(item.origin, here);
+            }
             moved.push_back(item);
         }
     } catch (...) {

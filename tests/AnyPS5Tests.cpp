@@ -19,6 +19,7 @@
 #include "core/Launch.hpp"
 #include "core/Encryption.hpp"
 #include "core/Links.hpp"
+#include "core/FileOps.hpp"
 #include "core/Session.hpp"
 #include "core/Modules.hpp"
 #include "core/Profiles.hpp"
@@ -917,9 +918,13 @@ TEST(DevlogAndTemp0AreNotLeftBesideTheGame) {
     const auto temp0 = layout.GameData("PPSA00136") / "temp0";
 
     // Left beside the exe by a run of an older launcher: moved away before the next run.
+    // devlog only goes out: the run gets an empty one, and the logs' devlog stays where
+    // it is (something holding a file in it open can't stop the start).
     fixture::WriteFolder(parent, {{"devlog/app/debug.log", fixture::Bytes("old log")}, {"temp0/cache.bin", fixture::Bytes("old cache")}});
     const auto plan = PrepareRun(fixture.Scan(), layout, {}, nullptr);
-    CHECK_EQ(ReadText(parent / "devlog" / "app" / "debug.log"), std::string("old log"));
+    CHECK(std::filesystem::is_directory(parent / "devlog"));
+    CHECK(std::filesystem::is_empty(parent / "devlog"));
+    CHECK_EQ(ReadText(devlog / "app" / "debug.log"), std::string("old log"));
     CHECK_EQ(ReadText(parent / "temp0" / "cache.bin"), std::string("old cache"));
     fixture::WriteFolder(parent, {{"devlog/app/debug.log", fixture::Bytes("new log")}});
     FinishRun(plan);
@@ -935,17 +940,44 @@ TEST(DevlogAndTemp0AreNotLeftBesideTheGame) {
     for (const auto& entry : std::filesystem::directory_iterator(parent)) names.push_back(ToUtf8(entry.path().filename()));
     CHECK(names == (std::vector<std::string>{"app0.zar"}));
 
-    // Before Remove install, old ones go where they're kept; with files already there, they stay.
+    // Before Remove install, old ones go where they're kept: devlog's files join the logs'.
     fixture.Install(fixture.Scan(), relinker);
     fixture::WriteFolder(parent, {{"devlog/app/other.log", fixture::Bytes("x")}, {"temp0/other.bin", fixture::Bytes("y")}});
     std::filesystem::remove_all(temp0);
-    CHECK(PutAwayRunFolders(parent, layout, "PPSA00136") == (std::vector<std::string>{"temp0"}));
+    CHECK(PutAwayRunFolders(parent, layout, "PPSA00136") == (std::vector<std::string>{"temp0", "devlog"}));
     CHECK_EQ(ReadText(temp0 / "other.bin"), std::string("y"));
-    CHECK_EQ(ReadText(parent / "devlog" / "app" / "other.log"), std::string("x"));
+    CHECK(!std::filesystem::exists(parent / "devlog"));
+    CHECK_EQ(ReadText(devlog / "app" / "other.log"), std::string("x"));
     CHECK_EQ(ReadText(devlog / "app" / "debug.log"), std::string("new log"));
+    // A temp0 with files where it's kept already stays...
+    fixture::WriteFolder(parent, {{"temp0/other.bin", fixture::Bytes("z")}});
+    CHECK(PutAwayRunFolders(parent, layout, "PPSA00136").empty());
+    CHECK_EQ(ReadText(parent / "temp0" / "other.bin"), std::string("z"));
     // ...and then the next run stops on it rather than mixing them.
     CHECK_THROWS(PrepareRun(fixture.Scan(), layout, {}, nullptr));
     CHECK(!HasSession(parent));
+    CHECK_EQ(ReadText(devlog / "app" / "other.log"), std::string("x"));
+}
+
+// MergeTree adds a folder's files to another, the newer file winning, and deletes the source.
+TEST(MergeTreeAddsFilesAndReplacesOnes) {
+    fixture::TempDir temp;
+    const auto source = temp.Path() / "run" / "devlog";
+    const auto target = temp.Path() / "logs" / "devlog";
+    fixture::WriteFolder(target, {{"app/debug.log", fixture::Bytes("old")}, {"app/kept.log", fixture::Bytes("kept")}, {"crash", fixture::Bytes("folder now")}});
+    std::filesystem::remove(target / "crash");
+    std::filesystem::create_directories(target / "crash" / "inner");
+    fixture::WriteFolder(source, {{"app/debug.log", fixture::Bytes("new")}, {"app/sub/deep.log", fixture::Bytes("deep")}, {"crash", fixture::Bytes("file")}});
+    MergeTree(source, target);
+    CHECK(!std::filesystem::exists(source));
+    CHECK_EQ(ReadText(target / "app" / "debug.log"), std::string("new"));
+    CHECK_EQ(ReadText(target / "app" / "kept.log"), std::string("kept"));
+    CHECK_EQ(ReadText(target / "app" / "sub" / "deep.log"), std::string("deep"));
+    CHECK_EQ(ReadText(target / "crash"), std::string("file"));
+    // Into a folder that isn't there yet.
+    fixture::WriteFolder(source, {{"a.log", fixture::Bytes("a")}});
+    MergeTree(source, temp.Path() / "fresh");
+    CHECK_EQ(ReadText(temp.Path() / "fresh" / "a.log"), std::string("a"));
 }
 
 TEST(PlayMovesTheProfilesFoldersInAndBack) {
