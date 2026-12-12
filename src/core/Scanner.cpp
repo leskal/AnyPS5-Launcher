@@ -25,11 +25,8 @@ namespace {
 
 bool HoldsModule(PackageReader& package, const std::string& folder, const std::vector<std::string>& files) {
     for (const auto& name : files) {
-        if (IsSelfBackup(name) || IsGuestModule(name)) continue;
-        std::string low = name;
-        std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (!low.ends_with(".prx") && !low.ends_with(".sprx") && !low.ends_with(".suprx")) continue;
-        const auto head = package.ReadHead(folder + "/" + name, 4);
+        if (IsSelfBackup(name) || IsGuestModule(name) || !IsModuleName(name)) continue;
+        const auto head = package.ReadHead(ModuleFile(folder, name), 4);
         if (head && ModuleKindOf(*head) != ModuleKind::NotModule) return true;
     }
     return false;
@@ -39,6 +36,10 @@ bool HoldsModule(PackageReader& package, const std::string& folder, const std::v
 
 std::vector<std::string> KnownModuleDirectories(PackageReader& package) {
     std::vector<std::string> found;
+    try {
+        if (HoldsModule(package, std::string(RootModuleFolder), package.ListFiles(""))) found.emplace_back(RootModuleFolder);
+    } catch (const std::exception&) {
+    }
     for (const char* folder : {"Media/Modules", "Media/Plugins"}) {
         try {
             if (package.IsDirectory(folder) && HoldsModule(package, folder, package.ListFiles(folder))) found.emplace_back(folder);
@@ -66,7 +67,8 @@ std::vector<std::string> FindModuleDirectories(PackageReader& package) {
         } catch (const std::exception&) {
             continue;  // an unreadable folder holds nothing we can use
         }
-        if (!folder.empty() && HoldsModule(package, folder, files)) found.push_back(folder);
+        const auto name = folder.empty() ? std::string(RootModuleFolder) : folder;  // "." beside eboot.bin
+        if (HoldsModule(package, name, files)) found.push_back(name);
         if (depth >= MaxDepth) continue;
         for (const auto& child : children) {
             std::string low = child;
@@ -125,10 +127,11 @@ GameEntry ReadEntry(PackageReader& package, const ScanOptions& options) {
     if (package.ReadHead(UnwrappedEboot, ExecutableHeadSize)) entry.unwrapped = classify(UnwrappedEboot);
     entry.moduleDirs = KnownModuleDirectories(package);
     for (const auto& folder : ModuleFolders(entry.moduleDirs)) {
-        if (!package.IsDirectory(folder)) continue;
-        for (const auto& name : package.ListFiles(folder)) {
-            if (IsSelfBackup(name) || IsGuestModule(name)) continue;
-            const auto head = package.ReadHead(folder + "/" + name, 4);
+        const auto inside = PackageFolder(folder);
+        if (!package.IsDirectory(inside)) continue;
+        for (const auto& name : package.ListFiles(inside)) {
+            if (IsSelfBackup(name) || IsGuestModule(name) || !InModuleFolder(folder, name)) continue;
+            const auto head = package.ReadHead(ModuleFile(folder, name), 4);
             if (!head) continue;
             const auto kind = ModuleKindOf(*head);
             if (kind == ModuleKind::Elf) ++entry.modules.elf;
@@ -173,7 +176,7 @@ bool IsExcluded(const std::filesystem::path& path, const std::vector<std::filesy
 
 // --- Scan cache --------------------------------------------------------------------
 
-constexpr int ScanCacheVersion = 2;
+constexpr int ScanCacheVersion = 3;  // 3: modules beside eboot.bin (moduleDirs ".")
 
 // What a folder game's entry is read from (see ReadEntry), relative to its folder.
 constexpr const char* FingerprintFiles[] = {"sce_sys/param.json", "sce_sys/param.sfo", "sce_sys/icon0.png", "sce_sys/changeinfo/changeinfo.xml", "eboot.bin", "eboot.elf", AmprIndexName};
@@ -233,6 +236,20 @@ std::string FolderFingerprint(const std::filesystem::path& folder) {
             out += '=';
             Stamp(out, path);
         }
+    }
+    // The modules beside eboot.bin (KnownModuleDirectories' "."): only files named as modules.
+    out += "|.=";
+    files.clear();
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+        auto name = ToUtf8(it->path().filename());
+        if (IsModuleName(name)) files.emplace_back(std::move(name), it->path());
+    }
+    std::sort(files.begin(), files.end());
+    for (const auto& [name, path] : files) {
+        out += name;
+        out += '=';
+        Stamp(out, path);
     }
     return Hex(Fnv1a(out)) + Hex(out.size());
 }
@@ -609,6 +626,7 @@ bool InsideGameMatters(const GameEntry& game, const std::vector<std::string>& re
     if (game.format == PackageFormat::Zar || rest.empty()) return true;
     const auto first = Lower(rest.front());
     if (first == Eboot || first == UnwrappedEboot || first == "sce_sys" || first == UnfinishedExtractMarker || first == AmprIndexName) return true;
+    if (rest.size() == 1 && IsModuleName(first)) return true;  // a module beside eboot.bin
     for (const auto& folder : ModuleFolders(game.moduleDirs)) {
         if (StartsWithFolder(rest, folder)) return true;
     }

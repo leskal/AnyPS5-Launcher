@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
@@ -74,21 +75,25 @@ struct FakeRelinker {
             const auto input = FromUtf8(args[args.size() - 2]);
             const auto executable = FromUtf8(args.back());
             std::vector<std::string> folders{"sce_module", "sce_modules", "prx"};
+            std::set<std::string> excluded;
             for (std::size_t index = 0; index + 1 < args.size(); ++index) {
                 if (args[index] == "--module-dir") folders.push_back(args[index + 1]);
+                if (args[index] == "--exclude-sce-module") excluded.insert(args[index + 1]);
             }
             modules.clear();
-            std::vector<std::pair<std::string, std::string>> guests;
+            std::vector<std::string> guests;
             for (const auto& folder : folders) {
                 const auto directory = input.parent_path() / folder;
                 if (!std::filesystem::is_directory(directory)) continue;
+                // As the relinker does: every ELF of the folder but the input and the excluded.
                 for (const auto& entry : std::filesystem::directory_iterator(directory)) {
                     const auto name = ToUtf8(entry.path().filename());
-                    if (!entry.is_regular_file() || name.ends_with(".guest.prx")) continue;
+                    if (!entry.is_regular_file() || name.ends_with(".guest.prx") || excluded.count(name)) continue;
+                    if (std::filesystem::equivalent(entry.path(), input)) continue;
                     const auto head = ReadText(entry.path()).substr(0, 4);
                     if (head == "\x7f" "ELF") {
-                        modules.push_back(folder + "/" + name);
-                        guests.emplace_back(folder, name);
+                        modules.push_back(folder == "." ? name : folder + "/" + name);
+                        guests.push_back(modules.back());
                     }
                 }
             }
@@ -96,7 +101,7 @@ struct FakeRelinker {
             std::ofstream(output) << "relinking\n" << (exitCode == 0 ? "Conversion complete\n" : "FAIL: missing symbol sceFooBar\nInput: x\n");
             if (exitCode == 0) {
                 fixture::Tree tree{{ToUtf8(executable.filename()), fixture::Bytes("converted")}, {"relink.registry.json", fixture::Bytes("{}")}};
-                for (const auto& [folder, name] : guests) tree["app0/" + folder + "/" + name + ".guest.prx"] = fixture::Elf64();
+                for (const auto& module : guests) tree["app0/" + module + ".guest.prx"] = fixture::Elf64();
                 fixture::WriteFolder(executable.parent_path(), tree);
             } else {
                 std::ofstream(executable) << "half written";
@@ -1203,6 +1208,99 @@ TEST(ModuleFoldersAreFoundAndRelinkedWithoutATitleEntry) {
     auto older = manifest;
     older.arguments = {"--windows", "--rpath", "x"};
     CHECK_EQ(ReinstallReason(installed, older, "abc123"), std::string("the modules in Media/Modules weren't converted"));
+}
+
+// PPSA03671 keeps libcohtml.Prospero.prx and libRenoirCore.PS5.prx beside eboot.bin.
+TEST(ModulesBesideEbootAreRelinkedWithModuleDirDot) {
+    InstallFixture fixture;
+    const auto folder = fixture.WriteConvertedGame("PPSA03671");
+    fixture::WriteFolder(folder, {{"libcohtml.Prospero.prx", fixture::Elf64()},
+                                  {"libRenoirCore.PS5.prx", fixture::Elf64()},
+                                  {"dag", fixture::Bytes("data")},
+                                  {"eboot.elf", fixture::Elf64()},     // the input: eboot.bin stays out
+                                  {"tool.bin", fixture::Elf64()}});   // an ELF not named as a module
+    const auto game = fixture.Scan();
+    CHECK(game.moduleDirs == (std::vector<std::string>{".", "Media/Modules"}));
+    CHECK_EQ(game.modules.elf, 5);  // sce_module 2, Media/Modules 1, beside eboot.bin 2
+    CHECK_EQ(game.modules.self, 0);
+    {
+        FolderPackage package(game.location);
+        CHECK(FindModuleDirectories(package) == (std::vector<std::string>{".", "Media/Modules"}));
+    }
+
+    FakeRelinker relinker;
+    const auto manifest = fixture.Install(game, relinker);
+    const auto& args = relinker.arguments;
+    const auto has = [&](const std::string& option, const std::string& value) {
+        for (std::size_t index = 0; index + 1 < args.size(); ++index) {
+            if (args[index] == option && args[index + 1] == value) return true;
+        }
+        return false;
+    };
+    CHECK(has("--module-dir", "."));
+    CHECK(has("--exclude-sce-module", "eboot.bin"));
+    CHECK(has("--exclude-sce-module", "tool.bin"));
+    CHECK(!has("--exclude-sce-module", "dag"));  // not ELF: the relinker leaves it alone anyway
+    CHECK(std::find(relinker.modules.begin(), relinker.modules.end(), "libcohtml.Prospero.prx") != relinker.modules.end());
+    CHECK(std::find(relinker.modules.begin(), relinker.modules.end(), "libRenoirCore.PS5.prx") != relinker.modules.end());
+    CHECK(std::find(relinker.modules.begin(), relinker.modules.end(), "eboot.bin") == relinker.modules.end());
+    const auto app0 = folder / "app0";
+    CHECK(std::filesystem::is_regular_file(app0 / "libcohtml.Prospero.prx.guest.prx"));
+    CHECK(std::filesystem::is_regular_file(app0 / "libRenoirCore.PS5.prx.guest.prx"));
+    const auto installed = fixture.Scan();
+    CHECK(ReinstallReason(installed, manifest, "abc123").empty());
+
+    // Installed before the launcher looked beside eboot.bin: asks to be installed again.
+    auto older = manifest;
+    older.arguments = {"--windows", "--module-dir", "Media/Modules", "--rpath", "x"};
+    CHECK_EQ(ReinstallReason(installed, older, "abc123"), std::string("the modules beside eboot.bin weren't converted"));
+
+    // Remove install takes the guest modules beside eboot.bin away with the rest.
+    RemoveInstall(installed);
+    CHECK(!std::filesystem::exists(folder / "libcohtml.Prospero.prx.guest.prx"));
+    CHECK(std::filesystem::is_regular_file(folder / "libcohtml.Prospero.prx"));
+}
+
+TEST(ZarInstallExtractsTheModulesBesideEboot) {
+    InstallFixture fixture;
+    auto tree = SelfGame("PPSA03671");
+    tree["libcohtml.Prospero.prx"] = FromHex(golden::cases[1].selfHex);
+    tree["libRenoirCore.PS5.prx"] = fixture::Elf64();
+    tree["toc"] = fixture::Bytes("data");
+    fixture::WriteZar(fixture.temp.Path() / "games" / "Game.zar", tree);
+    const auto game = fixture.Scan();
+    CHECK(game.moduleDirs == (std::vector<std::string>{".", "Media/Modules"}));
+    CHECK_EQ(game.modules.self, 3);
+
+    FakeRelinker relinker;
+    const auto manifest = fixture.Install(game, relinker);
+    const auto app0 = fixture.temp.Path() / "games" / "Game" / "app0";
+    CHECK(launcher::ModuleKindOf(ReadBytes(app0 / "libcohtml.Prospero.prx")) == launcher::ModuleKind::Elf);
+    CHECK(launcher::ModuleKindOf(ReadBytes(app0 / "libRenoirCore.PS5.prx")) == launcher::ModuleKind::Elf);
+    CHECK(!std::filesystem::exists(app0 / "toc"));
+    CHECK(!std::filesystem::exists(app0 / "eboot.bin"));  // only as eboot.elf
+    CHECK_EQ(manifest.modules, 5);
+    CHECK_EQ(manifest.unwrapped, 4);
+    CHECK(std::find(relinker.modules.begin(), relinker.modules.end(), "libcohtml.Prospero.prx") != relinker.modules.end());
+    CHECK(std::filesystem::is_regular_file(app0 / "libRenoirCore.PS5.prx.guest.prx"));
+}
+
+TEST(ConvertSelfAlsoConvertsTheModulesBesideEboot) {
+    InstallFixture fixture;
+    const auto folder = fixture.temp.Path() / "games" / "Game";
+    auto tree = SelfGame("PPSA03671");
+    tree["libcohtml.Prospero.prx"] = FromHex(golden::cases[1].selfHex);
+    fixture::WriteFolder(folder, tree);
+    FolderPackage package(folder);
+    const auto zip = folder.parent_path() / "Game.originals.zip";
+    JobControl control;
+    const auto result = ConvertGameSelfFiles(folder, zip, ModuleFolders(FindModuleDirectories(package)), {}, control);
+    CHECK(result.refused.empty());
+    CHECK(result.eboot);
+    CHECK_EQ(result.modules, 3);  // libSelf.sprx, plugin.prx and libcohtml.Prospero.prx
+    CHECK(launcher::ModuleKindOf(ReadBytes(folder / "libcohtml.Prospero.prx")) == launcher::ModuleKind::Elf);
+    CHECK_EQ(RestoreOriginals(folder, zip, control), 4);
+    CHECK(launcher::ModuleKindOf(ReadBytes(folder / "libcohtml.Prospero.prx")) == launcher::ModuleKind::Self);
 }
 
 TEST(ConvertSelfZipsTheOriginalsThenConvertsInPlace) {

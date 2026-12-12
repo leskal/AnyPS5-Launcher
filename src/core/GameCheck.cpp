@@ -46,11 +46,6 @@ bool IsShellFile(const std::string& name) {
     return low == "desktop.ini" || low == "thumbs.db" || low == ".ds_store";
 }
 
-bool IsModuleName(const std::string& name) {
-    const auto low = Lower(name);
-    return low.ends_with(".prx") || low.ends_with(".sprx") || low.ends_with(".suprx");
-}
-
 std::uint64_t BigEndian(const std::uint8_t* p, int bytes) {
     std::uint64_t value = 0;
     for (int i = 0; i < bytes; ++i) value = (value << 8) | p[i];

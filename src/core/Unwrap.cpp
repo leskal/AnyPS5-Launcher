@@ -150,10 +150,12 @@ SelfConversion ConvertGameSelfFiles(const std::filesystem::path& game, const std
             if (IsGuestModule(name) || name.ends_with(".elf.tmp")) continue;
             if (IsSelfBackup(name)) {
                 const auto module = name.substr(0, name.size() - SelfBackupSuffix.size());
-                if (std::filesystem::is_regular_file(directory / FromUtf8(module), error)) legacy.push_back({folder + "/" + module, file});
+                if (InModuleFolder(folder, module) && std::filesystem::is_regular_file(directory / FromUtf8(module), error)) legacy.push_back({ModuleFile(folder, module), file});
                 continue;
             }
-            if (ModuleKindOf(ReadHead(file)) == ModuleKind::Self) candidates.push_back({folder + "/" + name, file});
+            // Beside eboot.bin only the files named as modules: eboot.bin is taken above.
+            if (!InModuleFolder(folder, name)) continue;
+            if (ModuleKindOf(ReadHead(file)) == ModuleKind::Self) candidates.push_back({ModuleFile(folder, name), file});
         }
     }
     for (const auto& executable : executables) {

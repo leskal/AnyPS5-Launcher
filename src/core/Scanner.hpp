@@ -61,7 +61,8 @@ struct GameEntry {
     std::optional<ExecutableInfo> unwrapped;
     ModuleSummary modules;
     // Folders besides sce_module/sce_modules/prx that hold the game's own modules,
-    // such as Unity's Media/Modules and Media/Plugins: relinked with --module-dir.
+    // such as "." (beside eboot.bin) and Unity's Media/Modules and Media/Plugins: relinked
+    // with --module-dir.
     std::vector<std::string> moduleDirs;
     std::vector<std::uint8_t> icon;
     std::vector<ChangeNote> changes;  // from sce_sys/changeinfo/changeinfo.xml, newest first
@@ -73,13 +74,14 @@ struct GameEntry {
 };
 
 // The folders, relative to the game's root with "/", that hold modules (.prx, .sprx)
-// outside sce_module, sce_modules and prx: a Unity game's Media/Modules and
-// Media/Plugins, for example. Looks at most a few levels deep, so it takes a while
-// on a big game: Install and Convert SELF to ELF use it, not the scan. Sorted.
+// outside sce_module, sce_modules and prx: "." when the game keeps modules beside
+// eboot.bin (PPSA03671), a Unity game's Media/Modules and Media/Plugins, for example.
+// Only files named .prx, .sprx or .suprx count. Looks at most a few levels deep, so it
+// takes a while on a big game: Install and Convert SELF to ELF use it, not the scan. Sorted.
 std::vector<std::string> FindModuleDirectories(PackageReader& package);
 
-// The scan's quick look: only the folders where engines are known to keep modules
-// (Unity's Media/Modules and Media/Plugins).
+// The scan's quick look: only the game's own folder (".") and the folders where engines
+// are known to keep modules (Unity's Media/Modules and Media/Plugins).
 std::vector<std::string> KnownModuleDirectories(PackageReader& package);
 
 // Opens the game's files for reading: its folder, or its .zar (with innerPrefix).

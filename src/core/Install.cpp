@@ -35,6 +35,11 @@ constexpr std::uint64_t MaxExtractedFile = std::uint64_t{4} << 30;
 constexpr const char* App0 = "app0";
 constexpr const char* App0Zar = "app0.zar";
 
+// An extra executable of the title (--executable) that sits beside eboot.bin.
+bool IsBesideEboot(const std::string& executable) {
+    return executable.find('/') == std::string::npos;
+}
+
 std::string Now() {
     const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm local{};
@@ -162,13 +167,14 @@ Extracted ExtractEssentials(PackageReader& package, const std::filesystem::path&
     }
     const std::set<std::string> extra(executables.begin(), executables.end());
     for (const auto& folder : moduleFolders) {
-        if (!package.IsDirectory(folder)) continue;
+        const auto inside = PackageFolder(folder);
+        if (!package.IsDirectory(inside)) continue;
         std::error_code error;
-        std::filesystem::create_directories(app0 / SafeRelative(folder), error);
-        for (const auto& name : package.ListFiles(folder)) {
+        if (!inside.empty()) std::filesystem::create_directories(app0 / SafeRelative(inside), error);
+        for (const auto& name : package.ListFiles(inside)) {
             ThrowIfCancelled(control);
-            const auto relative = folder + "/" + name;
-            if (extra.count(relative) || IsSelfBackup(name) || IsGuestModule(name)) continue;
+            const auto relative = ModuleFile(folder, name);
+            if (extra.count(relative) || IsSelfBackup(name) || IsGuestModule(name) || !InModuleFolder(folder, name)) continue;
             const auto head = package.ReadHead(relative, 4);
             if (!head || ModuleKindOf(*head) == ModuleKind::NotModule) continue;
             ++result.modules;
@@ -199,13 +205,13 @@ int RequireElf(const std::filesystem::path& folder, const std::vector<std::strin
         if (!std::filesystem::is_directory(path, error)) continue;
         for (std::filesystem::directory_iterator it(path, error), end; !error && it != end; it.increment(error)) {
             const auto name = ToUtf8(it->path().filename());
-            if (it->is_symlink(error) || !it->is_regular_file(error) || IsSelfBackup(name) || IsGuestModule(name)) continue;
+            if (it->is_symlink(error) || !it->is_regular_file(error) || IsSelfBackup(name) || IsGuestModule(name) || !InModuleFolder(directory, name)) continue;
             const auto kind = KindOf(it->path());
             if (kind == ModuleKind::Elf) {
                 ++modules;
-                checkEncrypted(it->path(), directory + "/" + name);
+                checkEncrypted(it->path(), ModuleFile(directory, name));
             } else if (kind == ModuleKind::Self) {
-                self.push_back(directory + "/" + name);
+                self.push_back(ModuleFile(directory, name));
             }
         }
     }
@@ -422,8 +428,16 @@ std::string ReinstallReason(const GameEntry& game, const InstallManifest& manife
     if (manifest.contentVersion != game.metadata.contentVersion) return "installed version " + manifest.contentVersion;
     if (!relinkerVersion.empty() && manifest.relinkerVersion != relinkerVersion) return "converted with AnyPS5 " + manifest.relinkerVersion;
     const auto converted = ModuleDirArguments(manifest.arguments);
+    std::vector<std::string> extraExecutables;
+    for (std::size_t index = 0; index + 1 < manifest.arguments.size(); ++index) {
+        if (manifest.arguments[index] == "--executable") extraExecutables.push_back(manifest.arguments[index + 1]);
+    }
     for (const auto& folder : game.moduleDirs) {
-        if (std::find(converted.begin(), converted.end(), folder) == converted.end()) return "the modules in " + folder + " weren't converted";
+        // Left out on purpose when an extra executable sits beside eboot.bin (see SetUpAndRelink).
+        if (folder == RootModuleFolder && std::any_of(extraExecutables.begin(), extraExecutables.end(), IsBesideEboot)) continue;
+        if (std::find(converted.begin(), converted.end(), folder) == converted.end()) {
+            return folder == RootModuleFolder ? "the modules beside eboot.bin weren't converted" : "the modules in " + folder + " weren't converted";
+        }
     }
     if (game.amprPack && !manifest.amprPack) return "the files packed for ampr_emu weren't put back";
     return {};
@@ -514,6 +528,9 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
     searched.erase(std::unique(searched.begin(), searched.end()), searched.end());
     std::vector<std::string> foundModuleFolders;
     for (const auto& folder : searched) {
+        // The relinker refuses an --executable inside a module folder: with one beside
+        // eboot.bin, the modules there are left out, as before.
+        if (folder == RootModuleFolder && std::any_of(executables.begin(), executables.end(), IsBesideEboot)) continue;
         if (std::find(titleModuleFolders.begin(), titleModuleFolders.end(), folder) == titleModuleFolders.end()) foundModuleFolders.push_back(folder);
     }
     auto extraModuleFolders = titleModuleFolders;
@@ -642,6 +659,17 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
     const bool anyModuleFolder = std::any_of(moduleFolders.begin(), moduleFolders.end(), [&](const std::string& folder) { return std::filesystem::is_directory(app0 / FromUtf8(folder), error); });
     if (!anyModuleFolder && executables.empty()) manifest.arguments.push_back("--skip-sce-module");
     const auto input = KindOf(app0 / "eboot.elf") == ModuleKind::Elf ? app0 / "eboot.elf" : app0 / "eboot.bin";
+    if (std::find(moduleFolders.begin(), moduleFolders.end(), RootModuleFolder) != moduleFolders.end()) {
+        // With "--module-dir ." the relinker takes every ELF beside eboot.bin for a module;
+        // only the files named as modules are (eboot.bin stays out when eboot.elf is the input).
+        for (const auto& name : TopLevelNames(app0)) {
+            const auto file = app0 / FromUtf8(name);
+            if (IsModuleName(name) || !std::filesystem::is_regular_file(file, error) || KindOf(file) != ModuleKind::Elf) continue;
+            if (std::filesystem::equivalent(file, input, error)) continue;  // the input, whatever its letter case
+            manifest.arguments.push_back("--exclude-sce-module");
+            manifest.arguments.push_back(name);
+        }
+    }
     std::vector<std::string> command{ToUtf8(request.anyps5.relinker)};
     command.insert(command.end(), manifest.arguments.begin(), manifest.arguments.end());
     command.push_back(ToUtf8(input));
