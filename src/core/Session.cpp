@@ -43,7 +43,8 @@ std::vector<SessionItem> ReadMarker(const std::filesystem::path& home) {
         const auto name = item["name"].get<std::string>();
         if (name.empty() || name.find_first_of("/\\:") != std::string::npos || name == "." || name == "..") continue;
         const bool collect = item.contains("collect") && item["collect"].is_boolean() && item["collect"].get<bool>();
-        items.push_back({name, FromUtf8(item["origin"].get<std::string>()), collect});
+        const bool optional = item.contains("optional") && item["optional"].is_boolean() && item["optional"].get<bool>();
+        items.push_back({name, FromUtf8(item["origin"].get<std::string>()), collect, optional});
     }
     return items;
 }
@@ -53,6 +54,7 @@ void WriteMarker(const std::filesystem::path& home, const std::vector<SessionIte
     for (const auto& item : items) {
         nlohmann::json entry{{"name", item.name}, {"origin", ToUtf8(item.origin)}};
         if (item.collect) entry["collect"] = true;
+        if (item.optional) entry["optional"] = true;
         list.push_back(std::move(entry));
     }
     WriteFileAtomically(home / SessionMarker, nlohmann::json{{"version", 1}, {"items", list}}.dump(4) + "\n");
@@ -63,6 +65,7 @@ void MoveBack(const std::filesystem::path& home, const SessionItem& item) {
     std::error_code error;
     std::filesystem::create_directories(item.origin.parent_path(), error);
     if (!Exists(here)) {
+        if (item.optional) return;
         std::filesystem::create_directories(item.origin, error);
         return;
     }
@@ -91,6 +94,7 @@ void MoveInSession(const std::filesystem::path& home, const std::vector<SessionI
     for (const auto& item : items) ClearPlace(home / FromUtf8(item.name), "that don't belong to a profile");
     std::error_code error;
     for (const auto& item : items) {
+        if (item.optional) continue;
         std::filesystem::create_directories(item.origin, error);
         if (error) throw std::system_error(error, "cannot create " + ToUtf8(item.origin));
     }
@@ -102,6 +106,8 @@ void MoveInSession(const std::filesystem::path& home, const std::vector<SessionI
             if (item.collect) {
                 std::filesystem::create_directories(here, error);
                 if (error) throw std::system_error(error, "cannot create " + ToUtf8(here));
+            } else if (item.optional && !Exists(item.origin)) {
+                continue;  // listed all the same: the game may make it
             } else {
                 MoveTree(item.origin, here);
             }
@@ -128,6 +134,7 @@ std::vector<std::string> MoveOutSession(const std::filesystem::path& home) {
     std::vector<SessionItem> left;
     std::string failure;
     for (const auto& item : items) {
+        if (item.optional && !Exists(home / FromUtf8(item.name))) continue;  // the game didn't make it
         try {
             MoveBack(home, item);
             names.push_back(item.name);

@@ -49,8 +49,9 @@ std::string Stamp() {
     return text;
 }
 
-// A name inside the zip must stay inside its root: no "..", no absolute paths.
-bool SafeEntry(const std::string& name) {
+}
+
+bool SafeZipName(const std::string& name) {
     if (name.empty() || name.front() == '/' || name.find('\\') != std::string::npos || name.find(':') != std::string::npos) return false;
     std::size_t start = 0;
     while (start <= name.size()) {
@@ -63,10 +64,9 @@ bool SafeEntry(const std::string& name) {
     return true;
 }
 
-}
-
 std::vector<std::pair<std::string, std::filesystem::path>> SaveRoots(const Layout& layout, std::string_view serial) {
-    return {{"_sd", layout.Saves(serial) / "_sd"}, {"_sd_mem", layout.Saves(serial) / "_sd_mem"}, {"_trophy", layout.Trophies(serial)}};
+    return {{"_sd", layout.Saves(serial) / "_sd"}, {"_sd_mem", layout.Saves(serial) / "_sd_mem"}, {"_sd_backup", layout.Saves(serial) / "_sd_backup"},
+            {"_trophy", layout.Trophies(serial)}};
 }
 
 std::filesystem::path SaveBackupFolder(const Layout& layout, std::string_view serial) {
@@ -88,7 +88,10 @@ std::filesystem::path ZipFolders(const std::vector<std::pair<std::string, std::f
 }
 
 void ZipFoldersTo(const std::vector<std::pair<std::string, std::filesystem::path>>& roots, const std::filesystem::path& target, JobControl& control) {
-    const auto files = FilesUnder(roots);
+    ZipFilesTo(FilesUnder(roots), target, control);
+}
+
+void ZipFilesTo(const std::vector<std::pair<std::string, std::filesystem::path>>& files, const std::filesystem::path& target, JobControl& control) {
     if (files.empty()) throw std::runtime_error("there is nothing to back up");
     std::uint64_t total = 0;
     std::error_code error;
@@ -243,7 +246,7 @@ std::optional<std::filesystem::path> RestoreGame(const Layout& layout, std::stri
         for (const auto& entry : reader.Entries()) {
             if (!entry.name.starts_with(prefix)) continue;
             const auto name = entry.name.substr(prefix.size());
-            if (!SafeEntry(entry.name) || !SafeEntry(name)) throw std::runtime_error("the backup holds an unsafe name: " + entry.name);
+            if (!SafeZipName(entry.name) || !SafeZipName(name)) throw std::runtime_error("the backup holds an unsafe name: " + entry.name);
             const auto slash = name.find('/');
             const auto root = name.substr(0, slash);
             if (std::none_of(roots.begin(), roots.end(), [&](const auto& known) { return known.first == root; })) continue;
@@ -289,7 +292,7 @@ std::uint64_t SizeUnder(const ZipReader& reader, std::string_view prefix) {
 }
 
 bool IsSaveRoot(std::string_view name) {
-    return name == "_sd" || name == "_sd_mem" || name == "_trophy";
+    return name == "_sd" || name == "_sd_mem" || name == "_sd_backup" || name == "_trophy";
 }
 
 }
@@ -317,7 +320,7 @@ std::vector<BackupGame> ReadSavesBackup(const std::filesystem::path& zip) {
     };
     bool own = false;
     for (const auto& entry : reader.Entries()) {
-        if (!SafeEntry(entry.name)) throw std::runtime_error("the backup holds an unsafe name: " + entry.name);
+        if (!SafeZipName(entry.name)) throw std::runtime_error("the backup holds an unsafe name: " + entry.name);
         const auto first = entry.name.find('/');
         if (first == std::string::npos) continue;
         const auto top = entry.name.substr(0, first);

@@ -2706,8 +2706,8 @@ msgid "Saves"
 msgstr "Αποθηκεύσεις"
 
 #: src/app/Main.cpp
-msgid "Keep saves and trophies the same on your other PCs."
-msgstr "Ίδιες αποθηκεύσεις και τρόπαια και στους άλλους υπολογιστές σας."
+msgid "Every game's saves, keeping them the same on your other PCs, and backups."
+msgstr "Οι αποθηκεύσεις κάθε παιχνιδιού, ίδιες και στους άλλους υπολογιστές σας, και τα αντίγραφά τους."
 
 #: src/app/Main.cpp
 msgid "While playing"
@@ -4340,3 +4340,198 @@ msgstr "επαναφορά των αρχείων που πακεταρίστηκ
 #: src/core/Install.cpp
 msgid "relinking"
 msgstr "μετατροπή με τον relinker"
+
+#: src/app/LauncherApp.cpp
+msgid "Copy, export, back up"
+msgstr "Αντιγραφή, εξαγωγή, αντίγραφα"
+
+#: src/app/LauncherApp.cpp
+msgid "Saves..."
+msgstr "Αποθηκεύσεις..."
+
+#: src/app/LauncherApp.cpp
+msgid "The saves of profile "
+msgstr "Οι αποθηκεύσεις του προφίλ "
+
+#: src/app/LauncherApp.cpp
+msgid " one by one, and their backups"
+msgstr " μία προς μία, και τα αντίγραφά τους"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Memory save {0}"
+msgstr "Αποθήκευση μνήμης {0}"
+
+#: src/app/SavesView.cpp
+msgid "Delete save: "
+msgstr "Διαγραφή αποθήκευσης: "
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Deleted {0}; to put it back, restore {1} under Backups"
+msgstr "Διαγράφηκε: {0}· για να την επαναφέρετε, κάντε επαναφορά του {1} στα Αντίγραφα"
+
+#: src/app/SavesView.cpp
+msgid "Copy save: "
+msgstr "Αντιγραφή αποθήκευσης: "
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Copied {0} to profile {1}"
+msgstr "Αντιγράφηκε: {0} στο προφίλ {1}"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "; the save it had is kept in {0}"
+msgstr "· η αποθήκευση που είχε φυλάχτηκε στο {0}"
+
+#: src/app/SavesView.cpp
+msgid "Export save: "
+msgstr "Εξαγωγή αποθήκευσης: "
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "{0} is in {1}"
+msgstr "{0}: βρίσκεται στο {1}"
+
+#: src/app/SavesView.cpp
+msgid "Import save: "
+msgstr "Εισαγωγή αποθήκευσης: "
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Imported {0}"
+msgstr "Εισήχθη το {0}"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "; the saves you had are kept in {0}"
+msgstr "· οι αποθηκεύσεις που είχατε φυλάχτηκαν στο {0}"
+
+#: src/app/SavesView.cpp
+msgid "Copy to..."
+msgstr "Αντιγραφή σε..."
+
+#: src/app/SavesView.cpp
+msgid "the game keeps a backup"
+msgstr "το παιχνίδι κρατά αντίγραφο"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Folder {0}, {1} files"
+msgstr "Φάκελος {0}, {1} αρχεία"
+
+#: src/app/SavesView.cpp
+msgid "There is no other profile. Make one with the profile menu at the top right."
+msgstr "Δεν υπάρχει άλλο προφίλ. Φτιάξτε ένα από το μενού προφίλ πάνω δεξιά."
+
+#: src/app/SavesView.cpp
+msgid "Copy this save to profile:"
+msgstr "Αντιγραφή αυτής της αποθήκευσης στο προφίλ:"
+
+#: src/app/SavesView.cpp
+msgid "A save of the same name there is kept in that profile's backups first."
+msgstr "Αν εκεί υπάρχει αποθήκευση με το ίδιο όνομα, φυλάγεται πρώτα στα αντίγραφα εκείνου του προφίλ."
+
+#. %s is filled in by the launcher; keep it.
+#: src/app/SavesView.cpp
+msgid "Delete %s?"
+msgstr "Διαγραφή: %s;"
+
+#: src/app/SavesView.cpp
+msgid "All of this game's saves and trophies are zipped into its backups first, so you can put it back from Backups."
+msgstr "Όλες οι αποθηκεύσεις και τα τρόπαια του παιχνιδιού μπαίνουν πρώτα σε zip στα αντίγραφά του, ώστε να μπορείτε να την επαναφέρετε από τα Αντίγραφα."
+
+#: src/app/SavesView.cpp
+msgid "Saves: "
+msgstr "Αποθηκεύσεις: "
+
+#: src/app/SavesView.cpp
+msgid "Reading the saves..."
+msgstr "Διάβασμα των αποθηκεύσεων..."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Profile {0}"
+msgstr "Προφίλ {0}"
+
+#: src/app/SavesView.cpp
+msgid "1 save"
+msgstr "1 αποθήκευση"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "{0} saves"
+msgstr "{0} αποθηκεύσεις"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "last saved {0}"
+msgstr "τελευταία αποθήκευση {0}"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Saves ({0})"
+msgstr "Αποθηκεύσεις ({0})"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Backups ({0})"
+msgstr "Αντίγραφα ({0})"
+
+#: src/app/SavesView.cpp
+msgid "Backups"
+msgstr "Αντίγραφα"
+
+#: src/app/SavesView.cpp
+msgid "No saves of this game in this profile yet. They show here once the game has saved, or after you import one."
+msgstr "Δεν υπάρχουν ακόμα αποθηκεύσεις αυτού του παιχνιδιού σε αυτό το προφίλ. Εμφανίζονται εδώ μόλις το παιχνίδι αποθηκεύσει, ή αφού εισαγάγετε μία."
+
+#: src/app/SavesView.cpp
+msgid "Zips of all of this game's saves and trophies: made by Back up now, and before anything here replaces or deletes a save. Restoring one keeps what there is now in a new backup first."
+msgstr "Αρχεία zip με όλες τις αποθηκεύσεις και τα τρόπαια του παιχνιδιού: τα φτιάχνει το «Αντίγραφο τώρα», και γίνονται πριν από κάθε αντικατάσταση ή διαγραφή αποθήκευσης εδώ. Η επαναφορά ενός φυλάει πρώτα ό,τι υπάρχει τώρα σε νέο αντίγραφο."
+
+#: src/app/SavesView.cpp
+msgid "before a sync"
+msgstr "πριν από συγχρονισμό"
+
+#: src/app/SavesView.cpp
+msgid "from the sync folder"
+msgstr "από τον φάκελο συγχρονισμού"
+
+#: src/app/SavesView.cpp
+msgid "While a game runs its saves are with it: these wait until it closes."
+msgstr "Όσο τρέχει ένα παιχνίδι, οι αποθηκεύσεις του είναι μαζί του: αυτά περιμένουν μέχρι να κλείσει."
+
+#: src/app/SavesView.cpp
+msgid "Import a save..."
+msgstr "Εισαγωγή αποθήκευσης..."
+
+#: src/app/SavesView.cpp
+msgid "A save of this game exported with Export..., from this PC or another"
+msgstr "Μια αποθήκευση αυτού του παιχνιδιού που εξήχθη με την «Εξαγωγή...», από αυτόν ή άλλον υπολογιστή"
+
+#: src/app/SavesView.cpp
+msgid "Open a game to see its saves one by one: copy one to another profile, export it, import one, delete one, or put a backup back."
+msgstr "Ανοίξτε ένα παιχνίδι για να δείτε τις αποθηκεύσεις του μία προς μία: αντιγραφή σε άλλο προφίλ, εξαγωγή, εισαγωγή, διαγραφή ή επαναφορά ενός αντιγράφου."
+
+#: src/app/SavesView.cpp
+msgid "no backups"
+msgstr "κανένα αντίγραφο"
+
+#: src/app/SavesView.cpp
+msgid "1 backup"
+msgstr "1 αντίγραφο"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "{0} backups"
+msgstr "{0} αντίγραφα"
+
+#: src/app/SavesView.cpp
+msgid "Never backed up: Back up now in its saves window, or Back up to a zip below"
+msgstr "Χωρίς αντίγραφο ποτέ: «Αντίγραφο τώρα» στο παράθυρο αποθηκεύσεών του, ή «Αντίγραφο σε zip...» παρακάτω"
+
+#: src/app/SettingsView.cpp
+msgid "Every game's saves"
+msgstr "Οι αποθηκεύσεις κάθε παιχνιδιού"

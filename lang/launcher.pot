@@ -126,7 +126,7 @@ msgstr ""
 msgid "Every game uses AnyPS5's built-in keys again (games with their own controls keep them)"
 msgstr ""
 
-#: src/app/ControlsView.cpp src/app/GameOverlayView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SettingsView.cpp src/app/VersionsView.cpp
+#: src/app/ControlsView.cpp src/app/GameOverlayView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/SettingsView.cpp src/app/VersionsView.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -220,7 +220,7 @@ msgstr ""
 msgid "total "
 msgstr ""
 
-#: src/app/GameOverlayView.cpp src/app/ScreenshotsView.cpp
+#: src/app/GameOverlayView.cpp src/app/SavesView.cpp src/app/ScreenshotsView.cpp
 msgid "Open"
 msgstr ""
 
@@ -543,15 +543,15 @@ msgstr ""
 msgid "Saves and trophies"
 msgstr ""
 
-#: src/app/GameSettingsView.cpp
+#: src/app/GameSettingsView.cpp src/app/SavesView.cpp
 msgid "Back up now"
 msgstr ""
 
-#: src/app/GameSettingsView.cpp
+#: src/app/GameSettingsView.cpp src/app/SavesView.cpp
 msgid "Open backups folder"
 msgstr ""
 
-#: src/app/GameSettingsView.cpp src/app/LauncherApp.cpp
+#: src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SavesView.cpp
 msgid "Refresh"
 msgstr ""
 
@@ -559,20 +559,20 @@ msgstr ""
 msgid "Looking for backups..."
 msgstr ""
 
-#: src/app/GameSettingsView.cpp
+#: src/app/GameSettingsView.cpp src/app/SavesView.cpp
 msgid "No backups yet."
 msgstr ""
 
-#: src/app/GameSettingsView.cpp src/app/LauncherApp.cpp
+#: src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SavesView.cpp
 msgid "Restore"
 msgstr ""
 
 #, c-format
-#: src/app/GameSettingsView.cpp
+#: src/app/GameSettingsView.cpp src/app/SavesView.cpp
 msgid "Put the saves and trophies of %s back?"
 msgstr ""
 
-#: src/app/GameSettingsView.cpp
+#: src/app/GameSettingsView.cpp src/app/SavesView.cpp
 msgid "What the profile has now is backed up first."
 msgstr ""
 
@@ -584,7 +584,7 @@ msgstr ""
 msgid "One file with this game's settings and its own controls, to keep or give to someone."
 msgstr ""
 
-#: src/app/GameSettingsView.cpp
+#: src/app/GameSettingsView.cpp src/app/SavesView.cpp
 msgid "Export..."
 msgstr ""
 
@@ -866,7 +866,7 @@ msgstr ""
 msgid "All profiles ("
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/SavesView.cpp
 msgid "Counting..."
 msgstr ""
 
@@ -874,16 +874,16 @@ msgstr ""
 msgid "No profile has saves yet"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/SavesView.cpp
 msgid "This profile has no saves yet"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/SavesView.cpp
 msgid "1 game"
 msgstr ""
 
 #. {0}, {1}... are filled in by the launcher; keep them, in any order.
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/SavesView.cpp
 msgid "{0} games"
 msgstr ""
 
@@ -936,7 +936,7 @@ msgstr ""
 msgid "all profiles"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/SavesView.cpp
 msgid "Zip archive"
 msgstr ""
 
@@ -1787,6 +1787,14 @@ msgstr ""
 msgid "How the game runs"
 msgstr ""
 
+#: src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SavesView.cpp
+msgid "Saves"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Copy, export, back up"
+msgstr ""
+
 #: src/app/LauncherApp.cpp
 msgid "Launcher updated"
 msgstr ""
@@ -2133,6 +2141,18 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Game settings..."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Saves..."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "The saves of profile "
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid " one by one, and their backups"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2532,7 +2552,7 @@ msgstr ""
 msgid "Its saves, trophies, controls and screenshots are deleted for good."
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/ScreenshotsView.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
+#: src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/ScreenshotsView.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
 msgid "Delete"
 msgstr ""
 
@@ -2625,11 +2645,7 @@ msgid "Keys for every game of this profile, and the pads the launcher sees."
 msgstr ""
 
 #: src/app/LauncherApp.hpp
-msgid "Saves"
-msgstr ""
-
-#: src/app/LauncherApp.hpp
-msgid "Keep saves and trophies the same on your other PCs."
+msgid "Every game's saves, keeping them the same on your other PCs, and backups."
 msgstr ""
 
 #: src/app/LauncherApp.hpp
@@ -2741,6 +2757,185 @@ msgstr ""
 #, c-format
 #: src/app/Main.cpp
 msgid "SDL_CreateRenderer failed: %s"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Memory save {0}"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Delete save: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Deleted {0}; to put it back, restore {1} under Backups"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Copy save: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Copied {0} to profile {1}"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "; the save it had is kept in {0}"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Export save: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "{0} is in {1}"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Import save: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Imported {0}"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "; the saves you had are kept in {0}"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Copy to..."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "the game keeps a backup"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Folder {0}, {1} files"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "There is no other profile. Make one with the profile menu at the top right."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Copy this save to profile:"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "A save of the same name there is kept in that profile's backups first."
+msgstr ""
+
+#, c-format
+#: src/app/SavesView.cpp
+msgid "Delete %s?"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "All of this game's saves and trophies are zipped into its backups first, so you can put it back from Backups."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Saves: "
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Reading the saves..."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Profile {0}"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "1 save"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "{0} saves"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "last saved {0}"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Saves ({0})"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "Backups ({0})"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Backups"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "No saves of this game in this profile yet. They show here once the game has saved, or after you import one."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Zips of all of this game's saves and trophies: made by Back up now, and before anything here replaces or deletes a save. Restoring one keeps what there is now in a new backup first."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "before a sync"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "from the sync folder"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "While a game runs its saves are with it: these wait until it closes."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Import a save..."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "A save of this game exported with Export..., from this PC or another"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Open saves folder"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Open a game to see its saves one by one: copy one to another profile, export it, import one, delete one, or put a backup back."
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "no backups"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "1 backup"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SavesView.cpp
+msgid "{0} backups"
+msgstr ""
+
+#: src/app/SavesView.cpp
+msgid "Never backed up: Back up now in its saves window, or Back up to a zip below"
 msgstr ""
 
 #: src/app/ScreenshotsView.cpp
@@ -3062,6 +3257,10 @@ msgstr ""
 
 #: src/app/SettingsView.cpp
 msgid "Pads the launcher sees now. Games read them through AnyPS5; the launcher can be used with one too (✕ plays, △ opens a game's actions)."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Every game's saves"
 msgstr ""
 
 #: src/app/SettingsView.cpp

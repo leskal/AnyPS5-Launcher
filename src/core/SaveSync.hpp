@@ -12,7 +12,7 @@ namespace launcher {
 
 // Keeps a game's saves and trophies the same on several PCs through a folder
 // they all see (OneDrive, Dropbox, a USB stick, a network share):
-//   <sync folder>/<profile>/<serial>/_sd, _sd_mem, _trophy
+//   <sync folder>/<profile>/<serial>/_sd, _sd_mem, _sd_backup, _trophy
 // The newest side wins, judged by the newest file in each. Whatever is about
 // to be replaced is zipped into the profile's save backups first, so nothing
 // is lost when two PCs played without syncing in between.

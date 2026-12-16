@@ -182,6 +182,7 @@ void LauncherApp::DrawPadTest(SDL_Gamepad* pad) {
 void LauncherApp::OpenSettings() {
     draft_ = settings_;
     draftProfile_ = profileSettings_;
+    savedGames_.reset();  // counted again: a run may have saved
     saveError_.clear();
     openSettings_ = true;
 }
@@ -638,6 +639,8 @@ void LauncherApp::DrawSettingsPage(float width) {
         });
         break;
     case SettingsPage::Saves:
+        GroupLabel(T("Every game's saves"));
+        DrawSavedGamesCard();
         CardBlock("sync", [&](float inner) {
             ImGui::TextUnformatted(T("Save sync"));
             ImGui::TextColored(Dim, "%s",
@@ -804,6 +807,7 @@ void LauncherApp::DrawSettings() {
     }
     ImGui::EndGroup();
     if (controlsScope_ == 1) DrawControls();
+    if (savesInSettings_) DrawSaves();
     // Opened from the Games page: on top of Settings, so the unsaved changes stay.
     if (versionsInSettings_) {
         DrawVersions();

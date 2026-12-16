@@ -32,8 +32,11 @@ std::optional<std::filesystem::file_time_type> Newest(const Roots& roots) {
     return newest;
 }
 
-Roots RemoteRoots(const std::filesystem::path& folder) {
-    return {{"_sd", folder / "_sd"}, {"_sd_mem", folder / "_sd_mem"}, {"_trophy", folder / "_trophy"}};
+// The same folders as SaveRoots, in the same order: <sync folder>/<profile>/<serial>/<name>.
+Roots RemoteRoots(const Layout& layout, std::string_view serial, const std::filesystem::path& folder) {
+    Roots roots;
+    for (const auto& [name, local] : SaveRoots(layout, serial)) roots.emplace_back(name, folder / name);
+    return roots;
 }
 
 // Copies the files under each root of from into the same root of to, keeping
@@ -78,7 +81,7 @@ std::filesystem::path SyncFolderFor(const std::filesystem::path& syncRoot, const
 
 SyncResult PullSaves(const Layout& layout, std::string_view serial, const std::filesystem::path& syncRoot, JobControl& control) {
     SyncResult result;
-    const auto remote = RemoteRoots(SyncFolderFor(syncRoot, layout, serial));
+    const auto remote = RemoteRoots(layout, serial, SyncFolderFor(syncRoot, layout, serial));
     const auto local = SaveRoots(layout, serial);
     const auto remoteTime = Newest(remote);
     if (!remoteTime) return result;  // nothing synced yet
@@ -92,7 +95,7 @@ SyncResult PullSaves(const Layout& layout, std::string_view serial, const std::f
 
 SyncResult PushSaves(const Layout& layout, std::string_view serial, const std::filesystem::path& syncRoot, JobControl& control) {
     SyncResult result;
-    const auto remote = RemoteRoots(SyncFolderFor(syncRoot, layout, serial));
+    const auto remote = RemoteRoots(layout, serial, SyncFolderFor(syncRoot, layout, serial));
     const auto local = SaveRoots(layout, serial);
     const auto localTime = Newest(local);
     if (!localTime) return result;  // nothing to share

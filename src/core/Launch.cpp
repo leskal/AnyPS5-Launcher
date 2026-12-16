@@ -68,15 +68,17 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     }
 
     // The converted exe makes its own folder the current one at start, and AnyPS5
-    // keeps saves, trophies, data and download0 there, and the game's devlog and
-    // temp0. They are moved in for the run and moved back by FinishRun; devlog
-    // starts empty and its files are added to the logs' one afterwards.
+    // keeps saves (and the game's own backups of them), trophies, data and download0
+    // there, and the game's devlog and temp0. They are moved in for the run and moved
+    // back by FinishRun; devlog starts empty and its files are added to the logs' one
+    // afterwards.
     PutAwayRunFolders(install, layout, serial);
     std::vector<SessionItem> items{{"_sd", saves / "_sd"},
                                    {"_sd_mem", saves / "_sd_mem"},
                                    {"_trophy", layout.Trophies(serial)},
                                    {"data", data / "data"},
                                    {"download0", data / "download0"}};
+    for (auto& item : SaveRunFolders(layout, serial)) items.push_back(std::move(item));
     for (auto& item : GameRunFolders(layout, serial)) items.push_back(std::move(item));
     MoveInSession(install, items);
 
@@ -112,11 +114,21 @@ std::vector<SessionItem> GameRunFolders(const Layout& layout, std::string_view s
     return {{"temp0", layout.GameData(serial) / "temp0"}, {"devlog", layout.Logs(serial) / "devlog", true}};
 }
 
+std::vector<SessionItem> SaveRunFolders(const Layout& layout, std::string_view serial) {
+    std::vector<SessionItem> items;
+    for (const char* name : {"_sd_backup", "_sd_transaction", "_sd_backup_tmp", "_sd_backup_old", "_sd_restore_tmp", "_sd_restore_old"}) {
+        items.push_back({name, layout.Saves(serial) / name, false, true});
+    }
+    return items;
+}
+
 std::vector<std::string> PutAwayRunFolders(const std::filesystem::path& home, const Layout& layout, std::string_view serial) {
     std::vector<std::string> moved;
     if (home.empty() || HasSession(home)) return moved;
     std::error_code error;
-    for (const auto& item : GameRunFolders(layout, serial)) {
+    auto items = GameRunFolders(layout, serial);
+    for (auto& item : SaveRunFolders(layout, serial)) items.push_back(std::move(item));
+    for (const auto& item : items) {
         const auto here = home / FromUtf8(item.name);
         if (!std::filesystem::is_directory(std::filesystem::symlink_status(here, error))) continue;
         if (item.collect) {

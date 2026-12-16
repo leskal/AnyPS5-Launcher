@@ -320,7 +320,7 @@ inline bool ChipButton(const char* label, ChipIcon icon, ImVec4 tint) {
 enum class TopIcon { Rescan, Settings, Grid, Home, Package, Tv };
 
 // The small icons of the details panel and the home view's cards.
-enum class DetailGlyph { Trophy, Picture, Pad, Sliders };
+enum class DetailGlyph { Trophy, Picture, Pad, Sliders, Save };
 
 // The icons of the game menu's rows.
 enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore, Check, None };

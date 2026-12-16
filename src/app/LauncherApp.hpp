@@ -60,6 +60,7 @@
 #include "core/Profiles.hpp"
 #include "core/LaunchLinks.hpp"
 #include "core/SaveBackup.hpp"
+#include "core/SaveSlots.hpp"
 #include "core/SaveSync.hpp"
 #include "core/SelfUpdate.hpp"
 #include "core/Scanner.hpp"
@@ -129,6 +130,23 @@ struct GameFacts {
     std::string cacheSize;  // empty when there's no cache
     bool hasSaves = false;
     std::vector<SaveBackup> backups;
+};
+
+// One game's saves and backups for the saves window, read in the background, with
+// the pictures the saves carry.
+struct SavesLoad {
+    std::string serial;
+    std::string profile;
+    std::vector<SaveSlot> slots;
+    std::vector<SaveBackup> backups;
+    std::map<std::filesystem::path, std::vector<std::uint8_t>> icons;
+    std::string error;
+};
+
+// Every game the profile has saves of, for Settings > Saves.
+struct SavedGamesLoad {
+    std::string profile;
+    std::vector<SavedGame> games;
 };
 
 // A game's trophies as read in the background; set is empty when it has none.
@@ -668,6 +686,41 @@ private:
 
     void DrawScreenshots();
 
+    // ---- saves ---------------------------------------------------------------------
+
+    // A save's name as the game gave it, else its folder's.
+    static std::string SaveLabel(const SaveSlot& slot);
+
+    // The game's name from the library, else the title ID.
+    std::string GameNameOf(const std::string& serial) const;
+
+    // The saves window of one game (SavesView.cpp).
+    void OpenSaves(const std::string& serial, const std::string& name);
+
+    // Reads the open window's saves again, off the window's thread.
+    void RefreshSaves();
+
+    void StartSavesLoad();
+
+    // Takes what the background reads found, and the files picked for Export and Import.
+    void TakeSavesLoads();
+
+    void StartDeleteSave(const SaveSlot& slot);
+
+    void StartCopySave(const SaveSlot& slot, const std::string& profile);
+
+    void StartExportSave(const SaveSlot& slot, const std::filesystem::path& target);
+
+    void StartImportSave(const std::filesystem::path& zip);
+
+    // One save: its picture, names and facts, and Copy to, Export and Delete.
+    void DrawSaveRow(const SaveSlot& slot, float width, bool blocked);
+
+    void DrawSaves();
+
+    // Settings > Saves: every game the profile has saves of, each opening its window.
+    void DrawSavedGamesCard();
+
     // "Starting <game>" until its window shows (or 25 s, where the window can't be found).
     void DrawLaunchScreen();
 
@@ -891,7 +944,7 @@ private:
         {SettingsPage::Games, N("Games"), N("How games are converted, and what the launcher looks up about them.")},
         {SettingsPage::Appearance, N("Appearance"), N("How the launcher looks. A theme shows at once; Save keeps it.")},
         {SettingsPage::Controls, N("Controls"), N("Keys for every game of this profile, and the pads the launcher sees.")},
-        {SettingsPage::Saves, N("Saves"), N("Keep saves and trophies the same on your other PCs.")},
+        {SettingsPage::Saves, N("Saves"), N("Every game's saves, keeping them the same on your other PCs, and backups.")},
         {SettingsPage::Playing, N("While playing"), N("What the launcher does while a game runs.")},
         {SettingsPage::Launcher, N("About"), N("This launcher's version and its updates.")},
     };
@@ -1131,6 +1184,20 @@ private:
     bool factsReady_ = false;
     bool factsWanted_ = false;
     Background<GameFacts> factsLoader_;
+    // Saves window.
+    bool openSaves_ = false;
+    bool savesInSettings_ = false;  // opened from Settings, so drawn over it
+    std::string savesSerial_;
+    std::string savesName_;
+    int savesTab_ = 0;  // 0 the saves, 1 the backups
+    bool savesWanted_ = false;
+    Background<SavesLoad> savesLoader_;
+    std::optional<SavesLoad> savesList_;
+    std::optional<SaveSlot> saveExporting_;  // the save Export writes
+    std::string saveExportPick_;             // where it goes
+    std::string saveImportPick_;             // the zip Import reads
+    Background<SavedGamesLoad> savedGamesLoader_;
+    std::optional<SavedGamesLoad> savedGames_;
     std::string exportPick_;
     std::string backupPick_;          // where Back up to a zip writes
     std::string restorePick_;         // the zip Restore reads

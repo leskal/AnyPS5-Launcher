@@ -28,6 +28,7 @@ struct RunPlan {
 // the game's folder, and describes how to start the game:
 //   profiles/<profile>/saves/<serial>/_sd      -> <game>/_sd
 //   profiles/<profile>/saves/<serial>/_sd_mem  -> <game>/_sd_mem
+//   profiles/<profile>/saves/<serial>/_sd_backup, _sd_transaction, ... -> <game>/... (when there)
 //   profiles/<profile>/_trophy/<serial>        -> <game>/_trophy
 //   games/<serial>/data, download0             -> <game>/data, download0
 //   games/<serial>/temp0                       -> <game>/temp0
@@ -43,9 +44,18 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
 // is left beside the exe.
 std::vector<SessionItem> GameRunFolders(const Layout& layout, std::string_view serial);
 
+// The folders AnyPS5 makes now and then beside the exe for the profile's saves:
+// _sd_backup (the game's own backups of its saves), _sd_transaction (a save being
+// written, to finish after a crash) and the short-lived _sd_backup_tmp, _sd_backup_old,
+// _sd_restore_tmp and _sd_restore_old. Kept in profiles/<profile>/saves/<serial> with
+// _sd and _sd_mem; optional items, so nothing is made for a game that never needs them.
+std::vector<SessionItem> SaveRunFolders(const Layout& layout, std::string_view serial);
+
 // devlog and temp0 that a run left beside the exe before the launcher kept them
 // (0.2.x and older) are moved to where they are kept now: devlog's files are added
 // to the logs' devlog; temp0 only when nothing is there yet, otherwise it's left.
+// The same for the SaveRunFolders that older launchers left there: they
+// go to the profile that plays now, the best guess of whose they are.
 // Nothing happens while a session is open. Returns the names it moved.
 std::vector<std::string> PutAwayRunFolders(const std::filesystem::path& home, const Layout& layout, std::string_view serial);
 

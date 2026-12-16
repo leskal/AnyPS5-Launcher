@@ -24,6 +24,7 @@
 #include "core/Session.hpp"
 #include "core/Modules.hpp"
 #include "core/Profiles.hpp"
+#include "core/SaveBackup.hpp"
 #include "core/Unwrap.hpp"
 #include "core/Utf8.hpp"
 #include "core/ZipStore.hpp"
@@ -962,6 +963,52 @@ TEST(DevlogAndTemp0AreNotLeftBesideTheGame) {
     CHECK_THROWS(PrepareRun(fixture.Scan(), layout, {}, nullptr));
     CHECK(!HasSession(parent));
     CHECK_EQ(ReadText(devlog / "app" / "other.log"), std::string("x"));
+}
+
+// AnyPS5 keeps a game's own backups of its saves in _sd_backup beside the exe, and a
+// save being written in _sd_transaction: they belong to the profile like _sd.
+TEST(TheGamesOwnSaveBackupsStayWithTheProfile) {
+    InstallFixture fixture;
+    const auto home = fixture.WriteConvertedGame("PPSA00106");
+    FakeRelinker relinker;
+    fixture.Install(fixture.Scan(), relinker);
+    const auto game = fixture.Scan();
+    auto layout = fixture.layout;
+    const auto saves = layout.Saves("PPSA00106");
+
+    // Nothing is made for them while the game hasn't made them.
+    const auto first = PrepareRun(game, layout, {}, nullptr);
+    CHECK(!std::filesystem::exists(home / "_sd_backup"));
+    fixture::WriteFolder(home, {{"_sd_backup/SAVE0/save/data", fixture::Bytes("backup")}, {"_sd_transaction/publication.lock", fixture::Bytes("")}});
+    FinishRun(first);
+    CHECK(!std::filesystem::exists(home / "_sd_backup"));
+    CHECK(!std::filesystem::exists(home / "_sd_transaction"));
+    CHECK_EQ(ReadText(saves / "_sd_backup" / "SAVE0" / "save" / "data"), std::string("backup"));
+    CHECK(std::filesystem::exists(saves / "_sd_transaction" / "publication.lock"));
+    CHECK(!std::filesystem::exists(saves / "_sd_backup_tmp"));
+
+    // Another profile doesn't see them; the first gets them back.
+    layout.profile = "Second";
+    const auto second = PrepareRun(game, layout, {}, nullptr);
+    CHECK(!std::filesystem::exists(home / "_sd_backup"));
+    FinishRun(second);
+    layout.profile = fixture.layout.profile;
+    const auto third = PrepareRun(game, layout, {}, nullptr);
+    CHECK_EQ(ReadText(home / "_sd_backup" / "SAVE0" / "save" / "data"), std::string("backup"));
+    CHECK(!std::filesystem::exists(saves / "_sd_backup"));
+    FinishRun(third);
+    // Kept with the saves in their backups too.
+    JobControl control;
+    const auto zip = BackUpSaves(layout, "PPSA00106", control);
+    CHECK(ZipReader(zip).Find("_sd_backup/SAVE0/save/data") != nullptr);
+
+    // Left beside the exe by an older launcher: the profile that plays next takes it.
+    std::filesystem::remove_all(saves / "_sd_backup");
+    fixture::WriteFolder(home, {{"_sd_backup/SAVE1/save/data", fixture::Bytes("old")}});
+    const auto fourth = PrepareRun(game, layout, {}, nullptr);
+    FinishRun(fourth);
+    CHECK_EQ(ReadText(saves / "_sd_backup" / "SAVE1" / "save" / "data"), std::string("old"));
+    CHECK(!std::filesystem::exists(home / "_sd_backup"));
 }
 
 // MergeTree adds a folder's files to another, the newer file winning, and deletes the source.

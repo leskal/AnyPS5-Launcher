@@ -49,6 +49,7 @@ add_library(launcher_core STATIC
     src/core/GameCheck.cpp
     src/core/Profiles.cpp
     src/core/SaveBackup.cpp
+    src/core/SaveSlots.cpp
     src/core/SaveSync.cpp
     src/core/SelfUpdate.cpp
     src/core/Scanner.cpp
@@ -92,6 +93,7 @@ if(LAUNCHER_BUILD_APP)
         src/app/LauncherApp.cpp
         src/app/ControlsView.cpp
         src/app/GameSettingsView.cpp
+        src/app/SavesView.cpp
         src/app/ScreenshotsView.cpp
         src/app/LogViewerView.cpp
         src/app/SettingsView.cpp
@@ -166,6 +168,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/LogViewTests.cpp
         tests/PkgTests.cpp
         tests/GameCheckTests.cpp
+        tests/SaveSlotsTests.cpp
         tests/ScannerTests.cpp
         tests/SettingsTests.cpp
         tests/UnwrapTests.cpp

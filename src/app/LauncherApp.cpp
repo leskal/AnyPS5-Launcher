@@ -189,6 +189,7 @@ void LauncherApp::Frame() {
         factsReady_ = true;
     }
     StartGameFacts();
+    TakeSavesLoads();
     if (auto load = artLoader_.Take()) art_[load->key] = std::move(load->png);
     StartGameLoads();
     if (auto lookup = onlineLoader_.Take()) {
@@ -238,6 +239,9 @@ void LauncherApp::Frame() {
             }
             restoreDone_ = false;
         }
+        // A task may have changed the saves that the saves window or Settings shows.
+        if (!savesSerial_.empty()) RefreshSaves();
+        savedGames_.reset();
         if (checkResult_) {
             if (outcome->succeeded && *checkResult_) {
                 filesCheck_ = std::move(**checkResult_);
@@ -316,6 +320,7 @@ void LauncherApp::Frame() {
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !session_) OpenSettings();
     DrawGameSettings();
     DrawScreenshots();
+    if (!savesInSettings_) DrawSaves();  // opened from Settings, it is drawn over Settings
     DrawLogViewer();
     DrawLaunchScreen();
     DrawMissingRelinker();
@@ -2584,11 +2589,12 @@ void LauncherApp::DrawHome() {
         // Activity cards along the bottom, like the console's.
         // As tall as fits below the status. Where even the smallest doesn't fit (a short
         // window, a long status), they are left out rather than scrolled to: the "..."
-        // menu has the same four.
+        // menu has the same five.
         const float roomBelow = size.y - ImGui::GetCursorPosY() - 16.0f * s - 20.0f * s;
         const float cardHeight = std::clamp(std::min(size.y * 0.2f, roomBelow), 80.0f * s, 140.0f * s);
-        const float cardWidth = std::max(cardHeight * 1.75f, 220.0f * s);
         const float cardGap = 14.0f * s;
+        // Five side by side: narrower in a narrow window.
+        const float cardWidth = std::min(std::max(cardHeight * 1.75f, 220.0f * s), (size.x - left - 16.0f * s - cardGap * 4.0f) / 5.0f);
         const float bottom = size.y - cardHeight - 20.0f * s;
         const bool cardsFit = roomBelow >= 80.0f * s;
         if (cardsFit) {
@@ -2612,6 +2618,8 @@ void LauncherApp::DrawHome() {
             if (HomeCard(T("Controls"), T("Keys and pad"), DetailGlyph::Pad, ImVec2(cardWidth, cardHeight))) OpenControls(*selected);
             ImGui::SameLine(0, cardGap);
             if (HomeCard(T("Game settings"), T("How the game runs"), DetailGlyph::Sliders, ImVec2(cardWidth, cardHeight))) OpenGameSettings(*selected);
+            ImGui::SameLine(0, cardGap);
+            if (HomeCard(T("Saves"), T("Copy, export, back up"), DetailGlyph::Save, ImVec2(cardWidth, cardHeight))) OpenSaves(selected->metadata.titleId, selected->metadata.name);
         }
     }
     // Nothing (the pad moving to a card, a long name) scrolls it either.
@@ -3472,7 +3480,7 @@ void LauncherApp::DrawDetailsBody(const GameEntry& game) {
         ImGui::PopTextWrapPos();
     }
 
-    // Four tiles, each with its icon.
+    // Five tiles, each with its icon: two rows of two, and Saves across.
     const float half = (full - style.ItemSpacing.x) * 0.5f;
     const float tile = ImGui::GetFrameHeight() * 1.25f;
     if (ActionTile(T("Trophies"), DetailGlyph::Trophy, ImVec2(half, tile))) OpenTrophies();
@@ -3481,6 +3489,7 @@ void LauncherApp::DrawDetailsBody(const GameEntry& game) {
     if (ActionTile(T("Controls"), DetailGlyph::Pad, ImVec2(half, tile))) OpenControls(game);
     ImGui::SameLine();
     if (ActionTile(T("Game settings"), DetailGlyph::Sliders, ImVec2(half, tile))) OpenGameSettings(game);
+    if (ActionTile(T("Saves"), DetailGlyph::Save, ImVec2(full, tile))) OpenSaves(game.metadata.titleId, game.metadata.name);
     ImGui::Dummy(ImVec2(0, 6.0f * scale_));
 
     // The facts, each group in its own card.
@@ -3530,6 +3539,16 @@ void LauncherApp::DrawDetailGlyph(ImDrawList* draw, DetailGlyph glyph, ImVec2 c,
         draw->AddLine(ImVec2(c.x - u * 0.42f, c.y - u * 0.2f), ImVec2(c.x - u * 0.42f, c.y + u * 0.2f), ink, line);
         draw->AddCircleFilled(ImVec2(c.x + u * 0.35f, c.y + u * 0.08f), u * 0.1f, ink);
         draw->AddCircleFilled(ImVec2(c.x + u * 0.58f, c.y - u * 0.12f), u * 0.1f, ink);
+        break;
+    case DetailGlyph::Save:
+        // A floppy disk: its body with a cut corner, the shutter at the top, the label below.
+        {
+            const ImVec2 body[5] = {ImVec2(c.x - u * 0.8f, c.y - u * 0.8f), ImVec2(c.x + u * 0.5f, c.y - u * 0.8f), ImVec2(c.x + u * 0.8f, c.y - u * 0.5f),
+                                    ImVec2(c.x + u * 0.8f, c.y + u * 0.8f), ImVec2(c.x - u * 0.8f, c.y + u * 0.8f)};
+            draw->AddPolyline(body, 5, ink, ImDrawFlags_Closed, line);
+            draw->AddRectFilled(ImVec2(c.x - u * 0.4f, c.y - u * 0.8f), ImVec2(c.x + u * 0.3f, c.y - u * 0.3f), ink, 1.0f * s);
+            draw->AddRect(ImVec2(c.x - u * 0.5f, c.y + u * 0.1f), ImVec2(c.x + u * 0.5f, c.y + u * 0.8f), ink, 1.5f * s, 0, line);
+        }
         break;
     case DetailGlyph::Sliders:
         // Three lines with a knob each.
@@ -3929,6 +3948,7 @@ void LauncherApp::DrawActionItems(const GameEntry& game) {
     if (MenuRow(T("Screenshots..."), MenuGlyph::Picture)) OpenScreenshots(game);
     if (MenuRow(T("Controls..."), MenuGlyph::Pad)) OpenControls(game);
     if (MenuRow(T("Game settings..."), MenuGlyph::Sliders)) OpenGameSettings(game);
+    if (MenuRow(T("Saves..."), MenuGlyph::Save, "", T("The saves of profile ") + layout_.profile + T(" one by one, and their backups"))) OpenSaves(serial, game.metadata.name);
     MenuDivider();
     {
         const auto home = HomeFor(game);
