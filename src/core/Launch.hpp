@@ -17,6 +17,7 @@ namespace launcher {
 
 struct RunPlan {
     std::filesystem::path executable;
+    std::vector<std::string> arguments;  // after the exe's own name
     std::filesystem::path workingDirectory;
     std::filesystem::path logFile;
     std::filesystem::path reportSource;
@@ -37,6 +38,12 @@ struct RunPlan {
 // empty beside the exe and its files are added to the logs' devlog after the run.
 // The game's own settings come last, so they win over the profile's language.
 RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSettings& profile, const TitleEntry* title, const GameSettings& settings = {});
+
+// Adds the launch options: every game's variables, then the game's own (a name
+// set twice keeps the game's value), over what PrepareRun set, except the variables
+// the launcher keeps for itself. The arguments are every game's followed by the
+// game's own, or, for one start with "Play with options...", thisTime instead of both.
+void AddLaunchOptions(RunPlan& plan, const LaunchOptions& everyGame, const LaunchOptions& game, const std::string* thisTime = nullptr);
 
 // The folders AnyPS5 makes beside the exe for the game itself rather than for a
 // profile: devlog (the game's /devlog/app, collected after each run) and temp0 (its

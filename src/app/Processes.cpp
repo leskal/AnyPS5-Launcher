@@ -61,7 +61,8 @@ int RunToFile(const std::vector<std::string>& arguments, const std::filesystem::
 }
 
 GameSession::GameSession(std::string titleId, std::string name, RunPlan plan) : titleId_(std::move(titleId)), name_(std::move(name)), plan_(std::move(plan)) {
-    const std::vector<std::string> arguments{ToUtf8(plan_.executable)};
+    std::vector<std::string> arguments{ToUtf8(plan_.executable)};
+    arguments.insert(arguments.end(), plan_.arguments.begin(), plan_.arguments.end());
     Arguments argv(arguments);
     SDL_Environment* environment = SDL_CreateEnvironment(true);
     if (environment == nullptr) throw std::runtime_error(std::string("cannot prepare the environment: ") + SDL_GetError());

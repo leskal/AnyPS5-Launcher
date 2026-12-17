@@ -319,7 +319,14 @@ private:
     void StartRemoveInstall(const GameEntry& game);
 
     // Starts a game; with save sync on, newer saves from the sync folder come in first.
-    void Play(const GameEntry& game);
+    // thisTime: the arguments for this start only ("Play with options..."), instead of the saved ones.
+    void Play(const GameEntry& game, std::optional<std::string> thisTime = std::nullopt);
+    void OpenPlayWithOptions(const GameEntry& game);
+    void DrawPlayWithOptions();
+    // The arguments and variables fields of Settings > While playing and Game settings.
+    void LaunchArgumentsField(const char* id, std::string& arguments, float width);
+    void LaunchVariablesField(const char* id, LaunchVariables& variables, float width);
+    static std::string VariableProblemText(const VariableCheck& check);
 
     void StartGame(const GameEntry& game);
 
@@ -945,7 +952,7 @@ private:
         {SettingsPage::Appearance, N("Appearance"), N("How the launcher looks. A theme shows at once; Save keeps it.")},
         {SettingsPage::Controls, N("Controls"), N("Keys for every game of this profile, and the pads the launcher sees.")},
         {SettingsPage::Saves, N("Saves"), N("Every game's saves, keeping them the same on your other PCs, and backups.")},
-        {SettingsPage::Playing, N("While playing"), N("What the launcher does while a game runs.")},
+        {SettingsPage::Playing, N("While playing"), N("What the launcher does while a game runs, and what every game starts with.")},
         {SettingsPage::Launcher, N("About"), N("This launcher's version and its updates.")},
     };
 
@@ -1138,6 +1145,11 @@ private:
     mutable std::map<std::string, AnyPS5State> pinnedStates_;  // versions games are pinned to, by id
     std::vector<std::string> reinstallQueue_;                  // game locations, installed one after another
     std::string pendingPlay_;                                  // a game waiting for its saves to sync
+    std::optional<std::string> playArguments_;                // "Play with options...": the arguments of the start that is coming
+    std::string playWithLocation_;                             // the game "Play with options..." is open for
+    std::string playWithName_;
+    std::string playWithArguments_;
+    bool openPlayWith_ = false;
     std::optional<LaunchRequest> pendingRequest_;              // from a link, handled once the games are scanned
     Background<ReleaseList> anyps5Releases_;  // checked at start (see CheckAnyPS5Update)
     std::optional<ReleaseList> anyps5Latest_;

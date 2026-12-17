@@ -8,6 +8,8 @@
 #include "core/Diagnosis.hpp"
 #include "core/FileOps.hpp"
 #include "core/GameSettings.hpp"
+#include "core/Launch.hpp"
+#include "core/LaunchOptions.hpp"
 #include "core/Job.hpp"
 #include "core/SaveBackup.hpp"
 
@@ -73,6 +75,71 @@ TEST(GameSettingsBecomeEnvironment) {
     CHECK(launcher::ValidFpsLimit("30"));
     CHECK(!launcher::ValidFpsLimit("30.1234"));
     CHECK(!launcher::ValidSharpness("2.5"));
+}
+
+TEST(SplitsLaunchArguments) {
+    using List = std::vector<std::string>;
+    CHECK(launcher::SplitArguments("") == List{});
+    CHECK(launcher::SplitArguments("  -a   --b=1\t-c ") == (List{"-a", "--b=1", "-c"}));
+    CHECK(launcher::SplitArguments("--name=\"my value\" 'x y' \"\"") == (List{"--name=my value", "x y", ""}));
+    CHECK(launcher::SplitArguments("C:\\Games\\a.ini \"D:\\My Games\\b\"") == (List{"C:\\Games\\a.ini", "D:\\My Games\\b"}));
+    CHECK(launcher::SplitArguments("-x \"not closed") == (List{"-x", "not closed"}));
+    CHECK(launcher::SplitArguments("it's") == (List{"its"}));
+}
+
+TEST(ChecksLaunchVariables) {
+    using launcher::VariableProblem;
+    CHECK(launcher::ValidVariableName("ANYPS5_GPU_INDEX"));
+    CHECK(launcher::ValidVariableName("_x1"));
+    CHECK(!launcher::ValidVariableName("1X"));
+    CHECK(!launcher::ValidVariableName("A-B"));
+    CHECK(!launcher::ValidVariableName(""));
+    CHECK(launcher::LauncherVariable("ANYPS5_LOG_FILE"));
+    CHECK(launcher::LauncherVariable("anyps5_log_file"));
+    CHECK(!launcher::LauncherVariable("ANYPS5_GPU_INDEX"));
+    CHECK(launcher::CheckVariables({{"ANYPS5_GPU_INDEX", "1"}, {"", ""}}).problem == VariableProblem::None);
+    CHECK(launcher::CheckVariables({{"", "1"}}).problem == VariableProblem::NoName);
+    CHECK(launcher::CheckVariables({{"A B", "1"}}).problem == VariableProblem::BadName);
+    CHECK(launcher::CheckVariables({{"ANYPS5_SCREENSHOTS", "x"}}).problem == VariableProblem::Locked);
+    const auto twice = launcher::CheckVariables({{"A", "1"}, {"A", "2"}});
+    CHECK(twice.problem == VariableProblem::Twice);
+    CHECK_EQ(twice.name, std::string("A"));
+    const launcher::LaunchVariables usable{{"A", "2"}, {"B", ""}};
+    CHECK(launcher::UsableVariables({{"A", "1"}, {"", "x"}, {"B", ""}, {"ANYPS5_LOG_FILE", "y"}, {"A", "2"}}) == usable);
+}
+
+TEST(LaunchOptionsReachTheGame) {
+    launcher::RunPlan plan;
+    plan.environment = {{"ANYPS5_LOG_FILE", "game.log"}, {"ANYPS5_VOLUME", "50"}, {"APS5_TITLE_SETTING", "7"}};
+    launcher::LaunchOptions everyGame{"--aps5-report=off", {{"ANYPS5_GPU_INDEX", "1"}, {"ANYPS5_VOLUME", "80"}}};
+    launcher::LaunchOptions game{"-nosplash \"a b\"", {{"ANYPS5_GPU_INDEX", "0"}, {"ANYPS5_LOG_FILE", "elsewhere.log"}}};
+    launcher::AddLaunchOptions(plan, everyGame, game);
+    CHECK(plan.arguments == (std::vector<std::string>{"--aps5-report=off", "-nosplash", "a b"}));
+    CHECK_EQ(EnvValue(plan.environment, "ANYPS5_GPU_INDEX"), std::string("0"));      // the game's own wins
+    CHECK_EQ(EnvValue(plan.environment, "ANYPS5_VOLUME"), std::string("80"));        // over a game setting
+    CHECK_EQ(EnvValue(plan.environment, "ANYPS5_LOG_FILE"), std::string("game.log"));  // the launcher's stays
+    CHECK_EQ(EnvValue(plan.environment, "APS5_TITLE_SETTING"), std::string("7"));
+    std::size_t gpu = 0;
+    for (const auto& entry : plan.environment) gpu += entry.first == "ANYPS5_GPU_INDEX" ? 1 : 0;
+    CHECK_EQ(gpu, std::size_t(1));
+    // "Play with options...": its arguments instead of both saved ones; the variables stay.
+    const std::string thisTime = "--once";
+    launcher::AddLaunchOptions(plan, everyGame, game, &thisTime);
+    CHECK(plan.arguments == (std::vector<std::string>{"--once"}));
+    CHECK_EQ(EnvValue(plan.environment, "ANYPS5_GPU_INDEX"), std::string("0"));
+    CHECK_EQ(launcher::DescribeLaunchOptions(game), std::string("ANYPS5_GPU_INDEX=0 -nosplash \"a b\""));
+
+    // Saved with the game's settings; unusable variables are dropped.
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "PPSA00001.json";
+    launcher::GameSettings settings;
+    settings.launch = game;
+    launcher::SaveGameSettings(file, settings);
+    const auto loaded = launcher::LoadGameSettings(file);
+    CHECK_EQ(loaded.launch.arguments, game.arguments);
+    CHECK(loaded.launch.variables == (launcher::LaunchVariables{{"ANYPS5_GPU_INDEX", "0"}}));
+    WriteText(file, R"({"arguments":"-x","variables":[{"name":"A","value":"1"},{"name":"bad name","value":"2"},{"value":"3"},"junk",{"name":"B"}]})");
+    CHECK(launcher::LoadGameSettings(file).launch == (launcher::LaunchOptions{"-x", {{"A", "1"}, {"B", ""}}}));
 }
 
 TEST(DiagnosesRuns) {

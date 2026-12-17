@@ -73,6 +73,8 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     ReadString(*document, "language", result.settings.language, result.error);
     ReadString(*document, "syncFolder", result.settings.syncFolder, result.error);
     ReadString(*document, "view", result.settings.view, result.error);
+    ReadString(*document, "launchArguments", result.settings.launch.arguments, result.error);
+    if (const auto found = document->find("launchVariables"); found != document->end()) result.settings.launch.variables = VariablesFromJson(*found);
     if (const auto found = document->find("window"); found != document->end() && found->is_object()) {
         SavedWindow window;
         bool good = true;
@@ -185,6 +187,10 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["logViewer"] = settings.logViewer;
     document["syncFolder"] = settings.syncFolder;
     document["view"] = settings.view;
+    if (settings.launch.arguments.empty()) document.erase("launchArguments");
+    else document["launchArguments"] = settings.launch.arguments;
+    if (UsableVariables(settings.launch.variables).empty()) document.erase("launchVariables");
+    else document["launchVariables"] = VariablesToJson(settings.launch.variables);
     document["homeMusicVolume"] = settings.homeMusicVolume;
     document["tvMode"] = settings.tvMode;
     if (settings.intelFlag) document["intelFlag"] = *settings.intelFlag;

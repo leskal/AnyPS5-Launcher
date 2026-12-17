@@ -33,6 +33,7 @@ add_library(launcher_core STATIC
     src/core/Install.cpp
     src/core/Launch.cpp
     src/core/LaunchLinks.cpp
+    src/core/LaunchOptions.cpp
     src/core/Links.cpp
     src/core/LogView.cpp
     src/core/Metadata.cpp

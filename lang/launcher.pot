@@ -576,6 +576,30 @@ msgstr ""
 msgid "What the profile has now is backed up first."
 msgstr ""
 
+#: src/app/GameSettingsView.cpp src/app/SettingsView.cpp
+msgid "Launch options"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "For AnyPS5 options the launcher has no setting for, and arguments some games read. They come after the ones for every game in Settings > While playing."
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Arguments"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Passed to the game. Quote a value with spaces: \"my value\"."
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Variables"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Set for this game only. They win over the settings above and over the ones for every game."
+msgstr ""
+
 #: src/app/GameSettingsView.cpp
 msgid "Share"
 msgstr ""
@@ -630,6 +654,59 @@ msgstr ""
 
 #: src/app/GameSettingsView.cpp
 msgid "Can't import: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "The value {0} has no variable name"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "{0} isn't a variable name: use letters, digits and _, not starting with a digit"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "{0} is set by the launcher and can't be changed here"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "{0} is there twice"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "NAME"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "value"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Remove"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "ANYPS5_LOG_FILE and the other folders the launcher sets can't be changed here."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "Play {0} with options"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Only this start. The arguments saved in Game settings and Settings > While playing stay as they are; the variables are used as saved."
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "The game is gone from the library"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/TvModeView.cpp
+msgid "Play"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1996,10 +2073,6 @@ msgstr ""
 msgid "Another copy of this game is in the list"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
-msgid "Play"
-msgstr ""
-
 #: src/app/LauncherApp.cpp
 msgid "Status"
 msgstr ""
@@ -2125,6 +2198,14 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Runs the converted game with profile "
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Play with options..."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Starts the game once with other arguments; the saved ones stay as they are"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2653,7 +2734,7 @@ msgid "While playing"
 msgstr ""
 
 #: src/app/LauncherApp.hpp
-msgid "What the launcher does while a game runs."
+msgid "What the launcher does while a game runs, and what every game starts with."
 msgstr ""
 
 #: src/app/LauncherApp.hpp
@@ -3309,6 +3390,22 @@ msgstr ""
 
 #: src/app/SettingsView.cpp
 msgid "The PS or Guide button (or Share and Options together) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Arguments for every game"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Passed to each game, before its own from Game settings. Quote a value with spaces: \"my value\"."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Variables for every game"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "For AnyPS5 options the launcher has no setting for. A game's own variable with the same name wins."
 msgstr ""
 
 #: src/app/SettingsView.cpp src/app/SetupView.cpp

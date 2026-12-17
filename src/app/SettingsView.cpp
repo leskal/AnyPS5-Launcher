@@ -667,6 +667,16 @@ void LauncherApp::DrawSettingsPage(float width) {
 #endif
         GroupLabel(T("Trophies"));
         DrawTrophyCardSettings();
+        GroupLabel(T("Launch options"));
+        CardBlock("launch", [&](float inner) {
+            ImGui::TextUnformatted(T("Arguments for every game"));
+            ImGui::TextColored(Dim, "%s", T("Passed to each game, before its own from Game settings. Quote a value with spaces: \"my value\"."));
+            LaunchArgumentsField("##every-arguments", draft_.launch.arguments, inner);
+            ImGui::Spacing();
+            ImGui::TextUnformatted(T("Variables for every game"));
+            ImGui::TextColored(Dim, "%s", T("For AnyPS5 options the launcher has no setting for. A game's own variable with the same name wins."));
+            LaunchVariablesField("every-variables", draft_.launch.variables, inner);
+        });
         break;
     case SettingsPage::Launcher: {
         CardBlock("about", [&](float inner) {
@@ -770,6 +780,8 @@ void LauncherApp::DrawSettings() {
                     }
                 }
             }
+            if (const auto check = CheckVariables(draft_.launch.variables); check.problem != VariableProblem::None) throw std::runtime_error(VariableProblemText(check));
+            draft_.launch.variables = UsableVariables(draft_.launch.variables);
             // The AnyPS5 version is chosen in "AnyPS5 versions", not here: keep whatever is current.
             draft_.anyps5Folder = settings_.anyps5Folder;
             draft_.anyps5Version = settings_.anyps5Version;

@@ -2714,8 +2714,8 @@ msgid "While playing"
 msgstr "Στο παιχνίδι"
 
 #: src/app/Main.cpp
-msgid "What the launcher does while a game runs."
-msgstr "Τι κάνει ο launcher όσο τρέχει ένα παιχνίδι."
+msgid "What the launcher does while a game runs, and what every game starts with."
+msgstr "Τι κάνει ο launcher όσο τρέχει ένα παιχνίδι, και με τι ξεκινά κάθε παιχνίδι."
 
 #: src/app/Main.cpp
 msgid "About"
@@ -4535,3 +4535,101 @@ msgstr "Χωρίς αντίγραφο ποτέ: «Αντίγραφο τώρα» 
 #: src/app/SettingsView.cpp
 msgid "Every game's saves"
 msgstr "Οι αποθηκεύσεις κάθε παιχνιδιού"
+
+#: src/app/GameSettingsView.cpp
+#: src/app/SettingsView.cpp
+msgid "Launch options"
+msgstr "Επιλογές εκκίνησης"
+
+#: src/app/GameSettingsView.cpp
+msgid "For AnyPS5 options the launcher has no setting for, and arguments some games read. They come after the ones for every game in Settings > While playing."
+msgstr "Για επιλογές του AnyPS5 που ο launcher δεν έχει ως ρύθμιση, και ορίσματα που διαβάζουν κάποια παιχνίδια. Μπαίνουν μετά από αυτά για κάθε παιχνίδι στις Ρυθμίσεις > Στο παιχνίδι."
+
+#: src/app/GameSettingsView.cpp
+msgid "Arguments"
+msgstr "Ορίσματα"
+
+#: src/app/GameSettingsView.cpp
+msgid "Passed to the game. Quote a value with spaces: \"my value\"."
+msgstr "Δίνονται στο παιχνίδι. Βάλτε σε εισαγωγικά μια τιμή με κενά: \"η τιμή μου\"."
+
+#: src/app/GameSettingsView.cpp
+msgid "Variables"
+msgstr "Μεταβλητές"
+
+#: src/app/GameSettingsView.cpp
+msgid "Set for this game only. They win over the settings above and over the ones for every game."
+msgstr "Μόνο για αυτό το παιχνίδι. Υπερισχύουν των ρυθμίσεων παραπάνω και αυτών για κάθε παιχνίδι."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "The value {0} has no variable name"
+msgstr "Η τιμή {0} δεν έχει όνομα μεταβλητής"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "{0} isn't a variable name: use letters, digits and _, not starting with a digit"
+msgstr "Το {0} δεν είναι όνομα μεταβλητής: χρησιμοποιήστε γράμματα, ψηφία και _, χωρίς ψηφίο στην αρχή"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "{0} is set by the launcher and can't be changed here"
+msgstr "Το {0} το ορίζει ο launcher και δεν αλλάζει εδώ"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "{0} is there twice"
+msgstr "Το {0} υπάρχει δύο φορές"
+
+#: src/app/GameSettingsView.cpp
+msgid "NAME"
+msgstr "ΟΝΟΜΑ"
+
+#: src/app/GameSettingsView.cpp
+msgid "value"
+msgstr "τιμή"
+
+#: src/app/GameSettingsView.cpp
+msgid "Remove"
+msgstr "Αφαίρεση"
+
+#: src/app/GameSettingsView.cpp
+msgid "ANYPS5_LOG_FILE and the other folders the launcher sets can't be changed here."
+msgstr "Το ANYPS5_LOG_FILE και οι άλλοι φάκελοι που ορίζει ο launcher δεν αλλάζουν εδώ."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "Play {0} with options"
+msgstr "Παίξτε το {0} με επιλογές"
+
+#: src/app/GameSettingsView.cpp
+msgid "Only this start. The arguments saved in Game settings and Settings > While playing stay as they are; the variables are used as saved."
+msgstr "Μόνο για αυτή την εκκίνηση. Τα ορίσματα στις Ρυθμίσεις παιχνιδιού και στις Ρυθμίσεις > Στο παιχνίδι μένουν ως έχουν· οι μεταβλητές χρησιμοποιούνται όπως είναι αποθηκευμένες."
+
+#: src/app/GameSettingsView.cpp
+msgid "The game is gone from the library"
+msgstr "Το παιχνίδι δεν είναι πια στη βιβλιοθήκη"
+
+#: src/app/LauncherApp.cpp
+msgid "Play with options..."
+msgstr "Παίξτε με επιλογές..."
+
+#: src/app/LauncherApp.cpp
+msgid "Starts the game once with other arguments; the saved ones stay as they are"
+msgstr "Ξεκινά το παιχνίδι μία φορά με άλλα ορίσματα· τα αποθηκευμένα μένουν ως έχουν"
+
+#: src/app/SettingsView.cpp
+msgid "Arguments for every game"
+msgstr "Ορίσματα για κάθε παιχνίδι"
+
+#: src/app/SettingsView.cpp
+msgid "Passed to each game, before its own from Game settings. Quote a value with spaces: \"my value\"."
+msgstr "Δίνονται σε κάθε παιχνίδι, πριν από τα δικά του στις Ρυθμίσεις παιχνιδιού. Βάλτε σε εισαγωγικά μια τιμή με κενά: \"η τιμή μου\"."
+
+#: src/app/SettingsView.cpp
+msgid "Variables for every game"
+msgstr "Μεταβλητές για κάθε παιχνίδι"
+
+#: src/app/SettingsView.cpp
+msgid "For AnyPS5 options the launcher has no setting for. A game's own variable with the same name wins."
+msgstr "Για επιλογές του AnyPS5 που ο launcher δεν έχει ως ρύθμιση. Υπερισχύει η μεταβλητή του ίδιου του παιχνιδιού με το ίδιο όνομα."

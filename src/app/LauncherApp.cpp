@@ -315,6 +315,7 @@ void LauncherApp::Frame() {
     DrawPackageDialog();
     DrawFilesCheck();
     DrawRestoreDialog();
+    DrawPlayWithOptions();
     DrawCloseConfirm();
     // Options on a controller opens Settings when nothing else is open.
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !session_) OpenSettings();
@@ -736,7 +737,8 @@ void LauncherApp::StartRemoveInstall(const GameEntry& game) {
     });
 }
 
-void LauncherApp::Play(const GameEntry& game) {
+void LauncherApp::Play(const GameEntry& game, std::optional<std::string> thisTime) {
+    playArguments_ = std::move(thisTime);  // used by StartGame, now or after the saves sync
     if (!settings_.syncFolder.empty() && !job_.Busy() && !session_) {
         const auto layout = layout_;
         const auto serial = game.metadata.titleId;
@@ -780,6 +782,8 @@ void LauncherApp::StartGame(const GameEntry& game) {
             if (*language == "launcher") *language = ConsoleLanguageFor(CurrentLanguage());
         }
         auto plan = PrepareRun(game, layout_, profile, TitleFor(game.metadata.titleId), gameSettings);
+        const auto thisTime = std::exchange(playArguments_, std::nullopt);
+        AddLaunchOptions(plan, settings_.launch, gameSettings.launch, thisTime ? &*thisTime : nullptr);
         session_ = std::make_unique<GameSession>(game.metadata.titleId, game.metadata.name, std::move(plan));
         sessionLocation_ = ToUtf8(game.location);
         sessionStartedAt_ = SDL_GetTicks();
@@ -3041,11 +3045,15 @@ void LauncherApp::OpenIssue(const GameEntry& game) {
     body += "\n**Game**: " + game.metadata.name + " (" + serial + ") v" + game.metadata.contentVersion + ", " + std::string(ToString(game.format)) + "\n";
     body += "**AnyPS5**: " + VersionLabelFor(serial) + (StateFor(serial).version.empty() ? std::string() : " (relinker " + StateFor(serial).version + ")") + "\n";
     body += "**System**: " + SystemDescription() + "\n";
-    const auto env = GameSettingsEnvironment(LoadGameSettings(layout_.GameSettingsFile(serial)));
+    const auto gameSettings = LoadGameSettings(layout_.GameSettingsFile(serial));
+    const auto env = GameSettingsEnvironment(gameSettings);
     if (!env.empty()) {
         body += "**Settings**:";
         for (const auto& [name, value] : env) body += " `" + name + "=" + value + "`";
         body += "\n";
+    }
+    for (const auto& [label, options] : {std::pair<const char*, const LaunchOptions*>{"Launch options for every game", &settings_.launch}, std::pair<const char*, const LaunchOptions*>{"Launch options", &gameSettings.launch}}) {
+        if (const auto text = DescribeLaunchOptions(*options); !text.empty()) body += "**" + std::string(label) + "**: `" + text + "`\n";
     }
     body += "\n_Sent from AnyPS5 Launcher. Attach the report file from \"Make a report\" (library\\reports) for the log._\n";
     const auto url = "https://github.com/boykopovar/AnyPS5/issues/new?title=" + UrlEncode(RedactPersonal(title)) + "&body=" + UrlEncode(RedactPersonal(body));
@@ -3117,6 +3125,9 @@ void LauncherApp::MakeReport(const GameEntry& game) {
     if (env.empty()) text += " AnyPS5's defaults";
     for (const auto& [name, value] : env) text += " " + name + "=" + value;
     text += "\n";
+    for (const auto& [label, options] : {std::pair<const char*, const LaunchOptions*>{"Launch options for every game", &settings_.launch}, std::pair<const char*, const LaunchOptions*>{"Launch options", &settings.launch}}) {
+        if (const auto described = DescribeLaunchOptions(*options); !described.empty()) text += std::string(label) + ": " + described + "\n";
+    }
     text += "Controllers:";
     int count = 0;
     if (SDL_JoystickID* pads = SDL_GetGamepads(&count)) {
@@ -3943,6 +3954,9 @@ void LauncherApp::DrawActionItems(const GameEntry& game) {
         if (MenuRow(T("Stop"), MenuGlyph::Stop)) session_->Stop();
     } else if (MenuRow(T("Play"), MenuGlyph::Play, PlayBlocker(game), T("Runs the converted game with profile ") + layout_.profile)) {
         Play(game);
+    }
+    if (!IsRunning(game) && MenuRow(T("Play with options..."), MenuGlyph::Play, PlayBlocker(game), T("Starts the game once with other arguments; the saved ones stay as they are"))) {
+        OpenPlayWithOptions(game);
     }
     if (MenuRow(T("Trophies..."), MenuGlyph::Trophy)) OpenTrophies();
     if (MenuRow(T("Screenshots..."), MenuGlyph::Picture)) OpenScreenshots(game);

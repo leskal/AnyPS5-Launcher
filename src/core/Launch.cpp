@@ -110,6 +110,22 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     return plan;
 }
 
+void AddLaunchOptions(RunPlan& plan, const LaunchOptions& everyGame, const LaunchOptions& game, const std::string* thisTime) {
+    auto& env = plan.environment;
+    for (const auto* options : {&everyGame, &game}) {
+        for (const auto& [name, value] : UsableVariables(options->variables)) {
+            std::erase_if(env, [&](const auto& entry) { return entry.first == name; });
+            env.emplace_back(name, value);
+        }
+    }
+    if (thisTime != nullptr) {
+        plan.arguments = SplitArguments(*thisTime);
+        return;
+    }
+    plan.arguments = SplitArguments(everyGame.arguments);
+    for (auto& argument : SplitArguments(game.arguments)) plan.arguments.push_back(std::move(argument));
+}
+
 std::vector<SessionItem> GameRunFolders(const Layout& layout, std::string_view serial) {
     return {{"temp0", layout.GameData(serial) / "temp0"}, {"devlog", layout.Logs(serial) / "devlog", true}};
 }

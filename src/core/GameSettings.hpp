@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/LaunchOptions.hpp"
+
 namespace launcher {
 
 // One game's own settings in a profile, applied at each start as the AnyPS5
@@ -25,6 +27,7 @@ struct GameSettings {
     bool muteOnFocusLoss = false;  // ANYPS5_MUTE_ON_FOCUS_LOSS=1
     std::string rumble;            // ANYPS5_RUMBLE: "" 100, "0".."100"
     bool shaderCache = true;       // false: ANYPS5_NO_SHADER_CACHE=1
+    LaunchOptions launch;          // arguments and variables of the game's own, after Settings > While playing's
 
     bool operator==(const GameSettings&) const = default;
 };

@@ -221,6 +221,13 @@ void LauncherApp::DrawGameSettings() {
         }
     });
 
+    Section("launch", T("Launch options"), T("For AnyPS5 options the launcher has no setting for, and arguments some games read. They come after the ones for every game in Settings > While playing."), [&] {
+        SettingRow(T("Arguments"), T("Passed to the game. Quote a value with spaces: \"my value\"."), [&] { LaunchArgumentsField("##arguments", g.launch.arguments, ImGui::GetContentRegionAvail().x); });
+        SettingRow(T("Variables"), T("Set for this game only. They win over the settings above and over the ones for every game."), [&] {
+            LaunchVariablesField("variables", g.launch.variables, ImGui::GetContentRegionAvail().x);
+        });
+    });
+
     Section("share", T("Share"), T("One file with this game's settings and its own controls, to keep or give to someone."), [&] {
         ImGui::BeginDisabled(Picker().IsOpen());
         if (ImGui::Button(T("Export..."))) {
@@ -249,6 +256,8 @@ void LauncherApp::DrawGameSettings() {
     if (PrimaryButton(T("Save"), ImVec2(buttonWidth, buttonHeight))) {
         try {
             if (!ValidFpsLimit(g.fpsLimit)) throw std::runtime_error(T("the frame rate limit isn't a number AnyPS5 takes"));
+            if (const auto check = CheckVariables(g.launch.variables); check.problem != VariableProblem::None) throw std::runtime_error(VariableProblemText(check));
+            g.launch.variables = UsableVariables(g.launch.variables);
             SaveGameSettings(layout_.GameSettingsFile(settingsSerial_), g);
             const auto current = versions_.pins.count(settingsSerial_) ? versions_.pins.at(settingsSerial_) : std::string();
             if (gamePin_ != current) {
@@ -314,6 +323,133 @@ void LauncherApp::ImportGameSettings(const std::filesystem::path& file) {
     } catch (const std::exception& failure) {
         gameSettingsError_ = T("Can't import: ") + ReadableText(failure.what());
     }
+}
+
+std::string LauncherApp::VariableProblemText(const VariableCheck& check) {
+    switch (check.problem) {
+    case VariableProblem::NoName: return Fmt(T("The value {0} has no variable name"), {check.name});
+    case VariableProblem::BadName: return Fmt(T("{0} isn't a variable name: use letters, digits and _, not starting with a digit"), {check.name});
+    case VariableProblem::Locked: return Fmt(T("{0} is set by the launcher and can't be changed here"), {check.name});
+    case VariableProblem::Twice: return Fmt(T("{0} is there twice"), {check.name});
+    case VariableProblem::None: break;
+    }
+    return {};
+}
+
+void LauncherApp::LaunchArgumentsField(const char* id, std::string& arguments, float width) {
+    if (MonoFont != nullptr) ImGui::PushFont(MonoFont, 0.0f);
+    ImGui::SetNextItemWidth(width);
+    ImGui::InputTextWithHint(id, "--aps5-report=off", &arguments);
+    if (MonoFont != nullptr) ImGui::PopFont();
+}
+
+void LauncherApp::LaunchVariablesField(const char* id, LaunchVariables& variables, float width) {
+    const auto& style = ImGui::GetStyle();
+    const float remove = ImGui::GetFrameHeight();
+    const float nameWidth = std::min((width - remove) * 0.5f, ImGui::GetFontSize() * 14.0f);
+    const float valueWidth = width - nameWidth - remove - style.ItemSpacing.x * 2;
+    ImGui::PushID(id);
+    std::optional<std::size_t> removeAt;
+    // The rows, then an empty one: typing in it adds a row with the same place, so
+    // the field being typed in keeps its focus.
+    for (std::size_t i = 0; i <= variables.size(); ++i) {
+        const bool blank = i == variables.size();
+        std::string newName, newValue;
+        std::string& name = blank ? newName : variables[i].first;
+        std::string& value = blank ? newValue : variables[i].second;
+        ImGui::PushID(static_cast<int>(i));
+        if (MonoFont != nullptr) ImGui::PushFont(MonoFont, 0.0f);
+        ImGui::SetNextItemWidth(nameWidth);
+        const bool nameChanged = ImGui::InputTextWithHint("##name", T("NAME"), &name, ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_CharsNoBlank);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(valueWidth);
+        const bool valueChanged = ImGui::InputTextWithHint("##value", T("value"), &value);
+        if (MonoFont != nullptr) ImGui::PopFont();
+        ImGui::SameLine();
+        // A round x, like a dialog's close button.
+        ImGui::BeginDisabled(blank);
+        if (ImGui::InvisibleButton("##remove", ImVec2(remove, remove))) removeAt = i;
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::EndDisabled();
+        const ImVec2 at = ImGui::GetItemRectMin();
+        const ImVec2 end = ImGui::GetItemRectMax();
+        auto* draw = ImGui::GetWindowDrawList();
+        if (!blank) draw->AddCircleFilled(ImVec2((at.x + end.x) * 0.5f, (at.y + end.y) * 0.5f), remove * 0.5f, ImGui::GetColorU32(hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button));
+        const float inset = remove * 0.34f;
+        const ImU32 color = ImGui::GetColorU32(blank ? ImGuiCol_TextDisabled : hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled, blank ? 0.35f : 1.0f);
+        draw->AddLine(ImVec2(at.x + inset, at.y + inset), ImVec2(end.x - inset, end.y - inset), color, 1.6f * scale_);
+        draw->AddLine(ImVec2(end.x - inset, at.y + inset), ImVec2(at.x + inset, end.y - inset), color, 1.6f * scale_);
+        if (hovered && !blank) ImGui::SetTooltip("%s", T("Remove"));
+        ImGui::PopID();
+        if (blank && (nameChanged || valueChanged) && (!newName.empty() || !newValue.empty())) variables.emplace_back(newName, newValue);
+    }
+    if (removeAt) variables.erase(variables.begin() + static_cast<std::ptrdiff_t>(*removeAt));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+    if (const auto check = CheckVariables(variables); check.problem != VariableProblem::None) ImGui::TextColored(Red, "%s", VariableProblemText(check).c_str());
+    else ImGui::TextColored(Dim, "%s", T("ANYPS5_LOG_FILE and the other folders the launcher sets can't be changed here."));
+    ImGui::PopTextWrapPos();
+    ImGui::PopID();
+}
+
+void LauncherApp::OpenPlayWithOptions(const GameEntry& game) {
+    playWithLocation_ = ToUtf8(game.location);
+    playWithName_ = game.metadata.name;
+    // What the game would get now: every game's arguments, then its own.
+    const auto own = LoadGameSettings(layout_.GameSettingsFile(game.metadata.titleId)).launch.arguments;
+    playWithArguments_ = settings_.launch.arguments;
+    if (!own.empty()) playWithArguments_ += (playWithArguments_.empty() ? "" : " ") + own;
+    openPlayWith_ = true;
+}
+
+void LauncherApp::DrawPlayWithOptions() {
+    if (openPlayWith_) {
+        ImGui::OpenPopup("###play-with-options");
+        openPlayWith_ = false;
+    }
+    const float s = scale_;
+    const float font = ImGui::GetFontSize();
+    const auto* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowSize(ImVec2(std::min(font * 38.0f, viewport->WorkSize.x - 40.0f * s), 0));
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * s, 20.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f * s);
+    const bool open = ImGui::BeginPopupModal("###play-with-options", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PopStyleVar(2);
+    if (!open) return;
+    bool close = DialogHeader(Fmt(T("Play {0} with options"), {playWithName_}).c_str(),
+                              T("Only this start. The arguments saved in Game settings and Settings > While playing stay as they are; the variables are used as saved."));
+    ImGui::Spacing();
+    ImGui::TextUnformatted(T("Arguments"));
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    LaunchArgumentsField("##play-arguments", playWithArguments_, ImGui::GetContentRegionAvail().x);
+    const bool enter = ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
+    ImGui::Spacing();
+    const GameEntry* game = nullptr;
+    for (const auto& entry : result_.games) {
+        if (ToUtf8(entry.location) == playWithLocation_) game = &entry;
+    }
+    const std::string blocker = game == nullptr ? std::string(T("The game is gone from the library")) : PlayBlocker(*game);
+    if (!blocker.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(Red, "%s", blocker.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    const float buttonWidth = font * 5.5f;
+    const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
+    ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - buttonWidth * 2 - ImGui::GetStyle().ItemSpacing.x);
+    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight)))) close = true;
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!blocker.empty());
+    if ((PrimaryButton(T("Play"), ImVec2(buttonWidth, buttonHeight)) || enter) && blocker.empty()) {
+        Play(*game, playWithArguments_);
+        close = true;
+    }
+    ImGui::EndDisabled();
+    if (close) {
+        playWithLocation_.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 }  // namespace app

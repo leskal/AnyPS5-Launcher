@@ -103,6 +103,8 @@ GameSettings LoadGameSettings(const std::filesystem::path& file) {
     keep(settings.rumble, "rumble", ValidPercent(value("rumble")));
     if (const auto found = document.find("muteOnFocusLoss"); found != document.end() && found->is_boolean()) settings.muteOnFocusLoss = found->get<bool>();
     if (const auto found = document.find("shaderCache"); found != document.end() && found->is_boolean()) settings.shaderCache = found->get<bool>();
+    settings.launch.arguments = value("arguments");
+    if (const auto found = document.find("variables"); found != document.end()) settings.launch.variables = VariablesFromJson(*found);
     return settings;
 }
 
@@ -121,7 +123,9 @@ void SaveGameSettings(const std::filesystem::path& file, const GameSettings& set
                                      {"volume", settings.volume},
                                      {"muteOnFocusLoss", settings.muteOnFocusLoss},
                                      {"rumble", settings.rumble},
-                                     {"shaderCache", settings.shaderCache}};
+                                     {"shaderCache", settings.shaderCache},
+                                     {"arguments", settings.launch.arguments},
+                                     {"variables", VariablesToJson(settings.launch.variables)}};
     std::error_code error;
     std::filesystem::create_directories(file.parent_path(), error);
     WriteFileAtomically(file, document.dump(2) + "\n");

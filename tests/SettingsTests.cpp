@@ -38,12 +38,14 @@ TEST(SettingsRoundTripAndKeepUnknownKeys) {
     launcher::Settings settings;
     settings.anyps5Folder = "C:\\dev\\AnyPS5";
     settings.gamesFolder = "D:\\Παιχνίδια";
+    settings.launch = {"--aps5-report=off", {{"ANYPS5_GPU_INDEX", "1"}}};
     SaveSettings(file, settings);
     const auto loaded = LoadSettings(file);
     CHECK(loaded.existed);
     CHECK(loaded.error.empty());
     CHECK_EQ(loaded.settings.anyps5Folder, settings.anyps5Folder);
     CHECK_EQ(loaded.settings.gamesFolder, settings.gamesFolder);
+    CHECK(loaded.settings.launch == settings.launch);
     CHECK(ReadText(file).find("python") == std::string::npos);
     CHECK(ReadText(file).find("futureOption") != std::string::npos);
     CHECK(!std::filesystem::exists(temp.Path() / "anyps5-launcher.json.tmp"));
