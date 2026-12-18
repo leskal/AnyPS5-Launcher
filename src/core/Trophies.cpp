@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -114,6 +115,28 @@ std::optional<std::uint32_t> LabelOf(std::string_view stem) {
     std::uint32_t label = 0;
     if (!ParseNumber(stem.substr(0, underscore), user) || !ParseNumber(stem.substr(underscore + 1), label)) return std::nullopt;
     return label;
+}
+
+// A PS4 game's record "trophy<label>.<user>" (AnyPS5's libSceNpTrophy) -> label.
+std::optional<std::uint32_t> Ps4LabelOf(std::string_view name) {
+    constexpr std::string_view Prefix = "trophy";
+    const auto dot = name.find('.');
+    if (!name.starts_with(Prefix) || dot == std::string_view::npos) return std::nullopt;
+    std::int64_t user = 0;
+    std::uint32_t label = 0;
+    if (!ParseNumber(name.substr(Prefix.size(), dot - Prefix.size()), label) || !ParseNumber(name.substr(dot + 1), user)) return std::nullopt;
+    return label;
+}
+
+// A file's last write in the engine's ticks.
+std::uint64_t WrittenTick(const std::filesystem::path& file) {
+    std::error_code error;
+    const auto written = std::filesystem::last_write_time(file, error);
+    if (error) return UnixEpochTick;
+    // No clock_cast: GCC 12 lacks it.
+    const auto system = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(written - std::filesystem::file_time_type::clock::now());
+    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(system.time_since_epoch()).count();
+    return micros < 0 ? UnixEpochTick : UnixEpochTick + static_cast<std::uint64_t>(micros);
 }
 
 template <typename Visit>
@@ -307,6 +330,22 @@ TrophyRecords ReadTrophyRecords(const std::filesystem::path& folder) {
                 const auto found = records.unlocks.find(key);
                 if (found == records.unlocks.end() || tick < found->second) records.unlocks[key] = tick;
             });
+        } else if (const auto label = Ps4LabelOf(name)) {
+            // A trophy id a line and no unlock time: the file's last write stands in for it.
+            std::error_code sizeError;
+            const auto size = std::filesystem::file_size(it->path(), sizeError);
+            if (sizeError || size > RecordMaxSize) continue;
+            const auto tick = WrittenTick(it->path());
+            std::ifstream stream(it->path(), std::ios::binary);
+            std::string line;
+            while (std::getline(stream, line)) {
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                std::uint64_t id = 0;
+                if (!ParseNumber(std::string_view(line), id) || id > 0x7FFFFFFF) continue;
+                const std::pair<std::uint32_t, std::int32_t> key{*label, static_cast<std::int32_t>(id)};
+                const auto found = records.unlocks.find(key);
+                if (found == records.unlocks.end() || tick < found->second) records.unlocks[key] = tick;
+            }
         }
     }
     return records;

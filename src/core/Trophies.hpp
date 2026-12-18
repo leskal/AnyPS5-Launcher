@@ -17,7 +17,8 @@ class PackageReader;
 // A game's trophies: the list, texts and icons from the trophy packages in the
 // dump (sce_sys/trophy2/trophyNN.ucp), and what AnyPS5 recorded as earned in the
 // profile's _trophy folder (<user>_<label>.txt: "<trophy id> <tick>" lines, and
-// <user>_<label>.stats.txt: "<stat id> <value>" lines for progress).
+// <user>_<label>.stats.txt: "<stat id> <value>" lines for progress). A PS4 game's
+// records are trophyNN.<user>: a "<trophy id>" line each, with no unlock time.
 
 enum class TrophyGrade { Platinum, Gold, Silver, Bronze };
 
@@ -69,7 +70,8 @@ struct TrophyRecords {
     std::map<std::pair<std::uint32_t, std::uint64_t>, std::uint64_t> stats;   // (label, stat) -> value
 };
 
-// Every user's records in the folder; damaged lines are skipped.
+// Every user's records in the folder; damaged lines are skipped. A PS4 record has no
+// unlock times, so its trophies get the file's last write.
 TrophyRecords ReadTrophyRecords(const std::filesystem::path& folder);
 
 // Marks earned trophies and fills in progress.

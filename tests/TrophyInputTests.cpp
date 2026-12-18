@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -139,6 +140,30 @@ TEST(AppliesTrophyRecords) {
     // Gold 90 + silver 30 of gold 90 + bronze 15 + silver 30; the platinum doesn't count.
     CHECK_EQ(set.Percent(), 120 * 100 / 135);
     CHECK_EQ(set.Count(launcher::TrophyGrade::Silver).earned, 1);
+}
+
+TEST(ReadsPs4TrophyRecords) {
+    // AnyPS5's PS4 trophies (libSceNpTrophy): _trophy/trophy<label>.<user>, a trophy id a line.
+    fixture::TempDir temp;
+    const auto records = temp.Path() / "_trophy";
+    WriteText(records / "trophy00.1", "0\r\n4\n\nbroken\n");
+    WriteText(records / "trophy01.2", "7\n");
+    WriteText(records / "trophy00.1.tmp", "9\n");
+    WriteText(records / "trophyxx.1", "9\n");
+    const auto read = launcher::ReadTrophyRecords(records);
+    CHECK_EQ(read.unlocks.size(), std::size_t{3});
+    CHECK(read.unlocks.contains({0u, 0}));
+    CHECK(read.unlocks.contains({0u, 4}));
+    CHECK(read.unlocks.contains({1u, 7}));
+    CHECK(!read.unlocks.contains({0u, 9}));
+    // No unlock time in the file: its last write stands in, so the earned date is about now.
+    launcher::TrophySet set;
+    set.trophies.push_back({});
+    set.trophies.back().id = 4;
+    launcher::ApplyTrophyRecords(set, read);
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    CHECK(set.trophies[0].earnedAt.has_value());
+    CHECK(*set.trophies[0].earnedAt > now - 600 && *set.trophies[0].earnedAt <= now + 600);
 }
 
 TEST(LoadsTrophiesFromGamePackage) {
