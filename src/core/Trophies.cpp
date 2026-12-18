@@ -169,29 +169,31 @@ const char* TrophyGradeName(TrophyGrade grade) {
     return "";
 }
 
-TrophyCount TrophySet::Count() const {
+TrophyCount TrophySet::Count(std::optional<std::uint32_t> label) const {
     TrophyCount count;
     for (const auto& trophy : trophies) {
+        if (label && trophy.label != *label) continue;
         ++count.total;
         if (trophy.earnedAt) ++count.earned;
     }
     return count;
 }
 
-TrophyCount TrophySet::Count(TrophyGrade grade) const {
+TrophyCount TrophySet::Count(TrophyGrade grade, std::optional<std::uint32_t> label) const {
     TrophyCount count;
     for (const auto& trophy : trophies) {
-        if (trophy.grade != grade) continue;
+        if (trophy.grade != grade || (label && trophy.label != *label)) continue;
         ++count.total;
         if (trophy.earnedAt) ++count.earned;
     }
     return count;
 }
 
-int TrophySet::Percent() const {
+int TrophySet::Percent(std::optional<std::uint32_t> label) const {
     int total = 0;
     int earned = 0;
     for (const auto& trophy : trophies) {
+        if (label && trophy.label != *label) continue;
         total += Points(trophy.grade);
         if (trophy.earnedAt) earned += Points(trophy.grade);
     }
@@ -515,6 +517,7 @@ std::optional<TrophySet> LoadPs4Trophies(PackageReader& package, const std::vect
     }
     const auto localized = Ps4TextFile(languages);
     std::optional<TrophySet> result;
+    std::vector<TrophyGame> games;
     for (std::uint32_t label = 0; label < 100; ++label) {
         std::array<char, 40> name{};
         std::snprintf(name.data(), name.size(), "sce_sys/trophy/trophy%02u.trp", label);
@@ -536,13 +539,20 @@ std::optional<TrophySet> LoadPs4Trophies(PackageReader& package, const std::vect
         };
         // Plain XML in some packages (.SFM), encrypted in a retail one (.ESFM).
         std::optional<TrophySet> loaded;
-        const std::string commId = label < commIds.size() ? commIds[label] : std::string();
+        // npbind.dat lists one ID a trophy package, but not by label: a collection's
+        // trophy01..03.trp (no trophy00) has three IDs at 0..2. So every ID is tried,
+        // the label's place first; the one whose XML reads is the package's.
+        std::vector<std::string> candidates = commIds;
+        if (label < candidates.size()) std::rotate(candidates.begin(), candidates.begin() + label, candidates.begin() + label + 1);
         for (const auto& stem : {localized, std::string("TROP"), std::string("TROPCONF")}) {
             if (stem.empty() || loaded) continue;
             if (const auto plain = files.find(stem + ".SFM"); plain != files.end()) {
                 loaded = ParsePs4TrophyXml(std::string_view(reinterpret_cast<const char*>(plain->second.data.data()), plain->second.data.size()), label);
-            } else if (const auto locked = files.find(stem + ".ESFM"); locked != files.end() && key && !commId.empty()) {
-                loaded = ParsePs4TrophyXml(DecryptEsfm(locked->second.data, *key, commId), label);
+            } else if (const auto locked = files.find(stem + ".ESFM"); locked != files.end() && key) {
+                for (const auto& commId : candidates) {
+                    loaded = ParsePs4TrophyXml(DecryptEsfm(locked->second.data, *key, commId), label);
+                    if (loaded) break;
+                }
             }
         }
         if (!loaded) {
@@ -561,6 +571,7 @@ std::optional<TrophySet> LoadPs4Trophies(PackageReader& package, const std::vect
             }
         }
         loaded->icon = icon("ICON0.PNG");
+        if (!loaded->encrypted) games.push_back({label, loaded->title, loaded->icon});
         if (!result) {
             result = std::move(loaded);
         } else if (result->encrypted || loaded->encrypted) {
@@ -571,6 +582,7 @@ std::optional<TrophySet> LoadPs4Trophies(PackageReader& package, const std::vect
             for (auto& trophy : loaded->trophies) result->trophies.push_back(std::move(trophy));
         }
     }
+    if (result && !result->encrypted && games.size() > 1) result->games = std::move(games);
     return result;
 }
 
@@ -579,6 +591,7 @@ std::optional<TrophySet> LoadPs4Trophies(PackageReader& package, const std::vect
 std::optional<TrophySet> LoadTrophies(PackageReader& package, const std::vector<std::string>& languages, const std::optional<TrophyKey>& ps4Key) {
     if (!package.IsDirectory("sce_sys/trophy2") && package.IsDirectory("sce_sys/trophy")) return LoadPs4Trophies(package, languages, ps4Key);
     std::optional<TrophySet> result;
+    std::vector<TrophyGame> games;
     for (std::uint32_t label = 0; label < 100; ++label) {
         std::array<char, 40> name{};
         std::snprintf(name.data(), name.size(), "sce_sys/trophy2/trophy%02u.ucp", label);
@@ -595,6 +608,7 @@ std::optional<TrophySet> LoadTrophies(PackageReader& package, const std::vector<
         const auto files = ReadUcp(*data);
         auto loaded = ParseTrophyPackage(files, label, languages);
         if (!loaded) continue;
+        if (!loaded->trophies.empty()) games.push_back({label, loaded->title, loaded->icon});
         if (!result) {
             result = std::move(*loaded);
         } else {
@@ -604,6 +618,7 @@ std::optional<TrophySet> LoadTrophies(PackageReader& package, const std::vector<
         }
     }
     if (result && result->trophies.empty()) return std::nullopt;
+    if (result && games.size() > 1) result->games = std::move(games);
     return result;
 }
 

@@ -43,19 +43,30 @@ struct TrophyCount {
     int total = 0;
 };
 
+// One game of a collection: the trophy package of one label.
+struct TrophyGame {
+    std::uint32_t label = 0;
+    std::string title;
+    std::vector<std::uint8_t> icon;  // PNG, may be empty
+};
+
 struct TrophySet {
     std::string title;
     std::vector<std::uint8_t> icon;
     std::vector<Trophy> trophies;
+    // A collection (several trophy packages, one a game): each package's game, by
+    // label. Empty for a game with one package.
+    std::vector<TrophyGame> games;
     // A PS4 list that can't be read without the PS4 trophy key: trophies is empty,
     // lockedCount says how many there are (from their icons).
     bool encrypted = false;
     int lockedCount = 0;
 
-    TrophyCount Count() const;
-    TrophyCount Count(TrophyGrade grade) const;
+    // With a label: that game's trophies only.
+    TrophyCount Count(std::optional<std::uint32_t> label = std::nullopt) const;
+    TrophyCount Count(TrophyGrade grade, std::optional<std::uint32_t> label = std::nullopt) const;
     // Weighted as on the console: gold 90, silver 30, bronze 15; the platinum doesn't count.
-    int Percent() const;
+    int Percent(std::optional<std::uint32_t> label = std::nullopt) const;
 };
 
 // The files of a .ucp package by name. Empty when the data isn't a valid package.

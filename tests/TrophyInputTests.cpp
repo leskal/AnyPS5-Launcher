@@ -299,6 +299,34 @@ TEST(ReadsPs4TrophiesWithTheKey) {
         CHECK(locked->trophies.empty());
         CHECK(locked->icon == png);
     }
+
+    // A collection: trophy01 and trophy02 (no trophy00), its IDs at 0 and 1 in
+    // npbind.dat. Each package still finds its own ID.
+    fixture::TempDir collectionTemp;
+    auto collection = fixture::Game("CUSA05678", "Collection");
+    const std::string first = "NPWR05001_00";
+    const std::string second = "NPWR05002_00";
+    const auto other = std::string(xml).replace(xml.find("Sword &amp; Shield"), 18, "Second game");
+    collection["sce_sys/npbind.dat"] = fixture::Bytes(std::string("\xD2\x94\xA0\x18 ") + first + std::string(8, '\0') + second);
+    collection["sce_sys/trophy/trophy01.trp"] = Trp({{"TROP.ESFM", {3, Esfm(xml, key, first)}}});
+    collection["sce_sys/trophy/trophy02.trp"] = Trp({{"TROP.ESFM", {3, Esfm(other, key, second)}}});
+    fixture::WriteFolder(collectionTemp.Path() / "Game", collection);
+    auto collectionPackage = launcher::OpenGamePackage(launcher::Scan({.roots = {collectionTemp.Path()}}).games.at(0));
+    const auto both = launcher::LoadTrophies(*collectionPackage, {}, key);
+    CHECK(both.has_value() && !both->encrypted);
+    CHECK_EQ(both->trophies.size(), std::size_t{4});
+    CHECK_EQ(both->trophies[0].label, std::uint32_t{1});
+    CHECK_EQ(both->trophies[3].label, std::uint32_t{2});
+    CHECK_EQ(both->title, std::string("Sword & Shield"));
+    // Each package is a game of its own, counted on its own.
+    CHECK_EQ(both->games.size(), std::size_t{2});
+    CHECK_EQ(both->games[0].label, std::uint32_t{1});
+    CHECK_EQ(both->games[1].title, std::string("Second game"));
+    CHECK_EQ(both->Count(std::uint32_t{2}).total, 2);
+    CHECK_EQ(both->Count(launcher::TrophyGrade::Bronze, std::uint32_t{1}).total, 1);
+    CHECK_EQ(both->Count(launcher::TrophyGrade::Bronze).total, 2);
+    // A single game has no games list.
+    CHECK(launcher::LoadTrophies(*package, {}, key)->games.empty());
 }
 
 TEST(ParsesAndWritesInputFile) {

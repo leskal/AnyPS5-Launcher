@@ -753,7 +753,9 @@ private:
 
     static void ProgressBar(float fraction, float width, ImVec4 color);
 
-    void DrawGradeCounts(const TrophySet& set);
+    void DrawGradeCounts(const TrophySet& set, std::optional<std::uint32_t> label = std::nullopt);
+    // A collection's games down the side of the Trophies window; picks trophyGame_.
+    void DrawTrophyGames(const GameEntry& game, const TrophySet& set);
 
     void DrawTrophySummary(const GameEntry& game);
 
@@ -1130,6 +1132,7 @@ private:
     std::set<std::string> artAsked_;
     bool openTrophies_ = false;
     int trophyFilter_ = 0;
+    std::size_t trophyGame_ = 0;  // the collection game shown in the Trophies window
     bool showHidden_ = false;
     bool openControls_ = false;
     std::string controlsSerial_;
