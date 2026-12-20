@@ -143,7 +143,10 @@ void LauncherApp::DrawSaveRow(const SaveSlot& slot, float width, bool blocked) {
     const float s = scale_;
     ImGui::PushID(slot.name.c_str());
     const float pad = 12.0f * s;
+    // Save pictures are wide (PS4 and PS5 ones are 228x128), so the box is 16:9 and a
+    // picture of any other shape is fitted inside it with its own shape kept.
     const float icon = ImGui::GetTextLineHeight() * 3.0f;
+    const float iconWidth = icon * 16.0f / 9.0f;
     const float rowHeight = icon + pad * 2;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     auto* draw = ImGui::GetWindowDrawList();
@@ -154,15 +157,20 @@ void LauncherApp::DrawSaveRow(const SaveSlot& slot, float width, bool blocked) {
     SDL_Texture* texture = nullptr;
     if (!slot.icon.empty() && savesList_) {
         if (const auto found = savesList_->icons.find(slot.icon); found != savesList_->icons.end() && !found->second.empty()) {
-            texture = icons_->GetSmall(slot.icon, found->second.data(), found->second.size(), static_cast<int>(icon));
+            texture = icons_->GetSmall(slot.icon, found->second.data(), found->second.size(), static_cast<int>(iconWidth));
         }
     }
-    if (texture != nullptr) {
-        draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), iconAt, ImVec2(iconAt.x + icon, iconAt.y + icon), ImVec2(0, 0), ImVec2(1, 1),
+    float pictureWidth = 0.0f;
+    float pictureHeight = 0.0f;
+    if (texture != nullptr && SDL_GetTextureSize(texture, &pictureWidth, &pictureHeight) && pictureWidth > 0.0f && pictureHeight > 0.0f) {
+        const float fit = std::min(iconWidth / pictureWidth, icon / pictureHeight);
+        const ImVec2 size(pictureWidth * fit, pictureHeight * fit);
+        const ImVec2 from(iconAt.x + (iconWidth - size.x) * 0.5f, iconAt.y + (icon - size.y) * 0.5f);
+        draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), from, ImVec2(from.x + size.x, from.y + size.y), ImVec2(0, 0), ImVec2(1, 1),
                               IM_COL32_WHITE, 6.0f * s);
     } else {
-        draw->AddRectFilled(iconAt, ImVec2(iconAt.x + icon, iconAt.y + icon), ImGui::GetColorU32(WindowColor), 6.0f * s);
-        DrawDetailGlyph(draw, DetailGlyph::Save, ImVec2(iconAt.x + icon * 0.5f, iconAt.y + icon * 0.5f), icon * 0.22f, ImGui::GetColorU32(Dim));
+        draw->AddRectFilled(iconAt, ImVec2(iconAt.x + iconWidth, iconAt.y + icon), ImGui::GetColorU32(WindowColor), 6.0f * s);
+        DrawDetailGlyph(draw, DetailGlyph::Save, ImVec2(iconAt.x + iconWidth * 0.5f, iconAt.y + icon * 0.5f), icon * 0.22f, ImGui::GetColorU32(Dim));
     }
 
     // The buttons on the right, the text in what is left.
@@ -171,7 +179,7 @@ void LauncherApp::DrawSaveRow(const SaveSlot& slot, float width, bool blocked) {
     const char* deleteLabel = T("Delete");
     const float buttons = ImGui::CalcTextSize(copyLabel).x + ImGui::CalcTextSize(exportLabel).x + ImGui::CalcTextSize(deleteLabel).x + style.FramePadding.x * 6 +
                           style.ItemSpacing.x * 2;
-    const float textLeft = iconAt.x + icon + pad;
+    const float textLeft = iconAt.x + iconWidth + pad;
     const float textWidth = std::max(40.0f * s, at.x + width - pad * 2 - buttons - textLeft);
     std::string line = slot.subTitle;
     std::string facts = (slot.savedAt > 0 ? LocalDate(slot.savedAt) + "  \xC2\xB7  " : std::string()) + FormatBytes(slot.size);
