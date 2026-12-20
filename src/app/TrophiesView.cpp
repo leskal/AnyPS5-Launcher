@@ -120,8 +120,7 @@ void LauncherApp::DrawTrophies() {
         DrawTrophyGames(*game, *set);
         only = set->games[trophyGame_].label;
         ImGui::SameLine(0, ImGui::GetFontSize());
-        ImGui::BeginChild("trophy-game", ImVec2(0, 0), ImGuiChildFlags_None);
-        ImGui::TextUnformatted(set->games[trophyGame_].title.c_str());
+        ImGui::BeginChild("trophy-game", ImVec2(0, 0), ImGuiChildFlags_None);  // no name above: the chosen card shows it
     }
     ProgressBar(static_cast<float>(set->Percent(only)) / 100.0f, ImGui::GetContentRegionAvail().x, Accent);
     ImGui::Spacing();
@@ -203,7 +202,7 @@ void LauncherApp::DrawTrophyGames(const GameEntry& game, const TrophySet& set) {
         ImGui::PushID(static_cast<int>(entry.label));
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float cardWidth = ImGui::GetContentRegionAvail().x;
-        if (ImGui::InvisibleButton("game", ImVec2(cardWidth, height))) trophyGame_ = index;
+        if (ImGui::InvisibleButton("game", ImVec2(cardWidth, height), ImGuiButtonFlags_EnableNav)) trophyGame_ = index;  // reachable with keys and pads too
         const bool hovered = ImGui::IsItemHovered();
         const ImVec2 end(at.x + cardWidth, at.y + height);
         const float round = 10.0f * scale_;
