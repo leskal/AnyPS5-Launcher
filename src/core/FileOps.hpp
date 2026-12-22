@@ -35,8 +35,15 @@ void ReplaceExistingFile(const std::filesystem::path& source, const std::filesys
 
 void RenameNew(const std::filesystem::path& source, const std::filesystem::path& target);
 
+// Gives a file or folder the date (last write) of another, read-only ones too. False when it can't.
+bool CopyDate(const std::filesystem::path& from, const std::filesystem::path& to);
+
+// Copies a file or folder tree, replacing files of the same name. The copies keep the
+// dates of the originals: PS4 trophies, for one, are dated by their file.
+void CopyTree(const std::filesystem::path& source, const std::filesystem::path& target, std::error_code& error);
+
 // Moves a file or folder to a new path. On the same drive this is a rename; to
-// another drive the tree is copied and the source deleted once the copy is
+// another drive the tree is copied (CopyTree) and the source deleted once the copy is
 // complete. Never overwrites: the target must not exist.
 void MoveTree(const std::filesystem::path& source, const std::filesystem::path& target);
 

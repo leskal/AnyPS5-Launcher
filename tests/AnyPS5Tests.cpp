@@ -1,13 +1,19 @@
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "AmprFixture.hpp"
 #include "Fixtures.hpp"
@@ -1050,6 +1056,68 @@ TEST(MergeTreeAddsFilesAndReplacesOnes) {
     MergeTree(source, temp.Path() / "fresh");
     CHECK_EQ(ReadText(temp.Path() / "fresh" / "a.log"), std::string("a"));
 }
+
+// What a move to another drive does: the copies have the dates of the originals.
+TEST(CopiesKeepTheDatesOfTheFiles) {
+    fixture::TempDir temp;
+    const auto source = temp.Path() / "saves";
+    const auto target = temp.Path() / "copy";
+    fixture::WriteFolder(source, {{"_trophy/trophy00.1", fixture::Bytes("1")}, {"_sd/SAVE0/data", fixture::Bytes("new")}});
+    const auto trophy = std::filesystem::last_write_time(source / "_trophy" / "trophy00.1") - std::chrono::hours(48);
+    const auto save = trophy - std::chrono::hours(24);
+    const auto folder = trophy + std::chrono::hours(1);
+    std::filesystem::last_write_time(source / "_trophy" / "trophy00.1", trophy);
+    std::filesystem::last_write_time(source / "_sd" / "SAVE0" / "data", save);
+    // CopyDate sets the folder's: on Windows last_write_time can't.
+    fixture::WriteFolder(temp.Path(), {{"dated", fixture::Bytes("x")}});
+    std::filesystem::last_write_time(temp.Path() / "dated", folder);
+    CHECK(CopyDate(temp.Path() / "dated", source / "_sd" / "SAVE0"));
+    CHECK(std::filesystem::last_write_time(source / "_sd" / "SAVE0") == folder);
+    std::error_code error;
+    CopyTree(source, target, error);
+    CHECK(!error);
+    CHECK(HoldsCopyOf(target, source));
+    CHECK(std::filesystem::last_write_time(target / "_trophy" / "trophy00.1") == trophy);
+    CHECK(std::filesystem::last_write_time(target / "_sd" / "SAVE0" / "data") == save);
+    CHECK(std::filesystem::last_write_time(target / "_sd" / "SAVE0") == folder);
+    // One file, over an older one.
+    fixture::WriteFolder(target, {{"_sd/SAVE0/data", fixture::Bytes("old")}});
+    CopyTree(source / "_sd" / "SAVE0" / "data", target / "_sd" / "SAVE0" / "data", error);
+    CHECK(!error);
+    CHECK_EQ(ReadText(target / "_sd" / "SAVE0" / "data"), std::string("new"));
+    CHECK(std::filesystem::last_write_time(target / "_sd" / "SAVE0" / "data") == save);
+    CopyTree(source / "missing", target / "missing", error);
+    CHECK(static_cast<bool>(error));
+    // A read-only file takes a date too.
+    const auto locked = target / "_trophy" / "trophy00.1";
+    std::filesystem::permissions(locked, std::filesystem::perms::owner_write, std::filesystem::perm_options::remove);
+    CHECK(CopyDate(temp.Path() / "dated", locked));
+    CHECK(std::filesystem::last_write_time(locked) == folder);
+    std::filesystem::permissions(locked, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+    CHECK(!CopyDate(source / "missing", locked));
+}
+
+#ifndef _WIN32
+// The same through the moves themselves, where /dev/shm is another drive.
+TEST(MovesToAnotherDriveKeepTheDates) {
+    fixture::TempDir temp;
+    std::error_code error;
+    const std::filesystem::path other = "/dev/shm/launcher-tests-" + std::to_string(::getpid());
+    if (!std::filesystem::create_directory(other, error)) return;
+    const auto source = temp.Path() / "saves";
+    const auto file = std::filesystem::path("_trophy") / "trophy00.1";
+    fixture::WriteFolder(source, {{"_trophy/trophy00.1", fixture::Bytes("1")}});
+    const auto time = std::filesystem::last_write_time(source / file) - std::chrono::hours(48);
+    std::filesystem::last_write_time(source / file, time);
+    MoveTree(source, other / "in");
+    CHECK(!std::filesystem::exists(source));
+    CHECK(std::filesystem::last_write_time(other / "in" / file) == time);
+    MergeTree(other / "in", source);
+    CHECK(!std::filesystem::exists(other / "in"));
+    CHECK(std::filesystem::last_write_time(source / file) == time);
+    std::filesystem::remove_all(other, error);
+}
+#endif
 
 TEST(PlayMovesTheProfilesFoldersInAndBack) {
     InstallFixture fixture;

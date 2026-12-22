@@ -158,6 +158,43 @@ bool IsOtherDrive(const std::system_error& failure) {
 
 }
 
+bool CopyDate(const std::filesystem::path& from, const std::filesystem::path& to) {
+#ifdef _WIN32
+    // The library's last_write_time can't set the date of a folder or a read-only file here.
+    const auto open = [](const std::filesystem::path& path, DWORD access) {
+        return CreateFileW(path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    };
+    const HANDLE source = open(from, FILE_READ_ATTRIBUTES);
+    if (source == INVALID_HANDLE_VALUE) return false;
+    FILETIME written{};
+    const bool known = GetFileTime(source, nullptr, nullptr, &written) != 0;
+    CloseHandle(source);
+    if (!known) return false;
+    const HANDLE target = open(to, FILE_WRITE_ATTRIBUTES);
+    if (target == INVALID_HANDLE_VALUE) return false;
+    const bool set = SetFileTime(target, nullptr, nullptr, &written) != 0;
+    CloseHandle(target);
+    return set;
+#else
+    std::error_code error;
+    const auto time = std::filesystem::last_write_time(from, error);
+    if (!error) std::filesystem::last_write_time(to, time, error);
+    return !error;
+#endif
+}
+
+void CopyTree(const std::filesystem::path& source, const std::filesystem::path& target, std::error_code& error) {
+    std::filesystem::copy(source, target, std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, error);
+    if (error) return;
+    // A drive that can't keep a date isn't a reason to fail: the files themselves are there.
+    CopyDate(source, target);
+    std::error_code ignored;
+    if (!std::filesystem::is_directory(source, ignored)) return;
+    for (std::filesystem::recursive_directory_iterator it(source, ignored), end; !ignored && it != end; it.increment(ignored)) {
+        CopyDate(it->path(), target / it->path().lexically_relative(source));
+    }
+}
+
 void MoveTree(const std::filesystem::path& source, const std::filesystem::path& target) {
     std::error_code error;
     if (std::filesystem::exists(std::filesystem::symlink_status(target, error))) throw std::runtime_error(ToUtf8(target) + " already exists");
@@ -167,7 +204,7 @@ void MoveTree(const std::filesystem::path& source, const std::filesystem::path& 
     } catch (const std::system_error& failure) {
         if (!IsOtherDrive(failure)) throw;
     }
-    std::filesystem::copy(source, target, std::filesystem::copy_options::recursive, error);
+    CopyTree(source, target, error);
     if (error) {
         std::error_code ignored;
         std::filesystem::remove_all(target, ignored);
@@ -196,7 +233,7 @@ void MergeTree(const std::filesystem::path& source, const std::filesystem::path&
         } catch (const std::system_error& failure) {
             if (!IsOtherDrive(failure)) throw;
             error.clear();
-            std::filesystem::copy_file(entry, to, std::filesystem::copy_options::overwrite_existing, error);
+            CopyTree(entry, to, error);
             if (error) throw FileError(error, "cannot copy " + ToUtf8(entry) + " to " + ToUtf8(to) + ": " + ReadableError(error));
             RemoveTree(entry);
         }

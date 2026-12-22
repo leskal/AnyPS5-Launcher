@@ -64,7 +64,7 @@ The relinker's ordinary stdout is human text with no stability promise: show it 
   temp0\ devlog\                           only while a game runs: the game's; temp0 moved in from userdata, devlog made empty and collected into the logs after
 ```
 
-The launcher makes no links of any kind: no hard links, junctions or symbolic links. Files are only moved (renamed, or copied and deleted across drives) or extracted.
+The launcher makes no links of any kind: no hard links, junctions or symbolic links. Files are only moved (renamed, or across drives copied with their dates and then deleted) or extracted.
 
 Both default to folders beside the launcher (`library\`, `userdata\`), so a fresh launcher folder is self-contained. AnyPS5 versions the launcher downloads itself go to `anyps5\<owner>\<repo>\<tag>\` beside the launcher (see "AnyPS5 versions").
 
