@@ -101,7 +101,14 @@ void LauncherApp::StartDeleteSave(const SaveSlot& slot) {
     if (session_ || job_.Busy()) return;
     const auto layout = layout_;
     const auto serial = savesSerial_;
-    job_.Start(T("Delete save: ") + serial, false, [layout, serial, slot](JobControl& control) {
+    const auto syncRoot = FromUtf8(settings_.syncFolder);
+    job_.Start(T("Delete save: ") + serial, false, [layout, serial, slot, syncRoot](JobControl& control) {
+        // So the next sync knows the save was deleted here, and doesn't take it for one only the sync folder has.
+        try {
+            if (!syncRoot.empty()) RememberSync(layout, serial, syncRoot);
+        } catch (const std::exception&) {
+            // A sync folder that can't be read now doesn't stop the save from being deleted here.
+        }
         const auto kept = DeleteSaveSlot(layout, serial, slot, control);
         return Fmt(T("Deleted {0}; to put it back, restore {1} under Backups"), {SaveLabel(slot), ToUtf8(kept.filename())});
     });

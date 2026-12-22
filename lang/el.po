@@ -4633,3 +4633,23 @@ msgstr "Μεταβλητές για κάθε παιχνίδι"
 #: src/app/SettingsView.cpp
 msgid "For AnyPS5 options the launcher has no setting for. A game's own variable with the same name wins."
 msgstr "Για επιλογές του AnyPS5 που ο launcher δεν έχει ως ρύθμιση. Υπερισχύει η μεταβλητή του ίδιου του παιχνιδιού με το ίδιο όνομα."
+
+#: src/app/LauncherApp.cpp
+msgid "The list of AnyPS5 versions can't be read; something may have it open. Nothing is written over it: restart the launcher to see your versions again."
+msgstr "Η λίστα εκδόσεων του AnyPS5 δεν διαβάζεται· ίσως την έχει ανοιχτή κάποιο πρόγραμμα. Δεν γράφεται τίποτα πάνω της: επανεκκινήστε τον launcher για να ξαναδείτε τις εκδόσεις σας."
+
+#: src/app/LauncherApp.cpp
+msgid "A game is still running"
+msgstr "Ένα παιχνίδι εκτελείται ακόμα"
+
+#: src/app/LauncherApp.cpp
+msgid "Closing the launcher ends the game too, and what you haven't saved in it is lost. Close anyway?"
+msgstr "Αν κλείσετε τον launcher, τερματίζεται και το παιχνίδι και χάνεται ό,τι δεν έχετε αποθηκεύσει σε αυτό. Να κλείσει;"
+
+#: src/app/LauncherApp.cpp
+msgid "Keep playing"
+msgstr "Συνέχεια παιχνιδιού"
+
+#: src/app/LauncherApp.cpp
+msgid "End game and close"
+msgstr "Τερματισμός και κλείσιμο"

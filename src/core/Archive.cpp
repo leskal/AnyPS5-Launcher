@@ -60,12 +60,7 @@ struct PackItem {
 std::vector<PackItem> CollectFolder(const std::filesystem::path& folder) {
     std::vector<PackItem> items;
     std::error_code error;
-    std::filesystem::recursive_directory_iterator walker(folder, error);
-    if (error) throw std::system_error(error, "cannot read " + ToUtf8(folder));
-    const std::filesystem::recursive_directory_iterator end;
-    for (; walker != end; walker.increment(error)) {
-        if (error) throw std::system_error(error, "cannot read " + ToUtf8(folder));
-        const auto& item = *walker;
+    for (const auto& item : EntriesUnder(folder)) {  // throws when a folder can't be read
         const auto relative = ToUtf8(item.path().lexically_relative(folder).generic_u8string());
         if (item.is_symlink(error)) throw std::runtime_error(relative + " is a link; packing links is not supported");
         PackItem entry{relative, item.path(), false, 0, {}};

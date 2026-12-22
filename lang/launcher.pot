@@ -710,6 +710,14 @@ msgid "Play"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "The list of AnyPS5 versions can't be read; something may have it open. Nothing is written over it: restart the launcher to see your versions again."
+msgstr ""
+
+#: src/app/LauncherApp.cpp src/app/VersionsView.cpp
+msgid "AnyPS5 versions"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Can't look up AnyPS5 releases"
 msgstr ""
 
@@ -876,15 +884,15 @@ msgid "the saves of the last run are still beside the exe and can't be moved bac
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "Can't start "
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Playing "
 msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Profile "
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Can't start "
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1913,7 +1921,15 @@ msgid "Start the launcher again to use the new version."
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "A game is still running"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "A task is still running"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Closing the launcher ends the game too, and what you haven't saved in it is lost. Close anyway?"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1925,7 +1941,15 @@ msgid "This task can't be stopped half way: the launcher closes as soon as it en
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "Keep playing"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Keep running"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "End game and close"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -4059,10 +4083,6 @@ msgstr ""
 
 #: src/app/VersionsView.cpp
 msgid "Download  ·  "
-msgstr ""
-
-#: src/app/VersionsView.cpp
-msgid "AnyPS5 versions"
 msgstr ""
 
 #: src/app/VersionsView.cpp

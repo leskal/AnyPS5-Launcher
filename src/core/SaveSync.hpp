@@ -13,7 +13,10 @@ namespace launcher {
 // Keeps a game's saves and trophies the same on several PCs through a folder
 // they all see (OneDrive, Dropbox, a USB stick, a network share):
 //   <sync folder>/<profile>/<serial>/_sd, _sd_mem, _sd_backup, _trophy
-// The newest side wins, judged by the newest file in each. Whatever is about
+// Each PC remembers how both sides were after its last sync
+// (<userdata>/profiles/<profile>/sync/<serial>.json): the side that changed since
+// then wins, so a deleted save stays deleted. When both changed, or there is
+// nothing to go by, the one with the newest file wins. Whatever is about
 // to be replaced is zipped into the profile's save backups first, so nothing
 // is lost when two PCs played without syncing in between.
 struct SyncResult {
@@ -23,6 +26,10 @@ struct SyncResult {
 };
 
 std::filesystem::path SyncFolderFor(const std::filesystem::path& syncRoot, const Layout& layout, std::string_view serial);
+
+// Before saves are deleted here: notes that both sides are the same now, when they are
+// and no earlier sync noted it (one by a launcher up to 0.2.8, or one that couldn't).
+void RememberSync(const Layout& layout, std::string_view serial, const std::filesystem::path& syncRoot);
 
 // Before a game starts: newer saves in the sync folder replace this PC's.
 SyncResult PullSaves(const Layout& layout, std::string_view serial, const std::filesystem::path& syncRoot, JobControl& control);

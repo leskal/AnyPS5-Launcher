@@ -220,6 +220,11 @@ public:
 
     ~LauncherApp();
 
+    // Takes what tasks, scans and the game's end left to do. Runs every loop, even while
+    // the launcher is minimized: a game that ends then gets its saves moved back too.
+    void Update();
+
+    // Draws the window.
     void Frame();
 
     bool TakeEvent(const SDL_Event& event);
@@ -251,6 +256,7 @@ private:
 
     // Adds the time not yet counted to the profile's file.
     void FlushPlaytime();
+    void ReadPlaytimes();
 
     // Counted time plus what the running session has added since.
     std::uint64_t PlayedSeconds(const std::string& serial) const;
@@ -329,6 +335,10 @@ private:
     static std::string VariableProblemText(const VariableCheck& check);
 
     void StartGame(const GameEntry& game);
+
+    // Moves saves the last run left beside the exe back to the profile. False, with a
+    // message, when that can't be done: the game isn't started then.
+    bool PutSavesBack(const GameEntry& game);
 
     void FinishSession();
 
@@ -582,7 +592,7 @@ public:
     bool QuitRequested() const;
 
     // The window's X: closes at once, unless a task (an install, a conversion...) is
-    // running; then the user is asked first.
+    // running, or a game is; then the user is asked first.
     bool CloseRequested();
 
     void SetStartRequest(std::optional<LaunchRequest> request);
@@ -1171,8 +1181,8 @@ private:
     bool menuMore_ = false;  // the game menu shows its less used actions too
     float jobShown_ = 0.0f;  // the bottom bar's drawn progress, gliding to the real one
     float menuMinWidth_ = 270.0f;  // the game menu's narrowest rows (unscaled); its groups' are narrower  // the setup's choice, shown before it is saved
-    bool askClose_ = false;       // the window's X was pressed while a task runs
-    bool closeAfterJob_ = false;  // close as soon as the running task has ended
+    bool askClose_ = false;       // the window's X was pressed while a task or a game runs
+    bool closeAfterJob_ = false;  // close as soon as the running task or game has ended
     bool launcherChecked_ = false;
     bool openSetup_ = false;
     int setupStep_ = 0;
@@ -1288,6 +1298,9 @@ private:
     std::unique_ptr<GameSession> session_;
     std::string sessionLocation_;  // the copy that runs (its location), as two copies share a title ID
     Playtimes playtimes_;           // the current profile's
+    bool playtimesUnread_ = false;  // the file is there but couldn't be read: tried again
+    Uint64 nextPlaytimesRead_ = 0;
+    Uint64 nextPlaytimeFlush_ = 0;  // after a flush that failed
     std::uint64_t sessionStartedAt_ = 0;  // SDL ticks
     std::uint64_t windowSeenAt_ = 0;      // 0: no window yet
     std::uint64_t windowCheckedAt_ = 0;

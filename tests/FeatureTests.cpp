@@ -226,6 +226,7 @@ TEST(SavesAreBackedUpAndRestored) {
 
 #include "core/LaunchLinks.hpp"
 #include "core/SaveSync.hpp"
+#include "core/Session.hpp"
 #include "core/SelfUpdate.hpp"
 #include "core/Playtime.hpp"
 #include "core/Versions.hpp"
@@ -532,6 +533,182 @@ TEST(SavesSyncThroughAFolder) {
     CHECK(launcher::PullSaves(pc1, "PPSA00001", sync, control).action == Action::Pulled);
     CHECK_EQ(ReadText(pc1.Saves("PPSA00001") / "_sd" / "SAVE0" / "data"), std::string("pc2 later"));
 }
+
+// The side that changed since the last sync wins, not only the one with the newest file.
+TEST(DeletedSavesStayDeletedWhenSynced) {
+    fixture::TempDir temp;
+    launcher::JobControl control;
+    const auto sync = temp.Path() / "sync";
+    const std::string serial = "PPSA00001";
+    launcher::Layout pc1{temp.Path() / "pc1", temp.Path() / "lib1", "Player"};
+    launcher::Layout pc2{temp.Path() / "pc2", temp.Path() / "lib2", "Player"};
+    using Action = launcher::SyncResult::Action;
+    const auto save = [&](const launcher::Layout& pc, const std::string& name) { return pc.Saves(serial) / "_sd" / name / "data"; };
+    const auto write = [&](const launcher::Layout& pc, const std::string& name, const std::string& text, int secondsAgo) {
+        WriteText(save(pc, name), text);
+        std::filesystem::last_write_time(save(pc, name), std::filesystem::file_time_type::clock::now() - std::chrono::seconds(secondsAgo));
+    };
+    const auto inFolder = [&](const std::string& name) { return std::filesystem::exists(launcher::SyncFolderFor(sync, pc1, serial) / "_sd" / name / "data"); };
+
+    write(pc1, "SAVE0", "one", 1000);
+    write(pc1, "SAVE1", "two", 500);
+    CHECK(launcher::PushSaves(pc1, serial, sync, control).action == Action::Pushed);
+    CHECK(launcher::PullSaves(pc2, serial, sync, control).action == Action::Pulled);
+
+    // The newest save is deleted on PC 1: Play doesn't bring it back, and it goes from the folder after the run.
+    std::filesystem::remove_all(save(pc1, "SAVE1").parent_path());
+    CHECK(launcher::PullSaves(pc1, serial, sync, control).action == Action::Nothing);
+    CHECK(!std::filesystem::exists(save(pc1, "SAVE1")));
+    const auto pushed = launcher::PushSaves(pc1, serial, sync, control);
+    CHECK(pushed.action == Action::Pushed);
+    CHECK(pushed.backup.has_value());
+    CHECK(!inFolder("SAVE1"));
+
+    // The cloud hasn't brought all of it to PC 2 yet: nothing is taken for deleted.
+    const auto there = launcher::SyncFolderFor(sync, pc1, serial) / "_sd" / "SAVE0";
+    std::filesystem::rename(there, temp.Path() / "late");
+    CHECK(launcher::PullSaves(pc2, serial, sync, control).action == Action::Nothing);
+    CHECK(std::filesystem::exists(save(pc2, "SAVE0")));
+    std::filesystem::create_directories(there.parent_path());
+    std::filesystem::rename(temp.Path() / "late", there);
+    // Now it has: PC 2 loses the deleted save too, after a backup.
+    const auto pulled = launcher::PullSaves(pc2, serial, sync, control);
+    CHECK(pulled.action == Action::Pulled);
+    CHECK(pulled.backup.has_value());
+    CHECK(std::filesystem::exists(save(pc2, "SAVE0")));
+    CHECK(!std::filesystem::exists(save(pc2, "SAVE1")));
+
+    // An older save put back from a backup isn't replaced by the folder's either.
+    write(pc2, "SAVE0", "from a backup", 5000);
+    CHECK(launcher::PullSaves(pc2, serial, sync, control).action == Action::Nothing);
+    CHECK(launcher::PushSaves(pc2, serial, sync, control).action == Action::Pushed);
+    CHECK(launcher::PullSaves(pc1, serial, sync, control).action == Action::Pulled);
+    CHECK_EQ(ReadText(save(pc1, "SAVE0")), std::string("from a backup"));
+
+    // The only save deleted: still not brought back.
+    std::filesystem::remove_all(save(pc1, "SAVE0").parent_path());
+    CHECK(launcher::PullSaves(pc1, serial, sync, control).action == Action::Nothing);
+    CHECK(launcher::PushSaves(pc1, serial, sync, control).action == Action::Pushed);
+    CHECK(!inFolder("SAVE0"));
+
+    // Both changed: the newest file decides, as before.
+    write(pc1, "SAVE2", "pc1", 300);
+    CHECK(launcher::PushSaves(pc1, serial, sync, control).action == Action::Pushed);
+    write(pc2, "SAVE3", "pc2", 100);
+    CHECK(launcher::PullSaves(pc2, serial, sync, control).action == Action::Nothing);
+    CHECK(launcher::PushSaves(pc2, serial, sync, control).action == Action::Pushed);
+
+    // A profile whose folders are gone altogether gets the saves from the folder.
+    std::filesystem::remove_all(pc2.Saves(serial));
+    CHECK(launcher::PullSaves(pc2, serial, sync, control).action == Action::Pulled);
+    CHECK_EQ(ReadText(save(pc2, "SAVE3")), std::string("pc2"));
+}
+
+// Synced by a launcher that kept no note of it: the note is made before the deletion.
+TEST(ADeletedSaveSyncedByAnOlderLauncherStaysDeleted) {
+    fixture::TempDir temp;
+    launcher::JobControl control;
+    const auto sync = temp.Path() / "sync";
+    launcher::Layout pc{temp.Path() / "pc", temp.Path() / "lib", "Player"};
+    WriteText(pc.Saves("PPSA00001") / "_sd" / "SAVE0" / "data", "one");
+    WriteText(pc.Saves("PPSA00001") / "_sd" / "SAVE1" / "data", "two");
+    std::filesystem::last_write_time(pc.Saves("PPSA00001") / "_sd" / "SAVE0" / "data", std::filesystem::file_time_type::clock::now() - std::chrono::seconds(100));
+    launcher::PushSaves(pc, "PPSA00001", sync, control);
+    std::filesystem::remove_all(pc.Profile() / "sync");
+    std::filesystem::remove(launcher::SyncFolderFor(sync, pc, "PPSA00001") / "anyps5-sync.json");
+
+    launcher::RememberSync(pc, "PPSA00001", sync);
+    std::filesystem::remove_all(pc.Saves("PPSA00001") / "_sd" / "SAVE1");
+    CHECK(launcher::PullSaves(pc, "PPSA00001", sync, control).action == launcher::SyncResult::Action::Nothing);
+    CHECK(!std::filesystem::exists(pc.Saves("PPSA00001") / "_sd" / "SAVE1"));
+}
+
+// A sync copied the saves but couldn't write its note: the next one makes up for it.
+TEST(ASyncNoteThatWasNotWrittenIsMadeLater) {
+    fixture::TempDir temp;
+    launcher::JobControl control;
+    const auto sync = temp.Path() / "sync";
+    launcher::Layout pc{temp.Path() / "pc", temp.Path() / "lib", "Player"};
+    const auto saves = pc.Saves("PPSA00001") / "_sd";
+    const auto note = pc.Profile() / "sync" / "PPSA00001.json";
+    using Action = launcher::SyncResult::Action;
+    WriteText(saves / "SAVE0" / "data", "one");
+    std::filesystem::last_write_time(saves / "SAVE0" / "data", std::filesystem::file_time_type::clock::now() - std::chrono::seconds(100));
+    CHECK(launcher::PushSaves(pc, "PPSA00001", sync, control).action == Action::Pushed);
+    const auto old = ReadText(note);
+    WriteText(saves / "SAVE1" / "data", "two");
+    CHECK(launcher::PushSaves(pc, "PPSA00001", sync, control).action == Action::Pushed);
+    WriteText(note, old);
+
+    CHECK(launcher::PullSaves(pc, "PPSA00001", sync, control).action == Action::Nothing);
+    std::filesystem::remove_all(saves / "SAVE1");
+    CHECK(launcher::PullSaves(pc, "PPSA00001", sync, control).action == Action::Nothing);
+    CHECK(!std::filesystem::exists(saves / "SAVE1"));
+}
+
+// Saves left beside the exe go back before the sync looks: they are the newest.
+TEST(SavesLeftByACrashGoBackBeforeTheSync) {
+    fixture::TempDir temp;
+    launcher::JobControl control;
+    const auto sync = temp.Path() / "sync";
+    const auto home = temp.Path() / "game";
+    launcher::Layout pc{temp.Path() / "pc", temp.Path() / "lib", "Player"};
+    const auto saves = pc.Saves("PPSA00001") / "_sd";
+    WriteText(saves / "SAVE0" / "data", "before");
+    std::filesystem::last_write_time(saves / "SAVE0" / "data", std::filesystem::file_time_type::clock::now() - std::chrono::seconds(100));
+    launcher::PushSaves(pc, "PPSA00001", sync, control);
+    std::filesystem::create_directories(home);
+    launcher::MoveInSession(home, {{"_sd", saves}});
+    WriteText(home / "_sd" / "SAVE0" / "data", "progress");
+
+    CHECK_EQ(launcher::MoveOutSession(home).size(), std::size_t{1});
+    CHECK(launcher::PullSaves(pc, "PPSA00001", sync, control).action == launcher::SyncResult::Action::Nothing);
+    CHECK_EQ(ReadText(saves / "SAVE0" / "data"), std::string("progress"));
+    CHECK(launcher::PushSaves(pc, "PPSA00001", sync, control).action == launcher::SyncResult::Action::Pushed);
+}
+
+// A file that is there but can't be read is never taken for a missing one.
+TEST(FilesThatCannotBeReadAreNotWrittenOver) {
+    fixture::TempDir temp;
+    const auto playtime = temp.Path() / "playtime.json";
+    launcher::AddPlaytime(playtime, "PPSA00001", 360000, true, 1795000000);
+    launcher::VersionStore store;
+    store.pins["PPSA00001"] = "local:x";
+    launcher::SaveVersions(temp.Path(), store);
+    const auto versions = temp.Path() / launcher::VersionsFileName;
+    {
+        const fixture::Unreadable a(playtime);
+        const fixture::Unreadable b(versions);
+        if (!a.Works()) return;  // root reads everything
+        CHECK_THROWS(launcher::LoadPlaytimes(playtime));
+        CHECK_THROWS(launcher::AddPlaytime(playtime, "PPSA00002", 60, true, 1795000100));
+        const auto unread = launcher::LoadVersions(temp.Path());
+        CHECK(unread.unread);
+        CHECK_THROWS(launcher::SaveVersions(temp.Path(), unread));
+    }
+    const auto kept = launcher::LoadPlaytimes(playtime);
+    CHECK_EQ(kept.at("PPSA00001").seconds, std::uint64_t{360000});
+    CHECK_EQ(launcher::LoadVersions(temp.Path()).pins.size(), std::size_t{1});
+}
+
+#ifndef _WIN32
+// A backup or a sync that would leave a folder out says so instead.
+TEST(SavesInAFolderThatCannotBeReadStopTheBackup) {
+    fixture::TempDir temp;
+    launcher::JobControl control;
+    launcher::Layout pc{temp.Path() / "pc", temp.Path() / "lib", "Player"};
+    WriteText(pc.Saves("PPSA00001") / "_sd" / "SAVE0" / "data", "one");
+    WriteText(pc.Saves("PPSA00001") / "_sd_mem" / "u1" / "slot0.bin", "two");
+    const fixture::Unreadable locked(pc.Saves("PPSA00001") / "_sd_mem" / "u1");
+    if (!locked.Works()) return;  // root reads everything
+    CHECK(launcher::HasSaves(pc, "PPSA00001"));
+    CHECK_THROWS(launcher::BackUpSaves(pc, "PPSA00001", control));
+    CHECK_THROWS(launcher::BackUpAllSaves(pc.userdata, {"Player"}, temp.Path() / "all.zip", control));
+    CHECK(!std::filesystem::exists(temp.Path() / "all.zip"));
+    CHECK_THROWS(launcher::PushSaves(pc, "PPSA00001", temp.Path() / "sync", control));
+    CHECK_EQ(launcher::SummarizeSaves(pc.userdata, {"Player"}).games, 1);
+}
+#endif
 
 // A message with our UTF-8 text and the system's ANSI text after it: the UTF-8 part
 // stays as it is (it was read as ANSI as a whole before, and Greek showed as garbage).

@@ -244,3 +244,17 @@ TEST(SafeArchiveNames) {
     CHECK(!IsSafeArchiveName("caf\xC3\xA9"));
     CHECK(!IsSafeArchiveName("tab\there"));
 }
+
+#ifndef _WIN32
+TEST(AFolderThatCannotBeReadStopsPacking) {
+    fixture::TempDir temp;
+    fixture::WriteFolder(temp.Path() / "Game", fixture::Game("PPSA00021", "Locked"));
+    std::filesystem::create_directories(temp.Path() / "Game" / "Media");
+    std::ofstream(temp.Path() / "Game" / "Media" / "a.bin") << "x";
+    const fixture::Unreadable locked(temp.Path() / "Game" / "Media");
+    if (!locked.Works()) return;  // root reads everything
+    JobControl control;
+    CHECK_THROWS(PackFolderToZar(temp.Path() / "Game", temp.Path() / "Game.zar", control));
+    CHECK(!std::filesystem::exists(temp.Path() / "Game.zar"));
+}
+#endif

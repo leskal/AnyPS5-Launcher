@@ -38,6 +38,7 @@ std::vector<SaveSlot> ListSaveSlots(const Layout& layout, std::string_view seria
 
 // A save's files: (name in a zip, file), the name relative to the game's saves
 // folder (_sd/<name>/..., _sd/<name>.param, _sd_backup/<name>/..., _sd_mem/...).
+// Throws when one of its folders can't be read.
 std::vector<std::pair<std::string, std::filesystem::path>> SaveSlotFiles(const Layout& layout, std::string_view serial, const SaveSlot& slot);
 
 // What one game of a profile has saved, for the list of every game's saves.

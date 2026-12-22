@@ -6,7 +6,19 @@
 #include <map>
 #include <random>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include <zarchive/zarchivewriter.h>
 
@@ -68,6 +80,48 @@ inline void WriteFolder(const std::filesystem::path& root, const Tree& tree) {
         file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     }
 }
+
+// Something that is there but can't be read while this lives: on Windows a file another
+// program holds, elsewhere a file or folder without permissions (which root reads all the same).
+class Unreadable {
+public:
+    explicit Unreadable(std::filesystem::path path) : path_(std::move(path)) {
+#ifdef _WIN32
+        handle_ = CreateFileW(path_.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+#else
+        std::filesystem::permissions(path_, std::filesystem::perms::none);
+#endif
+    }
+    ~Unreadable() {
+#ifdef _WIN32
+        if (handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
+#else
+        std::error_code error;
+        std::filesystem::permissions(path_, std::filesystem::perms::owner_all, error);
+#endif
+    }
+    Unreadable(const Unreadable&) = delete;
+    Unreadable& operator=(const Unreadable&) = delete;
+
+    bool Works() const {
+#ifdef _WIN32
+        return handle_ != INVALID_HANDLE_VALUE;
+#else
+        std::error_code error;
+        if (std::filesystem::is_directory(path_, error)) {
+            const std::filesystem::directory_iterator entries(path_, error);
+            return static_cast<bool>(error);
+        }
+        return !std::ifstream(path_);
+#endif
+    }
+
+private:
+    std::filesystem::path path_;
+#ifdef _WIN32
+    HANDLE handle_ = INVALID_HANDLE_VALUE;
+#endif
+};
 
 inline void WriteZar(const std::filesystem::path& file, const Tree& tree) {
     struct Context {

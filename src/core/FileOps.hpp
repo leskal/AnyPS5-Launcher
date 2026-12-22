@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -10,6 +11,21 @@
 namespace launcher {
 
 void WriteFileAtomically(const std::filesystem::path& target, std::string_view contents);
+
+// The whole file, or nullopt when there is none. One that is there but can't be read
+// (an antivirus holds it for a moment) is tried again shortly, then throws: a caller
+// that takes it for a missing one would write over what it holds.
+std::optional<std::string> ReadFileIfThere(const std::filesystem::path& file);
+
+// True when the path is a folder, false when there is none; throws when that can't be told.
+bool FolderThere(const std::filesystem::path& path);
+
+// Everything under a folder, each folder before what is in it; links aren't followed.
+// Throws, naming it, when a folder in it can't be read, so nothing is left out unnoticed.
+std::vector<std::filesystem::directory_entry> EntriesUnder(const std::filesystem::path& folder);
+
+// A file's time as Unix milliseconds.
+std::int64_t UnixMilliseconds(std::filesystem::file_time_type time);
 
 void ReplaceExistingFile(const std::filesystem::path& source, const std::filesystem::path& target);
 

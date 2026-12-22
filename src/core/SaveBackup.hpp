@@ -29,7 +29,8 @@ std::filesystem::path SaveBackupFolder(const Layout& layout, std::string_view se
 std::vector<std::pair<std::string, std::filesystem::path>> SaveRoots(const Layout& layout, std::string_view serial);
 
 // Zips the files under roots (name -> folder) into folder/<stamp><suffix>.zip,
-// read back before it's kept. Throws when there is nothing to zip.
+// read back before it's kept. Throws when there is nothing to zip, or when a folder
+// under roots can't be read.
 std::filesystem::path ZipFolders(const std::vector<std::pair<std::string, std::filesystem::path>>& roots, const std::filesystem::path& folder,
                                  const std::string& suffix, JobControl& control);
 
@@ -61,7 +62,7 @@ struct SavesSummary {
 };
 SavesSummary SummarizeSaves(const std::filesystem::path& userdata, const std::vector<std::string>& profiles);
 
-// True when the profile has anything saved for the game.
+// True when the profile has anything saved for the game (or something that can't be read).
 bool HasSaves(const Layout& layout, std::string_view serial);
 
 // Zips the game's saves and trophies; returns the new zip. Throws when there is nothing to back up.

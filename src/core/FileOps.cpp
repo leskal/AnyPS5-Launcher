@@ -1,10 +1,14 @@
 #include "core/FileOps.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <system_error>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -77,6 +81,53 @@ void WriteFileAtomically(const std::filesystem::path& target, std::string_view c
         std::filesystem::remove(temporary, ignored);
         throw;
     }
+}
+
+std::optional<std::string> ReadFileIfThere(const std::filesystem::path& file) {
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        if (attempt > 0) std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        std::error_code error;
+        if (std::filesystem::status(file, error).type() == std::filesystem::file_type::not_found) return std::nullopt;
+        std::ifstream stream(file, std::ios::binary);
+        if (!stream) continue;
+        std::string text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+        // Reading that stops early looks like the end of the file: compare with its size.
+        const auto size = std::filesystem::file_size(file, error);
+        if (!stream.bad() && !error && text.size() == size) return text;
+    }
+    throw std::runtime_error("cannot read " + ToUtf8(file) + "; something may have it open");
+}
+
+bool FolderThere(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found) return false;
+    if (error) throw FileError(error, "cannot read " + ToUtf8(path) + ": " + ReadableError(error));
+    return std::filesystem::is_directory(status);
+}
+
+std::vector<std::filesystem::directory_entry> EntriesUnder(const std::filesystem::path& folder) {
+    std::vector<std::filesystem::directory_entry> entries;
+    std::vector<std::filesystem::path> pending{folder};
+    while (!pending.empty()) {
+        const auto directory = std::move(pending.back());
+        pending.pop_back();
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
+            const auto status = it->symlink_status(error);
+            if (error) throw FileError(error, "cannot read " + ToUtf8(it->path()) + ": " + ReadableError(error));
+            entries.push_back(*it);
+            if (std::filesystem::is_directory(status)) pending.push_back(it->path());
+        }
+        if (error) throw FileError(error, "cannot read the folder " + ToUtf8(directory) + ": " + ReadableError(error));
+    }
+    return entries;
+}
+
+std::int64_t UnixMilliseconds(std::filesystem::file_time_type time) {
+    // No clock_cast in GCC 12: go through the two clocks' "now".
+    const auto system = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(time - std::filesystem::file_time_type::clock::now());
+    return std::chrono::duration_cast<std::chrono::milliseconds>(system.time_since_epoch()).count();
 }
 
 void ReplaceExistingFile(const std::filesystem::path& source, const std::filesystem::path& target) {

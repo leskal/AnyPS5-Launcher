@@ -214,10 +214,14 @@ std::filesystem::path VersionsRoot(const std::filesystem::path& launcherFolder) 
 
 VersionStore LoadVersions(const std::filesystem::path& root) {
     VersionStore store;
-    std::ifstream stream(root / VersionsFileName, std::ios::binary);
-    if (!stream) return store;
-    const std::string text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
-    const auto document = nlohmann::json::parse(text, nullptr, false);
+    std::optional<std::string> text;
+    try {
+        text = ReadFileIfThere(root / VersionsFileName);
+    } catch (const std::exception&) {
+        store.unread = true;
+    }
+    if (!text) return store;
+    const auto document = nlohmann::json::parse(*text, nullptr, false);
     if (document.is_discarded() || !document.is_object()) return store;
     if (const auto list = document.find("versions"); list != document.end() && list->is_array()) {
         for (const auto& item : *list) {
@@ -251,6 +255,7 @@ VersionStore LoadVersions(const std::filesystem::path& root) {
 }
 
 void SaveVersions(const std::filesystem::path& root, const VersionStore& store) {
+    if (store.unread) throw std::runtime_error(ToUtf8(root / VersionsFileName) + " couldn't be read when the launcher started, so nothing is written over it; restart the launcher");
     nlohmann::json versions = nlohmann::json::array();
     for (const auto& entry : store.versions) {
         // Downloaded versions are stored relative to the root, so the launcher folder can move.

@@ -20,6 +20,10 @@ LauncherApp::LauncherApp(SDL_Window* window, SDL_Renderer* renderer, float scale
     ApplyLanguage();
     versionsRoot_ = VersionsRoot(launcherFolder_);
     versions_ = LoadVersions(versionsRoot_);
+    if (versions_.unread) {
+        versionsError_ = T("The list of AnyPS5 versions can't be read; something may have it open. Nothing is written over it: restart the launcher to see your versions again.");
+        message_ = Message{Red, T("AnyPS5 versions"), versionsError_};
+    }
     AdoptConfiguredFolder();
     ApplySettings();
     ApplyCurrentTheme();
@@ -71,7 +75,9 @@ LauncherApp::~LauncherApp() {
     ApplyLauncherUpdate(false);
 }
 
-void LauncherApp::Frame() {
+void LauncherApp::Update() {
+    // Taken before the outcomes below, so a task that ends meanwhile is still handled before closing.
+    const bool idle = !job_.Busy() && !session_;
     Picker().Poll();
     if (auto finished = scan_.Take()) {
         if (std::exchange(quietScan_, false) && scanned_ && SameScan(result_, *finished)) {
@@ -209,11 +215,14 @@ void LauncherApp::Frame() {
         if (downloaded_) {
             if (outcome->succeeded && *downloaded_) {
                 const auto id = PutVersion(versions_, **downloaded_);
+                std::string unsaved;
                 try {
                     SaveVersions(versionsRoot_, versions_);
-                } catch (const std::exception&) {
+                } catch (const std::exception& failure) {
+                    unsaved = failure.what();
                 }
                 SelectVersion(id);
+                if (!unsaved.empty()) versionsError_ = unsaved;  // SelectVersion clears it
             }
             downloaded_.reset();
         }
@@ -265,7 +274,7 @@ void LauncherApp::Frame() {
         }
     }
     // Reinstall all: one game after another.
-    if (!job_.Busy() && !reinstallQueue_.empty() && !session_) {
+    if (!job_.Busy() && !reinstallQueue_.empty() && !session_ && !closeAfterJob_) {
         const auto location = reinstallQueue_.front();
         reinstallQueue_.erase(reinstallQueue_.begin());
         for (const auto& game : result_.games) {
@@ -283,13 +292,17 @@ void LauncherApp::Frame() {
     }
     if (auto staged = launcherStager_.Take()) stagedLauncher_ = std::move(*staged);
     if (auto list = anyps5Releases_.Take()) anyps5Latest_ = std::move(*list);
+    if (playtimesUnread_ && SDL_GetTicks() >= nextPlaytimesRead_) ReadPlaytimes();
     TrackPlaytime();
     if (session_ && !session_->Running()) FinishSession();
     if (rescanWanted_ && !scan_.Running()) {
         rescanWanted_ = false;
         StartScan();
     }
+    if (closeAfterJob_ && idle && !job_.Busy() && !session_) quitRequested_ = true;
+}
 
+void LauncherApp::Frame() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
@@ -401,7 +414,22 @@ void LauncherApp::LoadCurrentProfile() {
         profileSettings_ = {};
         profileError_ = failure.what();
     }
-    playtimes_ = LoadPlaytimes(layout_.PlaytimeFile());
+    playtimes_.clear();
+    ReadPlaytimes();
+}
+
+// How long after the play time file couldn't be read it is tried again, in milliseconds.
+constexpr Uint64 PlaytimeRetry = 30000;
+
+void LauncherApp::ReadPlaytimes() {
+    try {
+        playtimes_ = LoadPlaytimes(layout_.PlaytimeFile());
+        playtimesUnread_ = false;
+    } catch (const std::exception&) {
+        // Something holds the file: it isn't written over, and is read again in a while.
+        playtimesUnread_ = true;
+        nextPlaytimesRead_ = SDL_GetTicks() + PlaytimeRetry;
+    }
 }
 
 void LauncherApp::TrackPlaytime() {
@@ -416,7 +444,7 @@ void LauncherApp::TrackPlaytime() {
         else if (now - sessionStartedAt_ > 25000) windowSeenAt_ = sessionStartedAt_;
         return;
     }
-    if (now - (countedUntil_ != 0 ? countedUntil_ : windowSeenAt_) >= 60000) FlushPlaytime();
+    if (now - (countedUntil_ != 0 ? countedUntil_ : windowSeenAt_) >= 60000 && now >= nextPlaytimeFlush_) FlushPlaytime();
 }
 
 void LauncherApp::FlushPlaytime() {
@@ -430,7 +458,9 @@ void LauncherApp::FlushPlaytime() {
         countedUntil_ = from + seconds * 1000;
         sessionCounted_ = true;
     } catch (const std::exception&) {
-        // Tried again at the next minute; the time isn't lost while the game runs.
+        // Tried again in a while, not at every frame: reading a file another program holds
+        // takes a moment. The time isn't lost while the game runs.
+        nextPlaytimeFlush_ = now + PlaytimeRetry;
     }
 }
 
@@ -738,6 +768,10 @@ void LauncherApp::StartRemoveInstall(const GameEntry& game) {
 }
 
 void LauncherApp::Play(const GameEntry& game, std::optional<std::string> thisTime) {
+    if (closeAfterJob_) return;  // on its way out
+    // Before the sync: the last run's saves are newer than what the sync folder has, and
+    // couldn't be moved back once older ones came in.
+    if (!PutSavesBack(game)) return;
     playArguments_ = std::move(thisTime);  // used by StartGame, now or after the saves sync
     if (!settings_.syncFolder.empty() && !job_.Busy() && !session_) {
         const auto layout = layout_;
@@ -758,23 +792,33 @@ void LauncherApp::Play(const GameEntry& game, std::optional<std::string> thisTim
     StartGame(game);
 }
 
-void LauncherApp::StartGame(const GameEntry& game) {
+bool LauncherApp::PutSavesBack(const GameEntry& game) {
+    if (session_ || game.home.empty() || !HasSession(game.home)) return true;
     try {
-        // Saves an earlier run left beside the exe (the game crashed, or the launcher
-        // stopped): move them back now instead of waiting for a restart.
-        if (!session_ && !game.home.empty() && HasSession(game.home)) {
 #ifdef _WIN32
-            const auto exe = ExecutableIn(game.home, game.metadata.titleId).filename();
-            if (win::ProcessRunning(exe.c_str())) {
-                throw std::runtime_error(ToUtf8(exe) + T(" is still running from the last time (it may hang after a crash); end it in Task Manager, then press Play again"));
-            }
-#endif
-            try {
-                MoveOutSession(game.home);
-            } catch (const std::exception& failure) {
-                throw std::runtime_error(std::string(T("the saves of the last run are still beside the exe and can't be moved back: ")) + failure.what());
-            }
+        const auto exe = ExecutableIn(game.home, game.metadata.titleId).filename();
+        if (win::ProcessRunning(exe.c_str())) {
+            throw std::runtime_error(ToUtf8(exe) + T(" is still running from the last time (it may hang after a crash); end it in Task Manager, then press Play again"));
         }
+#endif
+        try {
+            MoveOutSession(game.home);
+        } catch (const std::exception& failure) {
+            throw std::runtime_error(std::string(T("the saves of the last run are still beside the exe and can't be moved back: ")) + failure.what());
+        }
+        return true;
+    } catch (const std::exception& failure) {
+        message_ = Message{Red, T("Can't start ") + game.metadata.name, failure.what()};
+        return false;
+    }
+}
+
+void LauncherApp::StartGame(const GameEntry& game) {
+    if (closeAfterJob_) return;  // the launcher closes instead
+    // Saves an earlier run left beside the exe (the game crashed, or the launcher
+    // stopped): move them back now instead of waiting for a restart.
+    if (!PutSavesBack(game)) return;
+    try {
         // "Same as launcher" becomes the console language closest to the launcher's.
         auto profile = profileSettings_;
         auto gameSettings = LoadGameSettings(layout_.GameSettingsFile(game.metadata.titleId));
@@ -803,22 +847,23 @@ void LauncherApp::FinishSession() {
     FlushPlaytime();  // the last minutes, before the session goes
     WatchTrophies(true);  // an unlock in the last moments
     watchPrimed_ = false;
-    std::optional<RunReport> report;
-    try {
-        report = FinishRun(session_->Plan());
-    } catch (const std::exception& failure) {
-        message_ = Message{Red, T("Saves of ") + session_->Name() + T(" are still beside its exe"), std::string(failure.what()) + T(". The launcher tries again when you press Play, and at its next start.")};
-        session_.reset();
-        return;
-    }
-    const std::string serial = session_->TitleId();  // a copy: session_ goes away below
-    diagnoses_[serial] = DiagnoseRun(report, ReadLogTail(session_->Plan().logFile, 128 * 1024), session_->ExitCode(), session_->StopRequested());
     launching_ = false;
     if (minimizedForGame_) {
         SDL_RestoreWindow(window_);
         SDL_RaiseWindow(window_);
         minimizedForGame_ = false;
     }
+    std::optional<RunReport> report;
+    try {
+        report = FinishRun(session_->Plan());
+    } catch (const std::exception& failure) {
+        message_ = Message{Red, T("Saves of ") + session_->Name() + T(" are still beside its exe"), std::string(failure.what()) + T(". The launcher tries again when you press Play, and at its next start.")};
+        session_.reset();
+        closeAfterJob_ = false;  // "End game and close": stay open, so this is read
+        return;
+    }
+    const std::string serial = session_->TitleId();  // a copy: session_ goes away below
+    diagnoses_[serial] = DiagnoseRun(report, ReadLogTail(session_->Plan().logFile, 128 * 1024), session_->ExitCode(), session_->StopRequested());
     if (const auto& diagnosis = diagnoses_[serial]; diagnosis.level == RunDiagnosis::Level::Problem) {
         message_ = Message{Red, session_->Name(), T(diagnosis.headline) + (diagnosis.detail.empty() ? std::string() : ": " + diagnosis.detail)};
         session_.reset();
@@ -2707,11 +2752,15 @@ bool LauncherApp::HomeCard(const char* title, const char* line, DetailGlyph glyp
     return pressed;
 }
 
-bool LauncherApp::QuitRequested() const { return quitRequested_ || (closeAfterJob_ && !job_.Busy()); }
+bool LauncherApp::QuitRequested() const { return quitRequested_; }
 
 bool LauncherApp::CloseRequested() {
-    if (!job_.Busy()) return true;
+    if (!job_.Busy() && !session_) return true;
     askClose_ = true;
+    if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) {  // closed from the taskbar: the question has to be seen
+        SDL_RestoreWindow(window_);
+        SDL_RaiseWindow(window_);
+    }
     return false;
 }
 
@@ -2895,7 +2944,7 @@ void LauncherApp::RestartLauncher() {
 void LauncherApp::DrawCloseConfirm() {
     if (askClose_) {
         askClose_ = false;
-        if (job_.Busy() && !closeAfterJob_) ImGui::OpenPopup("Close the launcher?");
+        if ((job_.Busy() || session_) && !closeAfterJob_) ImGui::OpenPopup("Close the launcher?");
     }
     const auto& style = ImGui::GetStyle();
     const float s = scale_;
@@ -2903,22 +2952,24 @@ void LauncherApp::DrawCloseConfirm() {
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 30.0f, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f * s, 20.0f * s));
     if (ImGui::BeginPopupModal("Close the launcher?", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove)) {
-        if (!job_.Busy()) {
+        if (!job_.Busy() && !session_) {
             // It ended while the question was open: nothing to ask any more.
             ImGui::CloseCurrentPopup();
         }
+        const bool playing = session_ != nullptr;
         ImGui::PushFont(nullptr, style.FontSizeBase * 1.25f);
-        ImGui::TextUnformatted(T("A task is still running"));
+        ImGui::TextUnformatted(playing ? T("A game is still running") : T("A task is still running"));
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(0, 4.0f * s));
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(Amber, "%s", job_.Title().c_str());
+        ImGui::TextColored(Amber, "%s", playing ? session_->Name().c_str() : job_.Title().c_str());
         const auto& control = job_.Control();
-        if (control.Total() > 0) {
+        if (!playing && control.Total() > 0) {
             ImGui::ProgressBar(static_cast<float>(static_cast<double>(control.Done()) / static_cast<double>(control.Total())), ImVec2(-FLT_MIN, 6.0f * s), "");
         }
         ImGui::Dummy(ImVec2(0, 4.0f * s));
-        ImGui::TextColored(Dim, "%s", job_.Cancellable()
+        ImGui::TextColored(Dim, "%s", playing ? T("Closing the launcher ends the game too, and what you haven't saved in it is lost. Close anyway?")
+                                      : job_.Cancellable()
                                           ? T("Closing stops it first, as its Cancel button does. Close anyway?")
                                           : T("This task can't be stopped half way: the launcher closes as soon as it ends. Close then?"));
         ImGui::PopTextWrapPos();
@@ -2926,10 +2977,13 @@ void LauncherApp::DrawCloseConfirm() {
         const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
         const float buttonWidth = ImGui::GetFontSize() * 9.0f;
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - style.WindowPadding.x - buttonWidth * 2.0f - style.ItemSpacing.x);
-        if (ImGui::Button(T("Keep running"), FitLabel(T("Keep running"), ImVec2(buttonWidth, buttonHeight))) || BackPressed()) ImGui::CloseCurrentPopup();
+        const char* keep = playing ? T("Keep playing") : T("Keep running");
+        if (ImGui::Button(keep, FitLabel(keep, ImVec2(buttonWidth, buttonHeight))) || BackPressed()) ImGui::CloseCurrentPopup();
         ImGui::SameLine();
-        if (PrimaryButton(job_.Cancellable() ? T("Stop and close") : T("Close when done"), ImVec2(buttonWidth, buttonHeight))) {
-            if (job_.Cancellable()) job_.Control().Cancel();
+        if (PrimaryButton(playing ? T("End game and close") : job_.Cancellable() ? T("Stop and close") : T("Close when done"), ImVec2(buttonWidth, buttonHeight))) {
+            // The launcher closes once the game's saves are back in the profile (and synced).
+            if (playing) session_->Stop();
+            else if (job_.Cancellable()) job_.Control().Cancel();
             closeAfterJob_ = true;
             ImGui::CloseCurrentPopup();
         }
@@ -3182,6 +3236,8 @@ void LauncherApp::DrawLaunchScreen() {
         launching_ = false;
         return;
     }
+    // That question comes first, and isn't minimized away when the game's window shows.
+    if (askClose_ || ImGui::IsPopupOpen("Close the launcher?")) return;
     const float elapsed = static_cast<float>(SDL_GetTicks() - launchStarted_) / 1000.0f;
     int x = 0;
     int y = 0;

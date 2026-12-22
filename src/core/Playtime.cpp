@@ -1,11 +1,11 @@
 #include "core/Playtime.hpp"
 
+#include "core/FileOps.hpp"
 #include "core/Utf8.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <fstream>
-#include <iterator>
 #include <stdexcept>
 #include <algorithm>
 #include <system_error>
@@ -14,10 +14,9 @@ namespace launcher {
 
 Playtimes LoadPlaytimes(const std::filesystem::path& file) {
     Playtimes playtimes;
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return playtimes;
-    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    const auto document = nlohmann::json::parse(text, nullptr, false);
+    const auto text = ReadFileIfThere(file);
+    if (!text) return playtimes;
+    const auto document = nlohmann::json::parse(*text, nullptr, false);
     if (!document.is_object()) return playtimes;
     const auto games = document.find("games");
     if (games == document.end() || !games->is_object()) return playtimes;

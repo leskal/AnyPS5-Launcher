@@ -16,16 +16,17 @@ namespace launcher {
 
 namespace {
 
+// Every file under roots; throws when one of the folders can't be read, so a backup never leaves files out unnoticed.
 std::vector<std::pair<std::string, std::filesystem::path>> FilesUnder(const std::vector<std::pair<std::string, std::filesystem::path>>& roots) {
     std::vector<std::pair<std::string, std::filesystem::path>> files;
     for (const auto& [name, root] : roots) {
-        std::error_code error;
-        if (!std::filesystem::is_directory(root, error)) continue;
-        for (std::filesystem::recursive_directory_iterator it(root, error), end; !error && it != end; it.increment(error)) {
-            if (!it->is_regular_file(error)) continue;
-            auto relative = ToUtf8(it->path().lexically_relative(root));
+        if (!FolderThere(root)) continue;
+        for (const auto& entry : EntriesUnder(root)) {
+            std::error_code error;
+            if (!entry.is_regular_file(error)) continue;
+            auto relative = ToUtf8(entry.path().lexically_relative(root));
             std::replace(relative.begin(), relative.end(), '\\', '/');
-            files.emplace_back(name + "/" + relative, it->path());
+            files.emplace_back(name + "/" + relative, entry.path());
         }
     }
     std::sort(files.begin(), files.end());
@@ -74,7 +75,11 @@ std::filesystem::path SaveBackupFolder(const Layout& layout, std::string_view se
 }
 
 bool HasSaves(const Layout& layout, std::string_view serial) {
-    return !FilesIn(layout, serial).empty();
+    try {
+        return !FilesIn(layout, serial).empty();
+    } catch (const std::exception&) {
+        return true;  // something is there that can't be read: whoever backs it up says so
+    }
 }
 
 std::filesystem::path ZipFolders(const std::vector<std::pair<std::string, std::filesystem::path>>& roots, const std::filesystem::path& folder,
@@ -169,8 +174,15 @@ SavesSummary SummarizeSaves(const std::filesystem::path& userdata, const std::ve
         ++summary.profiles;
         summary.games += static_cast<int>(serials.size());
         for (const auto& serial : serials) {
-            std::error_code error;
-            for (const auto& [name, file] : FilesIn(layout, serial)) summary.bytes += std::filesystem::file_size(file, error);
+            try {
+                for (const auto& [name, file] : FilesIn(layout, serial)) {
+                    std::error_code error;
+                    const auto size = std::filesystem::file_size(file, error);
+                    if (!error) summary.bytes += size;
+                }
+            } catch (const std::exception&) {
+                // Counted as a game without its size; the backup itself says what can't be read.
+            }
         }
     }
     return summary;
@@ -183,12 +195,14 @@ AllSavesBackup BackUpAllSaves(const std::filesystem::path& userdata, const std::
     for (const auto& profile : profiles) {
         const Layout layout{userdata, {}, profile};
         std::vector<std::string> serials;
-        std::error_code error;
         for (const auto& folder : {layout.Profile() / "saves", layout.Profile() / "_trophy"}) {
+            if (!FolderThere(folder)) continue;
+            std::error_code error;
             for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-                if (it->is_directory(error)) serials.push_back(ToUtf8(it->path().filename()));
+                std::error_code entryError;
+                if (it->is_directory(entryError)) serials.push_back(ToUtf8(it->path().filename()));
             }
-            error.clear();
+            if (error) throw std::system_error(error, "cannot read " + ToUtf8(folder));
         }
         std::sort(serials.begin(), serials.end());
         serials.erase(std::unique(serials.begin(), serials.end()), serials.end());

@@ -209,6 +209,7 @@ int main(int argc, char** argv) {
                 if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window) && app.CloseRequested()) done = true;
             }
             app.Tick();
+            app.Update();
             if (app.QuitRequested()) done = true;
             if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
                 if (app.Animating()) SDL_Delay(10);  // a trophy card over the game; else the wait above

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -55,20 +54,19 @@ std::optional<Param> ReadParam(const std::filesystem::path& file) {
 }
 
 std::int64_t UnixTime(std::filesystem::file_time_type time) {
-    // No clock_cast in GCC 12: go through the two clocks' "now".
-    const auto system = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(time - std::filesystem::file_time_type::clock::now());
-    return std::chrono::duration_cast<std::chrono::seconds>(system.time_since_epoch()).count();
+    return UnixMilliseconds(time) / 1000;
 }
 
 // Every file under folder, as (prefix + relative path with forward slashes, file).
+// Throws when a folder in it can't be read.
 void AddTree(std::vector<std::pair<std::string, std::filesystem::path>>& files, const std::string& prefix, const std::filesystem::path& folder) {
-    std::error_code error;
-    if (!std::filesystem::is_directory(folder, error)) return;
-    for (std::filesystem::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-        if (!it->is_regular_file(error)) continue;
-        auto relative = ToUtf8(it->path().lexically_relative(folder));
+    if (!FolderThere(folder)) return;
+    for (const auto& entry : EntriesUnder(folder)) {
+        std::error_code error;
+        if (!entry.is_regular_file(error)) continue;
+        auto relative = ToUtf8(entry.path().lexically_relative(folder));
         std::replace(relative.begin(), relative.end(), '\\', '/');
-        files.emplace_back(prefix + relative, it->path());
+        files.emplace_back(prefix + relative, entry.path());
     }
 }
 
@@ -131,7 +129,13 @@ void Fill(SaveSlot& slot, const Layout& layout, std::string_view serial) {
         const auto icon = saves / "_sd" / FromUtf8(slot.name) / "sce_sys" / "icon0.png";
         if (std::filesystem::is_regular_file(icon, error)) slot.icon = icon;
     }
-    for (const auto& [name, file] : SaveSlotFiles(layout, serial, slot)) {
+    std::vector<std::pair<std::string, std::filesystem::path>> files;
+    try {
+        files = SaveSlotFiles(layout, serial, slot);
+    } catch (const std::exception&) {
+        // Listed without its size; copying or exporting it says what can't be read.
+    }
+    for (const auto& [name, file] : files) {
         slot.size += std::filesystem::file_size(file, error);
         ++slot.files;
         const auto time = std::filesystem::last_write_time(file, error);

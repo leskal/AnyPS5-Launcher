@@ -18,12 +18,14 @@ struct PlayRecord {
 
 using Playtimes = std::map<std::string, PlayRecord>;
 
-// A missing or unreadable file reads as nothing played; bad entries are skipped.
+// A missing file, or one that isn't the launcher's JSON, reads as nothing played; bad
+// entries are skipped. Throws when the file is there but can't be read.
 Playtimes LoadPlaytimes(const std::filesystem::path& file);
 void SavePlaytimes(const std::filesystem::path& file, const Playtimes& playtimes);
 
 // Adds seconds to a game's time (and one session when newSession) and saves at once,
-// so a crash keeps what was counted. Returns the updated record.
+// so a crash keeps what was counted. Returns the updated record. Throws, leaving the
+// file as it is, when it can't be read: every game's time is in it.
 PlayRecord AddPlaytime(const std::filesystem::path& file, const std::string& serial, std::uint64_t seconds, bool newSession, std::int64_t now);
 
 // "Under a minute", "45 min", "3 h 10 min", "120 h".

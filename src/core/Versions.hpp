@@ -73,10 +73,14 @@ struct VersionStore {
     std::vector<VersionEntry> versions;
     std::vector<std::string> repositories;  // custom repositories the user added, besides the official one
     std::map<std::string, std::string> pins;  // title ID -> version id: the game installs and plays with that version
+    // The file is there but couldn't be read: what is here isn't what it holds, so SaveVersions refuses.
+    bool unread = false;
 };
 
 std::filesystem::path VersionsRoot(const std::filesystem::path& launcherFolder);
+// A versions.json that is there but can't be read gives an empty list marked unread.
 VersionStore LoadVersions(const std::filesystem::path& root);
+// Throws for a list marked unread: saving it would drop every version and pin in the file.
 void SaveVersions(const std::filesystem::path& root, const VersionStore& store);
 
 const VersionEntry* FindVersion(const VersionStore& store, std::string_view id);
