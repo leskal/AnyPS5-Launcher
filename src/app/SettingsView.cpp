@@ -644,7 +644,7 @@ void LauncherApp::DrawSettingsPage(float width) {
         CardBlock("sync", [&](float inner) {
             ImGui::TextUnformatted(T("Save sync"));
             ImGui::TextColored(Dim, "%s",
-                               T("Through a folder your PCs all see (OneDrive, Dropbox, a USB stick, a network share). Before a game starts newer saves come in; after it ends this PC's go out. Whatever gets replaced is kept in the save backups first."));
+                               T("Through a folder your PCs all see (OneDrive, Dropbox, a USB stick, a network share). Before a game starts newer saves come in; after it ends this PC's go out. Whatever gets replaced is kept in the save backups first. The last 10 of those are kept for each game."));
             ImGui::Spacing();
             FolderField(T("Sync folder"), T("Empty: off."), "##sync", T("e.g. C:\\Users\\you\\OneDrive\\AnyPS5 saves"), draft_.syncFolder, inner);
             ImGui::Spacing();

@@ -60,7 +60,12 @@ int RunToFile(const std::vector<std::string>& arguments, const std::filesystem::
     return exitCode;
 }
 
-GameSession::GameSession(std::string titleId, std::string name, RunPlan plan) : titleId_(std::move(titleId)), name_(std::move(name)), plan_(std::move(plan)) {
+GameSession::GameSession(std::string titleId, std::string name, std::filesystem::path home) : titleId_(std::move(titleId)), name_(std::move(name)) {
+    plan_.workingDirectory = std::move(home);
+}
+
+void GameSession::Start(RunPlan plan) {
+    plan_ = std::move(plan);
     std::vector<std::string> arguments{ToUtf8(plan_.executable)};
     arguments.insert(arguments.end(), plan_.arguments.begin(), plan_.arguments.end());
     Arguments argv(arguments);
@@ -90,6 +95,7 @@ GameSession::GameSession(std::string titleId, std::string name, RunPlan plan) : 
         job_ = nullptr;
     }
 #endif
+    started_ = true;
 }
 
 GameSession::~GameSession() {
@@ -100,6 +106,7 @@ GameSession::~GameSession() {
 }
 
 bool GameSession::Running() {
+    if (!started_) return false;
     if (!mainExited_ && process_ != nullptr) {
         int code = 0;
         if (SDL_WaitProcess(process_, false, &code)) {

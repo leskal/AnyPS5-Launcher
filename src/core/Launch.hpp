@@ -79,6 +79,14 @@ struct RunReport {
 // After the game exits: moves the profile's folders back, then collects the report.
 std::optional<RunReport> FinishRun(const RunPlan& plan);
 
+// How many runs' logs are kept for each game.
+inline constexpr std::size_t KeptRunLogs = 10;
+
+// Deletes the logs, reports and recipes (<stamp>.log, .report.json, .recipe.json) beside
+// latest of all but the newest keep runs, never latest's own. Other files there
+// (install.log, devlog) are left alone; so is one that can't be deleted now.
+void PruneRunLogs(const std::filesystem::path& latest, std::size_t keep);
+
 // Moves anyps5-report.json next to the run's log and reads it.
 std::optional<RunReport> CollectRunReport(const RunPlan& plan);
 

@@ -98,6 +98,15 @@ std::optional<std::string> ReadFileIfThere(const std::filesystem::path& file) {
     throw std::runtime_error("cannot read " + ToUtf8(file) + "; something may have it open");
 }
 
+std::string_view StampOf(std::string_view name) {
+    constexpr std::string_view Shape = "0000-00-00_00-00-00";
+    if (name.size() < Shape.size()) return {};
+    for (std::size_t i = 0; i < Shape.size(); ++i) {
+        if (Shape[i] == '0' ? name[i] < '0' || name[i] > '9' : name[i] != Shape[i]) return {};
+    }
+    return name.substr(0, Shape.size());
+}
+
 bool FolderThere(const std::filesystem::path& path) {
     std::error_code error;
     const auto status = std::filesystem::status(path, error);

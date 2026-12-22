@@ -20,13 +20,18 @@ int RunToFile(const std::vector<std::string>& arguments, const std::filesystem::
 // object, so a title that restarts itself is still tracked and Stop ends all of it.
 class GameSession {
 public:
-    GameSession(std::string titleId, std::string name, RunPlan plan);
+    // Not started yet: first its saves are moved beside the exe in home.
+    GameSession(std::string titleId, std::string name, std::filesystem::path home);
     ~GameSession();
 
     GameSession(const GameSession&) = delete;
     GameSession& operator=(const GameSession&) = delete;
 
-    bool Running();
+    // Starts the game. Throws when it can't be started.
+    void Start(RunPlan plan);
+    bool Started() const { return started_; }
+    bool Running();  // started, and not ended
+    // Before Start this only notes it (StopRequested).
     void Stop();
 
     const std::string& TitleId() const { return titleId_; }
@@ -45,6 +50,7 @@ private:
     RunPlan plan_;
     SDL_Process* process_ = nullptr;
     void* job_ = nullptr;
+    bool started_ = false;
     bool mainExited_ = false;
     bool stopRequested_ = false;
     std::optional<int> exitCode_;

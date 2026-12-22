@@ -534,6 +534,49 @@ TEST(SavesSyncThroughAFolder) {
     CHECK_EQ(ReadText(pc1.Saves("PPSA00001") / "_sd" / "SAVE0" / "data"), std::string("pc2 later"));
 }
 
+// The zips syncing makes don't pile up; the ones made otherwise are never touched.
+TEST(OnlyTheLastSyncBackupsAreKept) {
+    fixture::TempDir temp;
+    launcher::JobControl control;
+    const auto sync = temp.Path() / "sync";
+    launcher::Layout pc{temp.Path() / "pc", temp.Path() / "lib", "Player"};
+    const auto folder = launcher::SaveBackupFolder(pc, "PPSA00001");
+    std::vector<std::string> others{"2020-01-01_10-00-00.zip", "2020-01-01_10-00-00-2.zip", "2020-01-01_10-00-01-before-sync.zip.partial", "my-sync-folder.zip", "2020-01-01_10-00-00-sync-folder-mine.zip",
+                                    "2020-01-01_10-00-00-before-sync2.zip", "2020-01-01_10-00-00-before-sync-.zip", "2020-01-01_10-00-00-before-sync-1.zip", "2020-01-01_10-00-00-before-sync-02.zip"};
+    for (const auto& name : others) WriteText(folder / name, "x");
+    for (int i = 10; i < 22; ++i) WriteText(folder / ("2021-01-01_10-00-" + std::to_string(i) + (i % 2 ? "-before-sync.zip" : "-sync-folder.zip")), "x");
+    WriteText(folder / "2021-01-01_10-00-21-before-sync-2.zip", "x");
+    const auto save = pc.Saves("PPSA00001") / "_sd" / "SAVE0" / "data";
+    WriteText(save, "one");
+    CHECK(launcher::PushSaves(pc, "PPSA00001", sync, control).action == launcher::SyncResult::Action::Pushed);  // replaced nothing: nothing to tidy
+    CHECK(std::filesystem::exists(folder / "2021-01-01_10-00-10-sync-folder.zip"));
+    WriteText(save, "second");
+    const auto pushed = launcher::PushSaves(pc, "PPSA00001", sync, control);
+    CHECK(pushed.backup && std::filesystem::exists(*pushed.backup));
+    for (const auto& name : others) CHECK(std::filesystem::exists(folder / name));
+    std::size_t made = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(folder)) {
+        const auto name = entry.path().filename().string();
+        if (std::find(others.begin(), others.end(), name) == others.end()) ++made;
+    }
+    CHECK_EQ(made, launcher::KeptSyncBackups);
+    CHECK(!std::filesystem::exists(folder / "2021-01-01_10-00-12-sync-folder.zip"));
+    CHECK(std::filesystem::exists(folder / "2021-01-01_10-00-14-sync-folder.zip"));
+    // The one just made stays even when the PC's clock went back.
+    launcher::PruneSyncBackups(pc, "PPSA00001", 1, folder / "2021-01-01_10-00-14-sync-folder.zip");
+    CHECK(std::filesystem::exists(folder / "2021-01-01_10-00-14-sync-folder.zip"));
+    CHECK(std::filesystem::exists(*pushed.backup));
+    CHECK(!std::filesystem::exists(folder / "2021-01-01_10-00-21-before-sync-2.zip"));
+    // Made in the same second: the higher number is the newer one.
+    const auto other = launcher::SaveBackupFolder(pc, "PPSA00002");
+    for (const char* end : {"", "-2", "-9", "-10"}) WriteText(other / (std::string("2021-01-01_10-00-00-before-sync") + end + ".zip"), "x");
+    launcher::PruneSyncBackups(pc, "PPSA00002", 2);
+    CHECK(!std::filesystem::exists(other / "2021-01-01_10-00-00-before-sync.zip"));
+    CHECK(!std::filesystem::exists(other / "2021-01-01_10-00-00-before-sync-2.zip"));
+    CHECK(std::filesystem::exists(other / "2021-01-01_10-00-00-before-sync-9.zip"));
+    CHECK(std::filesystem::exists(other / "2021-01-01_10-00-00-before-sync-10.zip"));
+}
+
 // The side that changed since the last sync wins, not only the one with the newest file.
 TEST(DeletedSavesStayDeletedWhenSynced) {
     fixture::TempDir temp;

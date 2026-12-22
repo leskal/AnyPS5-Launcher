@@ -6,6 +6,7 @@
 
 #include "core/Archive.hpp"
 #include "core/Scanner.hpp"
+#include "core/ZarWriter.hpp"
 
 using launcher::ExtractZarToFolder;
 using launcher::IsSafeArchiveName;
@@ -79,6 +80,66 @@ TEST(PacksFolderAndExtractsItBackIdentically) {
     CHECK_EQ(extract.StepDone(), extract.StepTotal());
     CHECK_EQ(extract.StepTotal() * 2 + std::filesystem::file_size(zar), extract.Total());
 }
+
+TEST(ZarWriterWritesWhatZArchiveWrites) {
+    fixture::TempDir temp;
+    auto tree = BigGame();
+    tree["Media/text.bin"] = std::vector<std::uint8_t>((5u << 20) + 1234, 'a');
+    tree["Media/Upper.TXT"] = fixture::Bytes("one");
+    tree["Media/under_score.txt"] = fixture::Bytes("two");
+    tree["Media/upper.txt2"] = fixture::Bytes("three");
+    tree["Media/" + std::string(200, 'n')] = fixture::Bytes("a long name");
+    for (int i = 0; i < 40; ++i) tree["many/File" + std::to_string(i)] = Pattern(static_cast<std::size_t>(i) * 7001);
+    const auto theirs = temp.Path() / "theirs.zar";
+    fixture::WriteZar(theirs, tree);
+    for (const unsigned threads : {1u, 3u, 0u}) {
+        const auto ours = temp.Path() / "ours.zar";
+        {
+            launcher::ZarWriter writer(ours, threads);
+            for (const auto& [path, bytes] : tree) {
+                if (const auto slash = path.rfind('/'); slash != std::string::npos) CHECK(writer.MakeDir(path.substr(0, slash)));
+                CHECK(writer.StartFile(path));
+                // In uneven pieces: how the data comes in makes no difference.
+                for (std::size_t at = 0; at < bytes.size();) {
+                    const auto amount = std::min<std::size_t>(bytes.size() - at, 700001);
+                    writer.Append(bytes.data() + at, amount);
+                    at += amount;
+                }
+            }
+            CHECK(!writer.StartFile("media/TEXT.bin"));  // taken, whatever the case
+            CHECK(!writer.StartFile("nowhere/file"));
+            CHECK(!writer.MakeDir("empty.dat/below"));
+            writer.Finish();
+        }
+        CHECK(ReadBytes(ours) == ReadBytes(theirs));
+    }
+    // An archive of nothing, and one given up half way: neither may hang.
+    fixture::WriteZar(theirs, {});
+    {
+        launcher::ZarWriter writer(temp.Path() / "nothing.zar");
+        writer.Finish();
+    }
+    CHECK(ReadBytes(temp.Path() / "nothing.zar") == ReadBytes(theirs));
+    {
+        launcher::ZarWriter writer(temp.Path() / "given-up.zar");
+        CHECK(writer.StartFile("file"));
+        const auto bytes = Pattern(20u << 20);
+        writer.Append(bytes.data(), bytes.size());
+    }
+}
+
+#ifdef __linux__
+TEST(ZarWriterSaysWhenTheDiskIsFull) {
+    if (!std::filesystem::exists("/dev/full")) return;
+    launcher::ZarWriter writer("/dev/full");
+    CHECK(writer.StartFile("file"));
+    const auto bytes = Pattern(4u << 20);
+    CHECK_THROWS([&] {
+        for (int i = 0; i < 50; ++i) writer.Append(bytes.data(), bytes.size());
+        writer.Finish();
+    }());
+}
+#endif
 
 TEST(ADamagedZarIsNotExtracted) {
     fixture::TempDir temp;

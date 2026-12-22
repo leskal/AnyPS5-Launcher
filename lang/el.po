@@ -2903,8 +2903,8 @@ msgid "Save sync"
 msgstr "Συγχρονισμός αποθηκεύσεων"
 
 #: src/app/Main.cpp
-msgid "Through a folder your PCs all see (OneDrive, Dropbox, a USB stick, a network share). Before a game starts newer saves come in; after it ends this PC's go out. Whatever gets replaced is kept in the save backups first."
-msgstr "Μέσω ενός φακέλου που βλέπουν όλοι οι υπολογιστές σας (OneDrive, Dropbox, USB stick, κοινόχρηστος φάκελος δικτύου). Πριν ξεκινήσει ένα παιχνίδι έρχονται οι νεότερες αποθηκεύσεις· όταν τελειώσει, φεύγουν αυτές του υπολογιστή. Ό,τι αντικαθίσταται φυλάγεται πρώτα στα αντίγραφα."
+msgid "Through a folder your PCs all see (OneDrive, Dropbox, a USB stick, a network share). Before a game starts newer saves come in; after it ends this PC's go out. Whatever gets replaced is kept in the save backups first. The last 10 of those are kept for each game."
+msgstr "Μέσω ενός φακέλου που βλέπουν όλοι οι υπολογιστές σας (OneDrive, Dropbox, USB stick, κοινόχρηστος φάκελος δικτύου). Πριν ξεκινήσει ένα παιχνίδι έρχονται οι νεότερες αποθηκεύσεις· όταν τελειώσει, φεύγουν αυτές του υπολογιστή. Ό,τι αντικαθίσταται φυλάγεται πρώτα στα αντίγραφα. Από αυτά κρατιούνται τα τελευταία 10 για κάθε παιχνίδι."
 
 #: src/app/Main.cpp
 msgid "Sync folder"
@@ -4653,3 +4653,17 @@ msgstr "Συνέχεια παιχνιδιού"
 #: src/app/LauncherApp.cpp
 msgid "End game and close"
 msgstr "Τερματισμός και κλείσιμο"
+
+#: src/app/LauncherApp.cpp
+msgid "Its saves are being moved to it: this takes longer when they are on another drive."
+msgstr "Οι αποθηκεύσεις του μεταφέρονται σε αυτό: διαρκεί περισσότερο όταν βρίσκονται σε άλλον δίσκο."
+
+#: src/app/LauncherApp.cpp
+#, c-format
+msgid "Moving the saves of %s back"
+msgstr "Οι αποθηκεύσεις του %s μεταφέρονται πίσω"
+
+#: src/app/LauncherApp.cpp
+#, c-format
+msgid "Starting %s"
+msgstr "Ξεκινάει το %s"

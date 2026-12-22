@@ -4,7 +4,9 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 #include <system_error>
 
@@ -202,6 +204,28 @@ std::optional<RunReport> ReadRunReport(const std::filesystem::path& file) {
 std::optional<RunReport> FinishRun(const RunPlan& plan) {
     MoveOutSession(plan.workingDirectory);
     return CollectRunReport(plan);
+}
+
+void PruneRunLogs(const std::filesystem::path& latest, std::size_t keep) {
+    std::map<std::string, std::vector<std::filesystem::path>, std::greater<>> runs;  // the newest first
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(latest.parent_path(), error), end; !error && it != end; it.increment(error)) {
+        const auto name = ToUtf8(it->path().filename());
+        const auto stamp = StampOf(name);
+        if (stamp.empty()) continue;
+        const auto kind = std::string_view(name).substr(stamp.size());
+        if (kind == ".log" || kind == ".report.json" || kind == ".recipe.json") runs[std::string(stamp)].push_back(it->path());
+    }
+    if (error) return;
+    const auto own = ToUtf8(latest.stem());
+    for (const auto& [stamp, files] : runs) {
+        if (keep > 0) {
+            --keep;
+            continue;
+        }
+        if (stamp == own) continue;
+        for (const auto& file : files) std::filesystem::remove(file, error);
+    }
 }
 
 // Moves a file into the logs, copying when a rename can't (another drive).

@@ -296,7 +296,9 @@ void LauncherApp::Update() {
     if (auto list = anyps5Releases_.Take()) anyps5Latest_ = std::move(*list);
     if (playtimesUnread_ && SDL_GetTicks() >= nextPlaytimesRead_) ReadPlaytimes();
     TrackPlaytime();
-    if (session_ && !session_->Running()) FinishSession();
+    if (auto start = runStarter_.Take()) LaunchGame(std::move(*start));
+    if (auto end = runFinisher_.Take()) SessionFinished(std::move(*end));
+    if (session_ && session_->Started() && !finishing_ && !session_->Running()) FinishSession(session_->Plan());
     if (rescanWanted_ && !scan_.Running()) {
         rescanWanted_ = false;
         StartScan();
@@ -500,7 +502,7 @@ void LauncherApp::RefreshInstalls() {
 }
 
 void LauncherApp::RecoverSessions() {
-    if (session_) return;
+    if (session_ || !pendingPlay_.empty()) return;  // a game about to start has its own put back first
     std::string recovered;
     for (const auto& game : result_.games) {
         if (game.home.empty() || !HasSession(game.home)) continue;
@@ -763,11 +765,25 @@ void LauncherApp::StartRemoveInstall(const GameEntry& game) {
     });
 }
 
+// Moves saves the last run left beside the exe (the game crashed, or the launcher
+// stopped) back to the profile. Throws when that can't be done.
+static void PutSavesBack(const std::filesystem::path& home, [[maybe_unused]] const std::string& serial) {
+    if (home.empty() || !HasSession(home)) return;
+#ifdef _WIN32
+    const auto exe = ExecutableIn(home, serial).filename();
+    if (win::ProcessRunning(exe.c_str())) {
+        throw std::runtime_error(ToUtf8(exe) + T(" is still running from the last time (it may hang after a crash); end it in Task Manager, then press Play again"));
+    }
+#endif
+    try {
+        MoveOutSession(home);
+    } catch (const std::exception& failure) {
+        throw std::runtime_error(std::string(T("the saves of the last run are still beside the exe and can't be moved back: ")) + failure.what());
+    }
+}
+
 void LauncherApp::Play(const GameEntry& game, std::optional<std::string> thisTime) {
     if (closeAfterJob_) return;  // on its way out
-    // Before the sync: the last run's saves are newer than what the sync folder has, and
-    // couldn't be moved back once older ones came in.
-    if (!PutSavesBack(game)) return;
     playArguments_ = std::move(thisTime);  // used by StartGame, now or after the saves sync
     if (!settings_.syncFolder.empty() && !job_.Busy() && !session_) {
         const auto layout = layout_;
@@ -776,7 +792,11 @@ void LauncherApp::Play(const GameEntry& game, std::optional<std::string> thisTim
         pendingPlay_ = ToUtf8(game.location);
         jobSerial_ = serial;
         jobLocation_ = pendingPlay_;
-        job_.Start(T("Sync saves: ") + game.metadata.name, false, [layout, serial, root](JobControl& control) {
+        job_.Start(T("Sync saves: ") + game.metadata.name, false, [layout, serial, root, home = game.home](JobControl& control) {
+            // First: the last run's saves are newer than what the sync folder has, and
+            // couldn't be moved back once older ones came in. When this fails nothing
+            // syncs, and StartGame fails the same way and says why.
+            PutSavesBack(home, serial);
             const auto result = PullSaves(layout, serial, root, control);
             if (result.action == SyncResult::Action::Pulled) {
                 return std::string(T("Newer saves came in from the sync folder")) + (result.backup ? T("; the ones here are kept in ") + ToUtf8(result.backup->filename()) : std::string());
@@ -788,32 +808,8 @@ void LauncherApp::Play(const GameEntry& game, std::optional<std::string> thisTim
     StartGame(game);
 }
 
-bool LauncherApp::PutSavesBack(const GameEntry& game) {
-    if (session_ || game.home.empty() || !HasSession(game.home)) return true;
-    try {
-#ifdef _WIN32
-        const auto exe = ExecutableIn(game.home, game.metadata.titleId).filename();
-        if (win::ProcessRunning(exe.c_str())) {
-            throw std::runtime_error(ToUtf8(exe) + T(" is still running from the last time (it may hang after a crash); end it in Task Manager, then press Play again"));
-        }
-#endif
-        try {
-            MoveOutSession(game.home);
-        } catch (const std::exception& failure) {
-            throw std::runtime_error(std::string(T("the saves of the last run are still beside the exe and can't be moved back: ")) + failure.what());
-        }
-        return true;
-    } catch (const std::exception& failure) {
-        message_ = Message{Red, T("Can't start ") + game.metadata.name, failure.what()};
-        return false;
-    }
-}
-
 void LauncherApp::StartGame(const GameEntry& game) {
-    if (closeAfterJob_) return;  // the launcher closes instead
-    // Saves an earlier run left beside the exe (the game crashed, or the launcher
-    // stopped): move them back now instead of waiting for a restart.
-    if (!PutSavesBack(game)) return;
+    if (closeAfterJob_ || session_) return;  // the launcher closes, or a game runs already
     try {
         // "Same as launcher" becomes the console language closest to the launcher's.
         auto profile = profileSettings_;
@@ -821,17 +817,26 @@ void LauncherApp::StartGame(const GameEntry& game) {
         for (auto* language : {&profile.language, &gameSettings.language}) {
             if (*language == "launcher") *language = ConsoleLanguageFor(CurrentLanguage());
         }
-        auto plan = PrepareRun(game, layout_, profile, TitleFor(game.metadata.titleId), gameSettings);
-        const auto thisTime = std::exchange(playArguments_, std::nullopt);
-        AddLaunchOptions(plan, settings_.launch, gameSettings.launch, thisTime ? &*thisTime : nullptr);
-        session_ = std::make_unique<GameSession>(game.metadata.titleId, game.metadata.name, std::move(plan));
+        std::optional<TitleEntry> title;
+        if (const auto* entry = TitleFor(game.metadata.titleId)) title = *entry;
+        runStarter_.Start([game, layout = layout_, profile, title, gameSettings, everyGame = settings_.launch, thisTime = std::exchange(playArguments_, std::nullopt)] {
+            RunStart start;
+            try {
+                PutSavesBack(game.home, game.metadata.titleId);
+                start.plan = PrepareRun(game, layout, profile, title ? &*title : nullptr, gameSettings);
+                AddLaunchOptions(*start.plan, everyGame, gameSettings.launch, thisTime ? &*thisTime : nullptr);
+            } catch (const std::exception& failure) {
+                start.error = failure.what();
+            }
+            return start;
+        });
+        session_ = std::make_unique<GameSession>(game.metadata.titleId, game.metadata.name, game.home);
         sessionLocation_ = ToUtf8(game.location);
-        sessionStartedAt_ = SDL_GetTicks();
         windowSeenAt_ = 0;
         windowCheckedAt_ = 0;
         countedUntil_ = 0;
         sessionCounted_ = false;
-        message_ = Message{Green, T("Playing ") + game.metadata.name, T("Profile ") + layout_.profile};
+        startFailure_.clear();
         launching_ = true;
         launchStarted_ = SDL_GetTicks();
     } catch (const std::exception& failure) {
@@ -839,8 +844,31 @@ void LauncherApp::StartGame(const GameEntry& game) {
     }
 }
 
-void LauncherApp::FinishSession() {
+void LauncherApp::LaunchGame(RunStart start) {
+    if (!start.plan) {
+        message_ = Message{Red, T("Can't start ") + session_->Name(), start.error};
+        session_.reset();
+        launching_ = false;
+        return;
+    }
+    const auto plan = *start.plan;
+    if (!session_->StopRequested()) {
+        try {
+            session_->Start(std::move(*start.plan));
+            sessionStartedAt_ = SDL_GetTicks();
+            launchStarted_ = sessionStartedAt_;
+            message_ = Message{Green, T("Playing ") + session_->Name(), T("Profile ") + layout_.profile};
+            return;
+        } catch (const std::exception& failure) {
+            startFailure_ = failure.what();
+        }
+    }
+    FinishSession(plan);  // puts the saves back
+}
+
+void LauncherApp::FinishSession(const RunPlan& plan) {
     FlushPlaytime();  // the last minutes, before the session goes
+    windowSeenAt_ = 0;  // moving the saves back isn't play time
     WatchTrophies(true);  // an unlock in the last moments
     watchPrimed_ = false;
     launching_ = false;
@@ -849,37 +877,53 @@ void LauncherApp::FinishSession() {
         SDL_RaiseWindow(window_);
         minimizedForGame_ = false;
     }
-    std::optional<RunReport> report;
-    try {
-        report = FinishRun(session_->Plan());
-    } catch (const std::exception& failure) {
-        message_ = Message{Red, T("Saves of ") + session_->Name() + T(" are still beside its exe"), std::string(failure.what()) + T(". The launcher tries again when you press Play, and at its next start.")};
-        session_.reset();
+    finishing_ = true;
+    runFinisher_.Start([plan, code = session_->ExitCode(), stopped = session_->StopRequested()] {
+        RunEnd end;
+        try {
+            end.report = FinishRun(plan);
+        } catch (const std::exception& failure) {
+            end.error = failure.what();
+            return end;
+        }
+        end.diagnosis = DiagnoseRun(end.report, ReadLogTail(plan.logFile, 128 * 1024), code, stopped);
+        PruneRunLogs(plan.logFile, KeptRunLogs);
+        return end;
+    });
+}
+
+void LauncherApp::SessionFinished(RunEnd end) {
+    finishing_ = false;
+    const auto session = std::move(session_);
+    if (!end.error.empty()) {
+        message_ = Message{Red, T("Saves of ") + session->Name() + T(" are still beside its exe"), end.error + T(". The launcher tries again when you press Play, and at its next start.")};
         closeAfterJob_ = false;  // "End game and close": stay open, so this is read
         return;
     }
-    const std::string serial = session_->TitleId();  // a copy: session_ goes away below
-    runsSince_.insert(serial);
-    diagnoses_[serial] = DiagnoseRun(report, ReadLogTail(session_->Plan().logFile, 128 * 1024), session_->ExitCode(), session_->StopRequested());
-    if (const auto& diagnosis = diagnoses_[serial]; diagnosis.level == RunDiagnosis::Level::Problem) {
-        message_ = Message{Red, session_->Name(), T(diagnosis.headline) + (diagnosis.detail.empty() ? std::string() : ": " + diagnosis.detail)};
-        session_.reset();
-        trophyAsked_.clear();
-        PushAfterRun(serial);
+    if (!startFailure_.empty()) {
+        message_ = Message{Red, T("Can't start ") + session->Name(), std::exchange(startFailure_, {})};
         return;
     }
-    if (report) {
-        lastRuns_[serial] = *report;
-        message_ = Message{report->exit == "clean" ? Green : Amber, session_->Name(), report->summary};
-    } else if (session_->StopRequested()) {
-        message_ = Message{Dim, session_->Name(), "stopped"};
-    } else {
-        const auto code = session_->ExitCode();
-        message_ = Message{Amber, session_->Name(),
-                           "ended" + (code ? T(" with exit code ") + std::to_string(*code) : std::string()) + T(" without a run report; see ") + ToUtf8(session_->Plan().logFile)};
-    }
-    session_.reset();
     trophyAsked_.clear();  // the run may have earned some
+    if (!session->Started()) {
+        message_ = Message{Dim, session->Name(), "stopped"};
+        return;
+    }
+    const auto& serial = session->TitleId();
+    runsSince_.insert(serial);
+    diagnoses_[serial] = end.diagnosis;
+    if (end.diagnosis.level == RunDiagnosis::Level::Problem) {
+        message_ = Message{Red, session->Name(), T(end.diagnosis.headline) + (end.diagnosis.detail.empty() ? std::string() : ": " + end.diagnosis.detail)};
+    } else if (end.report) {
+        lastRuns_[serial] = *end.report;
+        message_ = Message{end.report->exit == "clean" ? Green : Amber, session->Name(), end.report->summary};
+    } else if (session->StopRequested()) {
+        message_ = Message{Dim, session->Name(), "stopped"};
+    } else {
+        const auto code = session->ExitCode();
+        message_ = Message{Amber, session->Name(),
+                           "ended" + (code ? T(" with exit code ") + std::to_string(*code) : std::string()) + T(" without a run report; see ") + ToUtf8(session->Plan().logFile)};
+    }
     PushAfterRun(serial);
 }
 
@@ -2750,6 +2794,10 @@ bool LauncherApp::QuitRequested() const { return quitRequested_; }
 
 bool LauncherApp::CloseRequested() {
     if (!job_.Busy() && !session_) return true;
+    if (finishing_) {  // nothing to ask: it closes once the saves are back (and synced)
+        closeAfterJob_ = true;
+        return false;
+    }
     askClose_ = true;
     if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) {  // closed from the taskbar: the question has to be seen
         SDL_RestoreWindow(window_);
@@ -3238,7 +3286,7 @@ void LauncherApp::DrawLaunchScreen() {
     int w = 0;
     int h = 0;
     const bool shown = session_->WindowRect(x, y, w, h) && w > 0;
-    if (shown || elapsed > 25.0f) {
+    if (shown || (session_->Started() && elapsed > 25.0f)) {
         launching_ = false;
         if (shown && settings_.hideWhilePlaying) {
             SDL_MinimizeWindow(window_);
@@ -3272,7 +3320,8 @@ void LauncherApp::DrawLaunchScreen() {
     // Three dots that take turns.
     const int dots = static_cast<int>(elapsed * 3.0f) % 4;
     ImGui::TextColored(Dim, T("Starting%s  %.0f s"), std::string(static_cast<std::size_t>(dots), '.').c_str(), static_cast<double>(elapsed));
-    ImGui::TextColored(Dim, "%s", T("The first start of a game takes longest: shaders are compiled."));
+    ImGui::TextColored(Dim, "%s", session_->Started() || elapsed < 1.0f ? T("The first start of a game takes longest: shaders are compiled.")
+                                                                       : T("Its saves are being moved to it: this takes longer when they are on another drive."));
     ImGui::Spacing();
     if (ImGui::Button(T("Hide"))) launching_ = false;
     ImGui::SameLine();
@@ -3286,6 +3335,7 @@ void LauncherApp::WatchTrophies(bool now) {
         watchPrimed_ = false;
         return;
     }
+    if (!session_->Started() || finishing_) return;  // its trophies are being moved
     const Uint64 ticks = SDL_GetTicks();
     if (!now && ticks < nextWatch_) return;
     nextWatch_ = ticks + 500;
@@ -4399,7 +4449,7 @@ void LauncherApp::DrawFooter() {
         if (!drew) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + firstPad);
         drew = true;
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(Green, T("Playing %s"), session_->Name().c_str());
+        ImGui::TextColored(Green, finishing_ ? T("Moving the saves of %s back") : session_->Started() ? T("Playing %s") : T("Starting %s"), session_->Name().c_str());
         ImGui::SameLine();
         ImGui::TextColored(Dim, T("profile %s"), layout_.profile.c_str());
     }

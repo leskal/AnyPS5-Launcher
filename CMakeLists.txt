@@ -60,6 +60,7 @@ add_library(launcher_core STATIC
     src/core/Unwrap.cpp
     src/core/Versions.cpp
     src/core/WinShim.cpp
+    src/core/ZarWriter.cpp
     src/core/ZipStore.cpp
 )
 target_include_directories(launcher_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -79,7 +80,7 @@ add_custom_command(
 )
 target_sources(launcher_core PRIVATE ${LAUNCHER_GENERATED}/LauncherTranslations.inc)
 target_include_directories(launcher_core PRIVATE ${LAUNCHER_GENERATED})
-target_link_libraries(launcher_core PUBLIC launcher_zarchive launcher_json PRIVATE launcher_atrac9)
+target_link_libraries(launcher_core PUBLIC launcher_zarchive launcher_json PRIVATE launcher_atrac9 libzstd_static)
 target_include_directories(launcher_core PRIVATE ${LAUNCHER_3RDPARTY}/ZArchive/src)
 if(WIN32)
     target_link_libraries(launcher_core PUBLIC shell32 winhttp advapi32)

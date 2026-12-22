@@ -17,6 +17,10 @@ void WriteFileAtomically(const std::filesystem::path& target, std::string_view c
 // that takes it for a missing one would write over what it holds.
 std::optional<std::string> ReadFileIfThere(const std::filesystem::path& file);
 
+// The date and time a name starts with, as in the launcher's logs and backups
+// ("2026-12-22_10-58-03"); empty when it doesn't start with one.
+std::string_view StampOf(std::string_view name);
+
 // True when the path is a folder, false when there is none; throws when that can't be told.
 bool FolderThere(const std::filesystem::path& path);
 

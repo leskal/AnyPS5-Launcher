@@ -860,6 +860,14 @@ msgid " because the launcher didn't make them: "
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid " is still running from the last time (it may hang after a crash); end it in Task Manager, then press Play again"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "the saves of the last run are still beside the exe and can't be moved back: "
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Sync saves: "
 msgstr ""
 
@@ -873,14 +881,6 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Saves are up to date"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid " is still running from the last time (it may hang after a crash); end it in Task Manager, then press Play again"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "the saves of the last run are still beside the exe and can't be moved back: "
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2074,6 +2074,10 @@ msgid "The first start of a game takes longest: shaders are compiled."
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "Its saves are being moved to it: this takes longer when they are on another drive."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Hide"
 msgstr ""
 
@@ -2548,7 +2552,17 @@ msgstr ""
 
 #, c-format
 #: src/app/LauncherApp.cpp
+msgid "Moving the saves of %s back"
+msgstr ""
+
+#, c-format
+#: src/app/LauncherApp.cpp
 msgid "Playing %s"
+msgstr ""
+
+#, c-format
+#: src/app/LauncherApp.cpp
+msgid "Starting %s"
 msgstr ""
 
 #, c-format
@@ -3373,7 +3387,7 @@ msgid "Save sync"
 msgstr ""
 
 #: src/app/SettingsView.cpp
-msgid "Through a folder your PCs all see (OneDrive, Dropbox, a USB stick, a network share). Before a game starts newer saves come in; after it ends this PC's go out. Whatever gets replaced is kept in the save backups first."
+msgid "Through a folder your PCs all see (OneDrive, Dropbox, a USB stick, a network share). Before a game starts newer saves come in; after it ends this PC's go out. Whatever gets replaced is kept in the save backups first. The last 10 of those are kept for each game."
 msgstr ""
 
 #: src/app/SettingsView.cpp

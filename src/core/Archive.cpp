@@ -10,14 +10,13 @@
 #include <system_error>
 #include <vector>
 
-#include <zarchive/zarchivewriter.h>
-
 #include "core/FileOps.hpp"
 #include "core/GameCheck.hpp"
 #include "core/I18n.hpp"
 #include "core/Package.hpp"
 #include "core/PkgCrypto.hpp"
 #include "core/Utf8.hpp"
+#include "core/ZarWriter.hpp"
 
 namespace launcher {
 
@@ -85,12 +84,6 @@ std::vector<PackItem> CollectFolder(const std::filesystem::path& folder) {
     }
     return items;
 }
-
-struct WriterContext {
-    std::filesystem::path path;
-    std::ofstream stream;
-    bool failed = false;
-};
 
 // The new .zar read back from the disk, every file unpacked again and its SHA-256
 // compared with the one taken from the folder while packing.
@@ -196,35 +189,17 @@ void PackFolderToZar(const std::filesystem::path& folder, const std::filesystem:
     control.BeginStep(1, 2, N("packing"), total);
     RequireFreeSpace(output.parent_path(), total);
 
-    WriterContext context{partial, {}, false};
     try {
         {
-            ZArchiveWriter writer(
-                [](const int32_t, void* raw) {
-                    auto* ctx = static_cast<WriterContext*>(raw);
-                    ctx->stream = std::ofstream(ctx->path, std::ios::binary | std::ios::trunc);
-                    if (!ctx->stream) ctx->failed = true;
-                },
-                [](const void* data, size_t length, void* raw) {
-                    auto* ctx = static_cast<WriterContext*>(raw);
-                    if (ctx->failed) return;
-                    ctx->stream.write(static_cast<const char*>(data), static_cast<std::streamsize>(length));
-                    if (!ctx->stream) ctx->failed = true;
-                },
-                &context);
-            const auto check = [&] {
-                if (context.failed) throw std::runtime_error("cannot write " + ToUtf8(partial));
-                ThrowIfCancelled(control);
-            };
-            check();
+            ZarWriter writer(partial);
             std::vector<char> buffer(ChunkSize);
             for (auto& item : items) {
                 if (item.isDirectory) {
-                    if (!writer.MakeDir(item.relative.c_str(), false)) throw std::runtime_error("cannot add folder " + item.relative);
+                    if (!writer.MakeDir(item.relative)) throw std::runtime_error("cannot add folder " + item.relative);
                     continue;
                 }
                 Sha256Stream sha;
-                if (!writer.StartNewFile(item.relative.c_str())) throw std::runtime_error("cannot add " + item.relative);
+                if (!writer.StartFile(item.relative)) throw std::runtime_error("cannot add " + item.relative);
                 std::ifstream source(item.source, std::ios::binary);
                 if (!source) throw std::runtime_error("cannot open " + ToUtf8(item.source));
                 std::uint64_t remaining = item.size;
@@ -232,24 +207,20 @@ void PackFolderToZar(const std::filesystem::path& folder, const std::filesystem:
                     const auto amount = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
                     source.read(buffer.data(), static_cast<std::streamsize>(amount));
                     if (static_cast<std::size_t>(source.gcount()) != amount) throw std::runtime_error(item.relative + " changed or could not be read while packing");
-                    writer.AppendData(buffer.data(), amount);
+                    writer.Append(buffer.data(), amount);
                     sha.Update(std::span(reinterpret_cast<const std::uint8_t*>(buffer.data()), amount));
                     remaining -= amount;
                     control.Advance(amount);
-                    check();
+                    ThrowIfCancelled(control);
                 }
                 item.digest = sha.Finish();
             }
-            writer.Finalize();
-            check();
+            writer.Finish();
         }
-        context.stream.close();
-        if (!context.stream) throw std::runtime_error("cannot finish writing " + ToUtf8(partial));
         control.BeginStep(2, 2, N("comparing"), total);
         VerifyArchive(partial, items, control);
         RenameNew(partial, output);
     } catch (...) {
-        context.stream.close();
         std::error_code ignored;
         std::filesystem::remove(partial, ignored);
         throw;

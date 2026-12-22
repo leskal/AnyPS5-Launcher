@@ -11,8 +11,6 @@
 #include <stdexcept>
 #include <system_error>
 
-#include <zarchive/zarchivewriter.h>
-
 #include "core/Archive.hpp"
 #include "core/FileOps.hpp"
 #include "core/I18n.hpp"
@@ -21,6 +19,7 @@
 #include "core/PkgCrypto.hpp"
 #include "core/Scanner.hpp"
 #include "core/Utf8.hpp"
+#include "core/ZarWriter.hpp"
 
 namespace launcher {
 
@@ -725,62 +724,38 @@ public:
         partial_ += ".partial";
         std::error_code error;
         if (std::filesystem::exists(partial_, error)) throw std::runtime_error(ToUtf8(partial_) + " is left over from an interrupted install; delete it and try again");
-        writer_ = std::make_unique<ZArchiveWriter>(
-            [](const int32_t, void* raw) {
-                auto* self = static_cast<ZarSink*>(raw);
-                self->stream_ = std::ofstream(self->partial_, std::ios::binary | std::ios::trunc);
-                if (!self->stream_) self->failed_ = true;
-            },
-            [](const void* data, size_t length, void* raw) {
-                auto* self = static_cast<ZarSink*>(raw);
-                if (self->failed_) return;
-                self->stream_.write(static_cast<const char*>(data), static_cast<std::streamsize>(length));
-                if (!self->stream_) self->failed_ = true;
-            },
-            this);
-        Check();
+        writer_ = std::make_unique<ZarWriter>(partial_);
     }
 
     void Directory(const std::string& path) override {
         CheckName(path);
-        if (!writer_->MakeDir(path.c_str(), true)) throw std::runtime_error("cannot add folder " + path);
+        if (!writer_->MakeDir(path)) throw std::runtime_error("cannot add folder " + path);
     }
 
     void BeginFile(const std::string& path) override {
         CheckName(path);
         const auto slash = path.rfind('/');
-        if (slash != std::string::npos) writer_->MakeDir(path.substr(0, slash).c_str(), true);
-        if (!writer_->StartNewFile(path.c_str())) throw std::runtime_error("cannot add " + path);
+        if (slash != std::string::npos) writer_->MakeDir(path.substr(0, slash));
+        if (!writer_->StartFile(path)) throw std::runtime_error("cannot add " + path);
     }
 
-    void Write(const std::uint8_t* data, std::size_t count) override {
-        writer_->AppendData(data, count);
-        Check();
-    }
+    void Write(const std::uint8_t* data, std::size_t count) override { writer_->Append(data, count); }
 
-    void EndFile() override { Check(); }
+    void EndFile() override {}
 
     void Finish() override {
-        writer_->Finalize();
-        Check();
+        writer_->Finish();
         writer_.reset();
-        stream_.close();
-        if (!stream_) throw std::runtime_error("cannot finish writing " + ToUtf8(partial_));
         RenameNew(partial_, output_);
     }
 
     void Abort() noexcept override {
         writer_.reset();
-        stream_.close();
         std::error_code ignored;
         std::filesystem::remove(partial_, ignored);
     }
 
 private:
-    void Check() const {
-        if (failed_) throw std::runtime_error("cannot write " + ToUtf8(partial_));
-    }
-
     static void CheckName(const std::string& path) {
         std::size_t start = 0;
         while (start <= path.size()) {
@@ -793,9 +768,7 @@ private:
     }
 
     std::filesystem::path output_, partial_;
-    std::unique_ptr<ZArchiveWriter> writer_;
-    std::ofstream stream_;
-    bool failed_ = false;
+    std::unique_ptr<ZarWriter> writer_;
 };
 
 std::string PlatformProblem(PackagePlatform platform) {

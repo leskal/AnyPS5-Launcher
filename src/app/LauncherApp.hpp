@@ -169,6 +169,19 @@ struct Artwork {
     std::size_t bytes = 0;
 };
 
+// A game's folders moved beside its exe, or why that failed.
+struct RunStart {
+    std::optional<RunPlan> plan;
+    std::string error;
+};
+
+// A run's end: its folders moved back and its report read, or why that failed.
+struct RunEnd {
+    std::optional<RunReport> report;
+    RunDiagnosis diagnosis;
+    std::string error;
+};
+
 // How each game's last run went, read from its logs in the background.
 struct RunsLoad {
     std::filesystem::path library;
@@ -349,13 +362,15 @@ private:
     void LaunchVariablesField(const char* id, LaunchVariables& variables, float width);
     static std::string VariableProblemText(const VariableCheck& check);
 
+    // Moves the saves beside the exe in the background (slow when they are on another
+    // drive), then LaunchGame starts it. session_ is there from the first moment on.
     void StartGame(const GameEntry& game);
+    void LaunchGame(RunStart start);
 
-    // Moves saves the last run left beside the exe back to the profile. False, with a
-    // message, when that can't be done: the game isn't started then.
-    bool PutSavesBack(const GameEntry& game);
-
-    void FinishSession();
+    // The game ended, or was stopped before it started: its saves are moved back in the
+    // background, then SessionFinished takes the outcome and session_ goes.
+    void FinishSession(const RunPlan& plan);
+    void SessionFinished(RunEnd end);
 
     // With save sync on, this PC's newer saves go to the sync folder after a run.
     void PushAfterRun(const std::string& serial);
@@ -1323,6 +1338,10 @@ private:
     std::string jobSerial_;
     std::string jobLocation_;  // the copy the job works on; empty: every copy of jobSerial_
     std::unique_ptr<GameSession> session_;
+    Background<RunStart> runStarter_;
+    Background<RunEnd> runFinisher_;
+    bool finishing_ = false;       // session_ ended; its saves are being moved back
+    std::string startFailure_;     // the game couldn't be started, told once its saves are back
     std::string sessionLocation_;  // the copy that runs (its location), as two copies share a title ID
     Playtimes playtimes_;           // the current profile's
     bool playtimesUnread_ = false;  // the file is there but couldn't be read: tried again

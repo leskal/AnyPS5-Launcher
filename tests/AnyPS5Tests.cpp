@@ -965,6 +965,25 @@ TEST(DevlogAndTemp0AreNotLeftBesideTheGame) {
     CHECK_EQ(ReadText(devlog / "app" / "other.log"), std::string("x"));
 }
 
+TEST(OnlyTheLastRunLogsAreKept) {
+    fixture::TempDir temp;
+    const auto logs = temp.Path() / "logs";
+    fixture::Tree tree{{"install.log", fixture::Bytes("x")}, {"devlog/app/debug.log", fixture::Bytes("x")}, {"2026-01-01_10-00-00-notes.txt", fixture::Bytes("x")}};
+    const auto stamp = [](int run) { return "2026-01-01_10-00-" + std::to_string(10 + run); };
+    for (int run = 0; run < 14; ++run) {
+        tree[stamp(run) + ".log"] = fixture::Bytes("x");
+        if (run % 2 == 0) tree[stamp(run) + ".report.json"] = fixture::Bytes("{}");
+        if (run % 3 == 0) tree[stamp(run) + ".recipe.json"] = fixture::Bytes("{}");
+    }
+    fixture::WriteFolder(logs, tree);
+    PruneRunLogs(logs / (stamp(1) + ".log"), 10);  // the run just ended, on a PC whose clock went back
+    for (const auto& [name, bytes] : tree) {
+        const bool old = name.starts_with(stamp(0)) || name.starts_with(stamp(2)) || name.starts_with(stamp(3));
+        CHECK_EQ(std::filesystem::exists(logs / name), !old);
+    }
+    PruneRunLogs(temp.Path() / "nowhere" / "x.log", 10);  // no folder: nothing happens
+}
+
 // AnyPS5 keeps a game's own backups of its saves in _sd_backup beside the exe, and a
 // save being written in _sd_transaction: they belong to the profile like _sd.
 TEST(TheGamesOwnSaveBackupsStayWithTheProfile) {
