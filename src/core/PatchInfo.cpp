@@ -197,8 +197,7 @@ TitleOnlineInfo FetchTitleOnline(std::string_view titleId, const TextFetcher& ge
         html = get(PatchPageUrl(titleId));
     } catch (const std::exception& failure) {
         const std::string what = failure.what();
-        // WinHTTP reports "HTTP 404 for ..."; curl exits with status 22.
-        if (what.find("HTTP 404") != std::string::npos || what.find("exit status 22") != std::string::npos || what.find("exit status 5632") != std::string::npos) return info;
+        if (what.find("HTTP 404") != std::string::npos) return info;
         throw;
     }
     const auto page = ParseTitlePage(html);

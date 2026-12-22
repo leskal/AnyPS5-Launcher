@@ -170,6 +170,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/LogViewTests.cpp
         tests/PkgTests.cpp
         tests/GameCheckTests.cpp
+        tests/HttpTests.cpp
         tests/SaveSlotsTests.cpp
         tests/ScannerTests.cpp
         tests/SettingsTests.cpp
