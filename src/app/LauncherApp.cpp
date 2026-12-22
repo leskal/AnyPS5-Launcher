@@ -71,6 +71,12 @@ void LauncherApp::ThemeChanged() {
 LauncherApp::~LauncherApp() {
     runsStop_ = true;
     FlushPlaytime();
+    if (coverSizeUnsaved_) {  // closed with Ctrl still held
+        try {
+            SaveSettings(settingsFile_, settings_);
+        } catch (const std::exception&) {
+        }
+    }
     if (session_) session_->Stop();
     // A downloaded update goes in place as the launcher closes, so the next start is the new one.
     ApplyLauncherUpdate(false);
@@ -2190,17 +2196,26 @@ void LauncherApp::DrawEmptyDetails() {
 }
 
 void LauncherApp::DrawGrid() {
-    // Covers follow the window: about five to a row at the default size, bigger
-    // or smaller with Ctrl + mouse wheel, and each row always filled edge to edge.
+    // Covers keep the size the user chose (Ctrl + mouse wheel, or Settings > Appearance):
+    // a wider window fits more of them in a row, it doesn't enlarge them.
     if (ImGui::IsWindowHovered() && ImGui::GetIO().KeyCtrl && ImGui::GetIO().MouseWheel != 0.0f) {
-        gridZoom_ = std::clamp(gridZoom_ * (ImGui::GetIO().MouseWheel > 0 ? 1.1f : 1.0f / 1.1f), 0.5f, 2.5f);
+        const int size = std::clamp(settings_.coverSize + (ImGui::GetIO().MouseWheel > 0 ? 10 : -10), MinCoverSize, MaxCoverSize);
+        if (size != settings_.coverSize) coverSizeUnsaved_ = true;
+        settings_.coverSize = size;
+    }
+    if (coverSizeUnsaved_ && !ImGui::GetIO().KeyCtrl) {
+        coverSizeUnsaved_ = false;
+        try {
+            SaveSettings(settingsFile_, settings_);
+        } catch (const std::exception&) {
+        }
     }
     const float gap = 16.0f * scale_;
     const float textBlock = ImGui::GetTextLineHeightWithSpacing() * 2 + 10.0f * scale_;
     const float avail = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
-    const float wanted = std::clamp(avail / 5.0f * gridZoom_, 96.0f * scale_, std::max(96.0f * scale_, avail));
-    const int columns = std::max(1, static_cast<int>((avail + gap) / (wanted + gap)));
-    const float tile = std::max(48.0f * scale_, (avail - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+    const float wanted = std::round(2.0f * scale_ * static_cast<float>(std::exchange(coverPreview_, std::nullopt).value_or(settings_.coverSize)));
+    const float tile = std::max(48.0f * scale_, std::min(wanted, avail));  // 200 points at 100%
+    const int columns = std::max(1, static_cast<int>((avail + gap) / (tile + gap)));
     const float rounding = 10.0f * scale_;
     int shown = 0;
     for (const auto& game : result_.games) {
@@ -2252,10 +2267,12 @@ void LauncherApp::DrawGrid() {
             const ImVec2 pad(8.0f * scale_, 3.0f * scale_);
             const ImVec2 start(at.x + 8.0f * scale_, at.y + 8.0f * scale_);
             const float dot = 10.0f * scale_;
-            const ImVec2 end(start.x + dot + size.x + pad.x * 2, start.y + size.y + pad.y * 2);
+            // A small cover has no room for the words beside the PS5 / PS4 tag: only the dot then.
+            const bool words = start.x + dot + size.x + pad.x * 2 <= at.x + tile - 54.0f * scale_;
+            const ImVec2 end(start.x + pad.x * 2 + (words ? dot + size.x : 7.0f * scale_), start.y + size.y + pad.y * 2);
             draw->AddRectFilled(start, end, ImGui::GetColorU32(ImVec4(0.06f, 0.07f, 0.08f, 0.85f)), (end.y - start.y) * 0.5f);
             draw->AddCircleFilled(ImVec2(start.x + pad.x + 3.0f * scale_, (start.y + end.y) * 0.5f), 3.5f * scale_, ImGui::GetColorU32(badge.color));
-            draw->AddText(ImVec2(start.x + pad.x + 10.0f * scale_, start.y + pad.y), ImGui::GetColorU32(ImVec4(1, 1, 1, 0.92f)), badge.text);
+            if (words) draw->AddText(ImVec2(start.x + pad.x + 10.0f * scale_, start.y + pad.y), ImGui::GetColorU32(ImVec4(1, 1, 1, 0.92f)), badge.text);
         }
         DrawPlatformTag(draw, game, ImVec2(at.x + tile - 8.0f * scale_, at.y + 8.0f * scale_), ImGui::GetTextLineHeight() + 6.0f * scale_);
         if (selected || hovered) {

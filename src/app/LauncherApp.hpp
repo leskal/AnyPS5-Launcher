@@ -23,6 +23,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -1018,6 +1019,11 @@ private:
     // value as text. Drag or click the track, turn the mouse wheel over it, or use the
     // arrow keys or d-pad while it has focus. 0 shows "Off". True when the value changed.
     bool VolumeSlider(const char* id, int* value, float width);
+    // The size of the grid's covers in percent, in the same style: a small and a large
+    // cover at the ends of the track.
+    bool CoverSizeSlider(const char* id, int* value, float width);
+    // The knob's growth, the track and the knob both sliders share. fraction: 0 to 1.
+    void DrawSliderTrack(float left, float right, float middle, float fraction, bool hovered, bool active, bool disabled);
 
     // A rounded card behind whatever body draws, as wide as the page.
     template <typename Body>
@@ -1130,7 +1136,8 @@ private:
     std::string saveError_;
     bool openSettings_ = false;
     std::string search_;
-    float gridZoom_ = 1.0f;
+    std::optional<int> coverPreview_;  // the size Settings shows on the grid behind it before Save
+    bool coverSizeUnsaved_ = false;    // changed with Ctrl + mouse wheel; saved when Ctrl is let go
     std::string selected_;
     std::filesystem::path versionsRoot_;
     VersionStore versions_;

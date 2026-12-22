@@ -3991,6 +3991,14 @@ msgid ", silent"
 msgstr ", χωρίς ήχο"
 
 #: src/app/SettingsView.cpp
+msgid "Cover size"
+msgstr "Μέγεθος εξωφύλλων"
+
+#: src/app/SettingsView.cpp
+msgid "How large the grid's covers are, whatever the window's size. Ctrl + mouse wheel over the grid changes it too."
+msgstr "Πόσο μεγάλα είναι τα εξώφυλλα στο πλέγμα, όποιο κι αν είναι το μέγεθος του παραθύρου. Αλλάζει και με Ctrl + ροδέλα ποντικιού πάνω στο πλέγμα."
+
+#: src/app/SettingsView.cpp
 msgid "Game music on Home"
 msgstr "Μουσική παιχνιδιού στην αρχική"
 

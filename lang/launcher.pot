@@ -3331,6 +3331,14 @@ msgid "Big artwork, one game at a time"
 msgstr ""
 
 #: src/app/SettingsView.cpp
+msgid "Cover size"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "How large the grid's covers are, whatever the window's size. Ctrl + mouse wheel over the grid changes it too."
+msgstr ""
+
+#: src/app/SettingsView.cpp
 msgid "Game music on Home"
 msgstr ""
 

@@ -36,6 +36,10 @@ struct ScreenArea {
 // screen, in its middle.
 SavedWindow PlaceWindow(const std::optional<SavedWindow>& saved, const std::vector<ScreenArea>& screens, int defaultWidth, int defaultHeight);
 
+// The smallest and largest Settings::coverSize.
+constexpr int MinCoverSize = 50;
+constexpr int MaxCoverSize = 200;
+
 struct Settings {
     std::string anyps5Folder;   // the chosen AnyPS5 version's folder
     std::string anyps5Version;  // its id in <launcher>/anyps5/versions.json
@@ -59,6 +63,7 @@ struct Settings {
     bool hideWhilePlaying = false; // minimize the launcher once the game's window is up
     std::string syncFolder;        // saves shared with other PCs; empty: off
     std::string view = "grid";     // "grid" or "home" (a row of tiles)
+    int coverSize = 100;           // the grid's covers in percent of the default size, whatever the window's size
     int homeMusicVolume = 50;      // the selected game's snd0.at9 on the Home view, 0-100; 0: off
     bool tvMode = false;           // full screen, larger, for a controller (the Home row with tabs); kept for the next start
     bool checkUpdates = true;      // look for a newer launcher at start

@@ -241,6 +241,24 @@ TEST(HomeMusicVolumeIsSavedAndKeptInRange) {
     CHECK(!loaded.error.empty());
 }
 
+TEST(CoverSizeIsSavedAndKeptInRange) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK_EQ(settings.coverSize, 100);
+    settings.coverSize = 150;
+    SaveSettings(file, settings);
+    CHECK_EQ(LoadSettings(file).settings.coverSize, 150);
+    WriteText(file, R"({"coverSize": 5})");
+    CHECK_EQ(LoadSettings(file).settings.coverSize, launcher::MinCoverSize);
+    WriteText(file, R"({"coverSize": 900})");
+    CHECK_EQ(LoadSettings(file).settings.coverSize, launcher::MaxCoverSize);
+    WriteText(file, R"({"coverSize": "big"})");
+    const auto loaded = LoadSettings(file);
+    CHECK_EQ(loaded.settings.coverSize, 100);
+    CHECK(!loaded.error.empty());
+}
+
 TEST(LogViewerSettingIsSaved) {
     fixture::TempDir temp;
     const auto file = temp.Path() / "anyps5-launcher.json";

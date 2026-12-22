@@ -2,6 +2,8 @@
 
 #include "app/LauncherApp.hpp"
 
+#include <imgui_internal.h>  // SetKeyOwner
+
 namespace app {
 
 using namespace launcher;
@@ -324,6 +326,41 @@ bool LauncherApp::Toggle(const char* id, bool* value) {
     return pressed;
 }
 
+// The part VolumeSlider and CoverSizeSlider share; the slider is the last item.
+void LauncherApp::DrawSliderTrack(float left, float right, float middle, float fraction, bool hovered, bool active, bool disabled) {
+    const float s = scale_;
+    // The knob grows while the mouse is on it or drags it, eased like Toggle's knob.
+    const float grow = active ? 1.0f : hovered ? 0.6f : 0.0f;
+    auto* storage = ImGui::GetStateStorage();
+    const ImGuiID key = ImGui::GetItemID();
+    float t = storage->GetFloat(key, grow);
+    t += (grow - t) * std::min(1.0f, ImGui::GetIO().DeltaTime * 18.0f);
+    if (std::fabs(grow - t) < 0.01f) t = grow;
+    storage->SetFloat(key, t);
+
+    auto* draw = ImGui::GetWindowDrawList();
+    const float alpha = disabled ? 0.45f : 1.0f;
+    // Track: a slim rounded bar, filled with the accent up to the value.
+    const float bar = 6.0f * s;
+    const float fill = left + (right - left) * fraction;
+    const ImVec4 empty = Fade(Dim, hovered ? 0.45f : 0.32f);
+    draw->AddRectFilled(ImVec2(left, middle - bar * 0.5f), ImVec2(right, middle + bar * 0.5f), ImGui::GetColorU32(Fade(empty, alpha)), bar * 0.5f);
+    if (fraction > 0.0f) {
+        const ImVec4 accent = active ? AccentActive : hovered ? AccentHover : Accent;
+        draw->AddRectFilled(ImVec2(left, middle - bar * 0.5f), ImVec2(std::max(fill, left + bar), middle + bar * 0.5f), ImGui::GetColorU32(Fade(accent, alpha)), bar * 0.5f);
+    }
+    const float knob = (6.0f + 2.5f * t) * s;
+    if (active) draw->AddCircleFilled(ImVec2(fill, middle), knob + 5.0f * s, ImGui::GetColorU32(Fade(Accent, 0.22f)));  // a halo while dragging
+    draw->AddCircleFilled(ImVec2(fill, middle + 1.0f * s), knob, IM_COL32(0, 0, 0, 45));
+    draw->AddCircleFilled(ImVec2(fill, middle), knob, disabled ? IM_COL32(255, 255, 255, 150) : IM_COL32_WHITE);
+}
+
+// Left and right change the slider that has the focus instead of moving on from it.
+static void KeepSideKeys() {
+    if (!ImGui::IsItemFocused()) return;
+    for (const auto key : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight}) ImGui::SetKeyOwner(key, ImGui::GetItemID());
+}
+
 bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
     const float s = scale_;
     const float height = std::max(ImGui::GetFrameHeight(), 24.0f * s);
@@ -336,15 +373,16 @@ bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
     const float trackWidth = std::max(1.0f, trackRight - trackLeft);
     const int before = *value;
 
-    ImGui::InvisibleButton(id, ImVec2(width, height));
+    ImGui::InvisibleButton(id, ImVec2(width, height), ImGuiButtonFlags_EnableNav);
+    KeepSideKeys();
+    const bool dragged = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);  // not Enter or the pad on it
     const bool hovered = ImGui::IsItemHovered();
     const bool active = ImGui::IsItemActive();
     const bool disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
     auto* storage = ImGui::GetStateStorage();
-    const ImGuiID key = ImGui::GetItemID();
     const ImGuiID remembered = ImGui::GetID("##unmuted");  // the volume to go back to after a mute
     const ImVec2 mouse = ImGui::GetIO().MousePos;
-    if (ImGui::IsItemActivated() && mouse.x < trackLeft - gap * 0.5f) {
+    if (dragged && ImGui::IsItemActivated() && mouse.x < trackLeft - gap * 0.5f) {
         // The speaker: mute, or back to the volume it had.
         if (*value > 0) {
             storage->SetInt(remembered, *value);
@@ -353,10 +391,10 @@ bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
             *value = std::clamp(storage->GetInt(remembered, 50), 5, 100);
         }
         storage->SetBool(ImGui::GetID("##speaker"), true);
-    } else if (ImGui::IsItemActivated()) {
+    } else if (dragged && ImGui::IsItemActivated()) {
         storage->SetBool(ImGui::GetID("##speaker"), false);
     }
-    if (active && !storage->GetBool(ImGui::GetID("##speaker"), false)) {
+    if (dragged && !storage->GetBool(ImGui::GetID("##speaker"), false)) {
         *value = static_cast<int>(std::lround(std::clamp((mouse.x - trackLeft) / trackWidth, 0.0f, 1.0f) * 100.0f));
     }
     if (ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY)) {
@@ -368,13 +406,6 @@ bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
         if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) *value = std::min(100, *value / 5 * 5 + 5);
     }
     *value = std::clamp(*value, 0, 100);
-
-    // The knob grows while the mouse is on it or drags it, eased like Toggle's knob.
-    const float grow = active ? 1.0f : hovered ? 0.6f : 0.0f;
-    float t = storage->GetFloat(key, grow);
-    t += (grow - t) * std::min(1.0f, ImGui::GetIO().DeltaTime * 18.0f);
-    if (std::fabs(grow - t) < 0.01f) t = grow;
-    storage->SetFloat(key, t);
 
     auto* draw = ImGui::GetWindowDrawList();
     const float middle = at.y + height * 0.5f;
@@ -400,19 +431,7 @@ bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
         }
     }
 
-    // Track: a slim rounded bar, filled with the accent up to the value.
-    const float bar = 6.0f * s;
-    const float fill = trackLeft + trackWidth * static_cast<float>(*value) / 100.0f;
-    const ImVec4 empty = Fade(Dim, hovered ? 0.45f : 0.32f);
-    draw->AddRectFilled(ImVec2(trackLeft, middle - bar * 0.5f), ImVec2(trackRight, middle + bar * 0.5f), ImGui::GetColorU32(Fade(empty, alpha)), bar * 0.5f);
-    if (*value > 0) {
-        const ImVec4 accent = active ? AccentActive : hovered ? AccentHover : Accent;
-        draw->AddRectFilled(ImVec2(trackLeft, middle - bar * 0.5f), ImVec2(std::max(fill, trackLeft + bar), middle + bar * 0.5f), ImGui::GetColorU32(Fade(accent, alpha)), bar * 0.5f);
-    }
-    const float knob = (6.0f + 2.5f * t) * s;
-    if (active) draw->AddCircleFilled(ImVec2(fill, middle), knob + 5.0f * s, ImGui::GetColorU32(Fade(Accent, 0.22f)));  // a halo while dragging
-    draw->AddCircleFilled(ImVec2(fill, middle + 1.0f * s), knob, IM_COL32(0, 0, 0, 45));
-    draw->AddCircleFilled(ImVec2(fill, middle), knob, disabled ? IM_COL32(255, 255, 255, 150) : IM_COL32_WHITE);
+    DrawSliderTrack(trackLeft, trackRight, middle, static_cast<float>(*value) / 100.0f, hovered, active, disabled);
 
     // Value, right-aligned so the track doesn't move as it changes.
     const std::string label = *value == 0 ? std::string(T("Off")) : std::to_string(*value) + "%";
@@ -421,6 +440,57 @@ bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
 
     if (hovered && !disabled) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     if (hovered && !active && mouse.x < trackLeft - gap * 0.5f) ImGui::SetTooltip("%s", *value > 0 ? T("Mute") : T("Unmute"));
+    return *value != before;
+}
+
+bool LauncherApp::CoverSizeSlider(const char* id, int* value, float width) {
+    const float s = scale_;
+    const float height = std::max(ImGui::GetFrameHeight(), 24.0f * s);
+    const float smallCover = 8.0f * s;
+    const float largeCover = 15.0f * s;
+    const float gap = 12.0f * s;
+    const float labelWidth = ImGui::CalcTextSize("200%").x;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float trackLeft = at.x + smallCover + gap;
+    const float trackRight = at.x + width - labelWidth - gap * 2 - largeCover;
+    const float middle = at.y + height * 0.5f;
+    const int before = *value;
+
+    ImGui::InvisibleButton(id, ImVec2(width, height), ImGuiButtonFlags_EnableNav);
+    KeepSideKeys();
+    const bool dragged = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);  // not Enter or the pad on it
+    const bool hovered = ImGui::IsItemHovered();
+    const bool active = ImGui::IsItemActive();
+    const bool disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
+    constexpr int range = MaxCoverSize - MinCoverSize;
+    if (dragged) {
+        const float part = std::clamp((ImGui::GetIO().MousePos.x - trackLeft) / std::max(1.0f, trackRight - trackLeft), 0.0f, 1.0f);
+        *value = MinCoverSize + static_cast<int>(std::lround(part * static_cast<float>(range) / 5.0f)) * 5;
+    }
+    int step = 0;
+    if (ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY)) {
+        const float wheel = ImGui::GetIO().MouseWheel;
+        if (wheel != 0.0f) step = wheel > 0 ? 1 : -1;
+    }
+    if (ImGui::IsItemFocused()) {
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) step = -1;
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) step = 1;
+    }
+    *value = std::clamp(*value + step * 10, MinCoverSize, MaxCoverSize);
+
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImU32 ink = ImGui::GetColorU32(Fade(Dim, disabled ? 0.45f : 1.0f));
+    const auto cover = [&](float left, float side) {
+        draw->AddRect(ImVec2(left, middle - side * 0.5f), ImVec2(left + side, middle + side * 0.5f), ink, 2.0f * s, 0, 1.5f * s);
+    };
+    cover(at.x, smallCover);
+    cover(trackRight + gap, largeCover);
+    DrawSliderTrack(trackLeft, trackRight, middle, static_cast<float>(*value - MinCoverSize) / static_cast<float>(range), hovered, active, disabled);
+
+    const std::string label = std::to_string(*value) + "%";
+    const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+    draw->AddText(ImVec2(at.x + width - size.x, middle - size.y * 0.5f), ImGui::GetColorU32(disabled ? Dim : ImGui::GetStyle().Colors[ImGuiCol_Text]), label.c_str());
+    if (hovered && !disabled) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     return *value != before;
 }
 
@@ -608,6 +678,10 @@ void LauncherApp::DrawSettingsPage(float width) {
         ImGui::Dummy(ImVec2(0, 4 * s));
         {
             const float field = std::min(ImGui::GetFontSize() * 16.0f, width * 0.45f);
+            SettingRow("covers", T("Cover size"), T("How large the grid's covers are, whatever the window's size. Ctrl + mouse wheel over the grid changes it too."), field, [&] {
+                CoverSizeSlider("##covers", &draft_.coverSize, field);
+            });
+            coverPreview_ = draft_.coverSize;
             SettingRow("music", T("Game music on Home"), T("The selected game's own music, as on the console's home screen, while the Home view is in front. Click the speaker to turn it off. Applies when you save."), field, [&] {
                 VolumeSlider("##music", &draft_.homeMusicVolume, field);
             });

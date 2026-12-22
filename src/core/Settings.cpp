@@ -87,6 +87,10 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         if (good && window.width > 0 && window.height > 0) result.settings.window = window;
     }
     if (result.settings.view != "home") result.settings.view = "grid";
+    if (const auto found = document->find("coverSize"); found != document->end()) {
+        if (found->is_number_integer()) result.settings.coverSize = std::clamp(found->get<int>(), MinCoverSize, MaxCoverSize);
+        else if (result.error.empty()) result.error = "setting \"coverSize\" is not a number and was ignored";
+    }
     if (const auto found = document->find("homeMusicVolume"); found != document->end()) {
         if (found->is_number_integer()) result.settings.homeMusicVolume = std::clamp(found->get<int>(), 0, 100);
         else if (result.error.empty()) result.error = "setting \"homeMusicVolume\" is not a number and was ignored";
@@ -191,6 +195,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     else document["launchArguments"] = settings.launch.arguments;
     if (UsableVariables(settings.launch.variables).empty()) document.erase("launchVariables");
     else document["launchVariables"] = VariablesToJson(settings.launch.variables);
+    document["coverSize"] = settings.coverSize;
     document["homeMusicVolume"] = settings.homeMusicVolume;
     document["tvMode"] = settings.tvMode;
     if (settings.intelFlag) document["intelFlag"] = *settings.intelFlag;

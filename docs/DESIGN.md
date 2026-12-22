@@ -83,7 +83,7 @@ Settings live in `anyps5-launcher.json` next to the launcher's `.exe`, so the la
 | `profile` | the current profile |
 | `version` | file format version, currently 1 |
 
-It also keeps the launcher's own preferences: `theme`, `language`, `view`, `window`, `onlineInfo`, `trophyPopups`, `trophySound`, `trophyPosition`, `trophyAnimation`, `hideWhilePlaying`, `checkUpdates`, `launchArguments`, `launchVariables`, `intelFlag`, `windowsFlag`, `lastBackupFile` and `lastBackupTime`.
+It also keeps the launcher's own preferences: `theme`, `language`, `view`, `coverSize`, `window`, `onlineInfo`, `trophyPopups`, `trophySound`, `trophyPosition`, `trophyAnimation`, `hideWhilePlaying`, `checkUpdates`, `launchArguments`, `launchVariables`, `intelFlag`, `windowsFlag`, `lastBackupFile` and `lastBackupTime`.
 
 A profile's own settings are in `profiles\<profile>\profile.json`: `name` and `language` (empty, `auto` or 0 to 30, passed as `ANYPS5_LANGUAGE`). Profile names become folder names, so characters Windows forbids are refused; non-Latin names are fine.
 
