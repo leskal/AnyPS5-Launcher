@@ -36,7 +36,7 @@ struct Param {
 std::string Field(const std::vector<char>& bytes, std::size_t offset, std::size_t size) {
     const auto* start = bytes.data() + offset;
     const auto* end = std::find(start, start + size, '\0');
-    return {start, end};
+    return ReadableText({start, end});
 }
 
 std::optional<Param> ReadParam(const std::filesystem::path& file) {
@@ -278,25 +278,25 @@ std::optional<std::filesystem::path> CopySaveSlot(const Layout& layout, std::str
     for (const auto& [name, file] : files) total += std::filesystem::file_size(file, error);
     control.SetTotal(total + 1);
     const auto staging = Staging(target, serial);
-    std::filesystem::remove_all(staging, error);
+    RemoveTree(staging);
     try {
         for (const auto& [name, file] : files) {
             ThrowIfCancelled(control);
             const auto destination = staging / FromUtf8(name);
             std::filesystem::create_directories(destination.parent_path());
             std::filesystem::copy_file(file, destination, std::filesystem::copy_options::overwrite_existing);
-            std::filesystem::last_write_time(destination, std::filesystem::last_write_time(file));
+            if (!CopyDate(file, destination)) throw std::runtime_error("cannot set the date of " + ToUtf8(destination));
             if (FileMd5(file) != FileMd5(destination)) throw std::runtime_error("the copy of " + name + " isn't the same as the original");
             control.Advance(std::filesystem::file_size(file, error));
         }
         std::optional<std::filesystem::path> kept;
         if (SlotThere(target.Saves(serial), slot) && HasSaves(target, serial)) kept = BackUpSaves(target, serial, control);
         PutInPlace(staging, target.Saves(serial), slot);
-        std::filesystem::remove_all(staging, error);
+        RemoveTreeIfPossible(staging);
         control.Advance(1);
         return kept;
     } catch (...) {
-        std::filesystem::remove_all(staging, error);
+        RemoveTreeIfPossible(staging);
         throw;
     }
 }
@@ -358,7 +358,7 @@ std::optional<std::filesystem::path> ImportSaveSlot(const Layout& layout, std::s
     control.SetTotal(save.size + 1);
     const auto staging = Staging(layout, serial);
     std::error_code error;
-    std::filesystem::remove_all(staging, error);
+    RemoveTree(staging);
     try {
         // Every file unpacked and its CRC-32 checked before anything is replaced.
         for (const auto& entry : reader.Entries()) {
@@ -370,11 +370,11 @@ std::optional<std::filesystem::path> ImportSaveSlot(const Layout& layout, std::s
         std::optional<std::filesystem::path> kept;
         if (SlotThere(layout.Saves(serial), slot) && HasSaves(layout, serial)) kept = BackUpSaves(layout, serial, control);
         PutInPlace(staging, layout.Saves(serial), slot);
-        std::filesystem::remove_all(staging, error);
+        RemoveTreeIfPossible(staging);
         control.Advance(1);
         return kept;
     } catch (...) {
-        std::filesystem::remove_all(staging, error);
+        RemoveTreeIfPossible(staging);
         throw;
     }
 }

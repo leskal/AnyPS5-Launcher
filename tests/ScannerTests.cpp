@@ -291,6 +291,19 @@ TEST(ABrokenCacheIsIgnored) {
     CHECK_EQ(result.games.front().icon.size(), std::size_t{16});
 }
 
+#ifndef _WIN32
+// Only on Linux can a folder's name be something else than Unicode.
+TEST(AGameTheCacheCannotHoldLeavesTheOthersCached) {
+    fixture::TempDir temp;
+    fixture::WriteFolder(temp.Path() / "games" / "Good", fixture::Game("PPSA00030", "Good"));
+    fixture::WriteFolder(temp.Path() / "games" / "Caf\xE9", fixture::Game("PPSA00031", "Odd"));
+    CHECK_EQ(Scan(Cached(temp)).games.size(), std::size_t{2});
+    const auto second = Scan(Cached(temp));
+    CHECK_EQ(second.games.size(), std::size_t{2});
+    CHECK_EQ(second.fromCache, std::size_t{1});
+}
+#endif
+
 TEST(ScanListsTheFoldersToWatch) {
     fixture::TempDir temp;
     const auto root = temp.Path() / "games";

@@ -387,7 +387,12 @@ public:
                 std::filesystem::create_directories(folder_ / "icons");
                 WriteFileAtomically(IconFile(key), std::string_view(reinterpret_cast<const char*>(entry.icon.data()), entry.icon.size()));
             }
-            new_[key] = {{"fingerprint", fingerprint}, {"entry", EntryJson(entry)}};
+            nlohmann::json value{{"fingerprint", fingerprint}, {"entry", EntryJson(entry)}};
+            // Text that isn't UTF-8 (a folder's name on Linux can be) throws here, so it
+            // costs this game its place in the cache and not all of them theirs in Save.
+            static_cast<void>(nlohmann::json(key).dump());
+            static_cast<void>(value.dump());
+            new_[key] = std::move(value);
         } catch (const std::exception&) {
             // Not kept: read again next time.
         }

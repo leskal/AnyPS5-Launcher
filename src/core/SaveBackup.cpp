@@ -253,7 +253,7 @@ std::optional<std::filesystem::path> RestoreGame(const Layout& layout, std::stri
     const auto roots = SaveRoots(layout, serial);
     const auto staging = layout.Saves(serial).parent_path() / (std::string(serial) + ".restoring");
     std::error_code error;
-    std::filesystem::remove_all(staging, error);
+    RemoveTree(staging);
 
     // 1. Unpack the backup beside the saves, every file checked.
     try {
@@ -269,7 +269,7 @@ std::optional<std::filesystem::path> RestoreGame(const Layout& layout, std::stri
             reader.Extract(entry, target, control);
         }
     } catch (...) {
-        std::filesystem::remove_all(staging, error);
+        RemoveTreeIfPossible(staging);
         throw;
     }
 
@@ -278,21 +278,24 @@ std::optional<std::filesystem::path> RestoreGame(const Layout& layout, std::stri
     try {
         if (HasSaves(layout, serial)) kept = BackUpSaves(layout, serial, control);
     } catch (...) {
-        std::filesystem::remove_all(staging, error);
+        RemoveTreeIfPossible(staging);
         throw;
     }
 
     // 3. Swap: each folder is replaced by the backup's (or removed when the backup has none).
     for (const auto& [name, root] : roots) {
-        std::filesystem::remove_all(root, error);
-        if (error) throw std::system_error(error, "cannot clear " + ToUtf8(root) + "; the backup of the current saves is " + (kept ? ToUtf8(*kept) : std::string("not needed")));
+        try {
+            RemoveTree(root);
+        } catch (const std::exception& failure) {
+            throw std::runtime_error(std::string(failure.what()) + "; the backup of the current saves is " + (kept ? ToUtf8(*kept) : std::string("not needed")));
+        }
         const auto unpacked = staging / name;
         if (std::filesystem::is_directory(unpacked, error)) {
             std::filesystem::create_directories(root.parent_path());
             MoveTree(unpacked, root);
         }
     }
-    std::filesystem::remove_all(staging, error);
+    RemoveTreeIfPossible(staging);
     control.Advance(1);
     return kept;
 }

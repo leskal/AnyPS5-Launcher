@@ -56,6 +56,9 @@ void MergeTree(const std::filesystem::path& source, const std::filesystem::path&
 // holds a file and clearing read-only flags. Throws when it can't.
 void RemoveTree(const std::filesystem::path& path);
 
+// RemoveTree for a temporary folder: one that can't be deleted now is left behind.
+void RemoveTreeIfPossible(const std::filesystem::path& path);
+
 // True when every file under `original` is also under `copy`, byte for byte
 // (`copy` may hold more).
 bool HoldsCopyOf(const std::filesystem::path& copy, const std::filesystem::path& original);
@@ -65,7 +68,8 @@ void RequireFreeSpace(const std::filesystem::path& folder, std::uint64_t bytes);
 std::string FormatBytes(std::uint64_t bytes);
 
 // Windows' own error texts arrive in the system's ANSI code page (Greek, for
-// example), not UTF-8. These give text the window can show.
+// example), not UTF-8, and a game's title can hold broken characters. These give text
+// the window can show and JSON can hold (nlohmann's dump throws on anything else).
 std::string ReadableText(std::string text);
 std::string ReadableError(const std::error_code& error);
 

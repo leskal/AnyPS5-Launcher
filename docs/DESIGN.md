@@ -64,7 +64,7 @@ The relinker's ordinary stdout is human text with no stability promise: show it 
   temp0\ devlog\                           only while a game runs: the game's; temp0 moved in from userdata, devlog made empty and collected into the logs after
 ```
 
-The launcher makes no links of any kind: no hard links, junctions or symbolic links. Files are only moved (renamed, or across drives copied with their dates and then deleted) or extracted.
+The launcher makes no links of any kind: no hard links, junctions or symbolic links. Files are only moved (renamed, or across drives copied with their dates and then deleted) or extracted. On Windows `std::filesystem` can neither delete a read-only file nor set its date: use `RemoveTree` and `CopyDate` (`src/core/FileOps.cpp`) for saves.
 
 Both default to folders beside the launcher (`library\`, `userdata\`), so a fresh launcher folder is self-contained. AnyPS5 versions the launcher downloads itself go to `anyps5\<owner>\<repo>\<tag>\` beside the launcher (see "AnyPS5 versions").
 
@@ -170,7 +170,7 @@ Metadata, matching AnyPS5's own parsers:
 
 Any read or parse failure becomes a problem entry for that path and the scan continues. Entries with the same serial (a folder and a `.zar`, or two versions) are grouped, and the user picks which one to use.
 
-**Scan cache** (`ScanOptions::cacheFolder`, `<library>/cache/scan/`). `scan.json` keeps what was read from each game by its path, with a fingerprint; icons are kept beside it as `icons/<hash of the path>.png`. The next scan still walks the folders and checks each game's `param.json`/`param.sfo` and `eboot.bin` are there, but reads nothing more when the fingerprint matches:
+**Scan cache** (`ScanOptions::cacheFolder`, `<library>/cache/scan/`). `scan.json` keeps what was read from each game by its path, with a fingerprint; icons are kept beside it as `icons/<hash of the path>.png`. A game whose entry JSON can't hold (text that isn't UTF-8) is left out and read again each time; `param.sfo` texts are made UTF-8 when read (`ReadableText`). The next scan still walks the folders and checks each game's `param.json`/`param.sfo` and `eboot.bin` are there, but reads nothing more when the fingerprint matches:
 
 - a folder game: size and modification time of `sce_sys/param.json`, `param.sfo`, `icon0.png`, `changeinfo/changeinfo.xml`, `eboot.bin`, `eboot.elf` and `ampr_assets.index`, and of every file in `sce_module`, `sce_modules`, `prx`, `Media/Modules` and `Media/Plugins` and every `.prx`/`.sprx`/`.suprx` beside `eboot.bin` (a few stats and folder listings instead of opening files);
 - a `.zar`: its size and modification time (opening the archive is the slow part).

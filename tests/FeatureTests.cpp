@@ -534,6 +534,38 @@ TEST(SavesSyncThroughAFolder) {
     CHECK_EQ(ReadText(pc1.Saves("PPSA00001") / "_sd" / "SAVE0" / "data"), std::string("pc2 later"));
 }
 
+// Windows neither deletes a read-only file nor dates it the usual way.
+TEST(ReadOnlySavesSyncBothWays) {
+    fixture::TempDir temp;
+    launcher::JobControl control;
+    const auto sync = temp.Path() / "sync";
+    launcher::Layout pc1{temp.Path() / "pc1", temp.Path() / "lib1", "Player"};
+    launcher::Layout pc2{temp.Path() / "pc2", temp.Path() / "lib2", "Player"};
+    using Action = launcher::SyncResult::Action;
+    const auto place = [](const launcher::Layout& pc) { return pc.Saves("PPSA00001") / "_sd" / "SAVE0" / "data"; };
+    const auto lock = [](const std::filesystem::path& file, int secondsAgo) {
+        std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now() - std::chrono::seconds(secondsAgo));
+        std::filesystem::permissions(file, std::filesystem::perms::owner_write | std::filesystem::perms::group_write | std::filesystem::perms::others_write, std::filesystem::perm_options::remove);
+    };
+    const auto rewrite = [&](const launcher::Layout& pc, const std::string& text, int secondsAgo) {
+        launcher::RemoveTree(place(pc));
+        WriteText(place(pc), text);
+        lock(place(pc), secondsAgo);
+    };
+    rewrite(pc1, "first", 1000);
+    // An earlier sync that stopped halfway left a read-only copy.
+    const auto left = launcher::SyncFolderFor(sync, pc1, "PPSA00001") / "_sd.partial" / "SAVE0" / "data";
+    WriteText(left, "half");
+    lock(left, 2000);
+    CHECK(launcher::PushSaves(pc1, "PPSA00001", sync, control).action == Action::Pushed);
+    CHECK(launcher::PushSaves(pc1, "PPSA00001", sync, control).action == Action::Nothing);  // the date went along
+    CHECK(launcher::PullSaves(pc2, "PPSA00001", sync, control).action == Action::Pulled);
+    rewrite(pc2, "second", 500);
+    CHECK(launcher::PushSaves(pc2, "PPSA00001", sync, control).action == Action::Pushed);
+    CHECK(launcher::PullSaves(pc1, "PPSA00001", sync, control).action == Action::Pulled);
+    CHECK_EQ(ReadText(place(pc1)), std::string("second"));
+}
+
 // The zips syncing makes don't pile up; the ones made otherwise are never touched.
 TEST(OnlyTheLastSyncBackupsAreKept) {
     fixture::TempDir temp;

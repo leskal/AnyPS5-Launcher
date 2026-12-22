@@ -206,8 +206,7 @@ void MoveTree(const std::filesystem::path& source, const std::filesystem::path& 
     }
     CopyTree(source, target, error);
     if (error) {
-        std::error_code ignored;
-        std::filesystem::remove_all(target, ignored);
+        RemoveTreeIfPossible(target);
         throw std::system_error(error, "cannot copy " + ToUtf8(source) + " to " + ToUtf8(target));
     }
     RemoveTree(source);
@@ -246,7 +245,7 @@ void RemoveTree(const std::filesystem::path& path) {
     for (int attempt = 0; attempt < 20; ++attempt) {
         if (attempt > 0) {
 #ifdef _WIN32
-            Sleep(150);  // a crashed game, the indexer or antivirus may still hold a file
+            if (attempt > 1) Sleep(150);  // a crashed game, the indexer or antivirus may still hold a file
 #endif
             // Read-only files can't be deleted on Windows: make them writable first.
             std::error_code ignored;
@@ -261,6 +260,14 @@ void RemoveTree(const std::filesystem::path& path) {
         if (!error) return;
     }
     throw FileError(error, "cannot remove " + ToUtf8(path) + ": " + ReadableError(error));
+}
+
+void RemoveTreeIfPossible(const std::filesystem::path& path) {
+    try {
+        RemoveTree(path);
+    } catch (const std::exception&) {
+        // Left behind; what uses the place next clears it first.
+    }
 }
 
 bool HoldsCopyOf(const std::filesystem::path& copy, const std::filesystem::path& original) {
@@ -311,23 +318,6 @@ std::string FormatBytes(std::uint64_t bytes) {
 
 namespace {
 
-bool IsUtf8(const std::string& text) {
-    for (std::size_t index = 0; index < text.size();) {
-        const auto lead = static_cast<unsigned char>(text[index]);
-        const std::size_t length = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : (lead & 0xF8) == 0xF0 ? 4 : 0;
-        if (length == 0 || index + length > text.size()) return false;
-        for (std::size_t next = 1; next < length; ++next) {
-            if ((static_cast<unsigned char>(text[index + next]) & 0xC0) != 0x80) return false;
-        }
-        index += length;
-    }
-    return true;
-}
-
-}
-
-namespace {
-
 // The length of the UTF-8 sequence at text[at], or 0 when it isn't one.
 std::size_t Utf8SequenceAt(std::string_view text, std::size_t at) {
     const auto byte = [&](std::size_t i) { return static_cast<unsigned char>(text[i]); };
@@ -339,10 +329,22 @@ std::size_t Utf8SequenceAt(std::string_view text, std::size_t at) {
     else if (lead >= 0xF0 && lead <= 0xF4) length = 4;
     else return 0;
     if (at + length > text.size()) return 0;
+    // Forms UTF-8 doesn't allow: a longer one than needed, half a surrogate pair, past the last character.
+    const unsigned char second = byte(at + 1);
+    if ((lead == 0xE0 && second < 0xA0) || (lead == 0xED && second > 0x9F) || (lead == 0xF0 && second < 0x90) || (lead == 0xF4 && second > 0x8F)) return 0;
     for (std::size_t i = 1; i < length; ++i) {
         if ((byte(at + i) & 0xC0) != 0x80) return 0;
     }
     return length;
+}
+
+bool IsUtf8(std::string_view text) {
+    for (std::size_t at = 0; at < text.size();) {
+        const auto length = Utf8SequenceAt(text, at);
+        if (length == 0) return false;
+        at += length;
+    }
+    return true;
 }
 
 std::string FromAnsi(std::string_view bytes) {

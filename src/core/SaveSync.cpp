@@ -132,8 +132,9 @@ void CopyRoots(const Roots& from, const Roots& to, JobControl& control) {
         const auto& target = to[i].second;
         auto partial = target;
         partial += ".partial";
-        std::error_code error;
-        std::filesystem::remove_all(partial, error);
+        // RemoveTree and CopyDate, here and below: on Windows std::filesystem can't delete
+        // a read-only file or set its date.
+        RemoveTree(partial);
         if (FolderThere(source)) {
             for (const auto& entry : EntriesUnder(source)) {
                 ThrowIfCancelled(control);
@@ -143,13 +144,12 @@ void CopyRoots(const Roots& from, const Roots& to, JobControl& control) {
                 } else if (entry.is_regular_file()) {
                     std::filesystem::create_directories(destination.parent_path());
                     std::filesystem::copy_file(entry.path(), destination, std::filesystem::copy_options::overwrite_existing);
-                    std::filesystem::last_write_time(destination, entry.last_write_time());
+                    if (!CopyDate(entry.path(), destination)) throw std::runtime_error("cannot set the date of " + ToUtf8(destination));
                     control.Advance(entry.file_size());
                 }
             }
         }
-        std::filesystem::remove_all(target, error);
-        if (error) throw std::system_error(error, "cannot replace " + ToUtf8(target));
+        RemoveTree(target);
         if (std::filesystem::exists(partial)) {
             std::filesystem::create_directories(target.parent_path());
             std::filesystem::rename(partial, target);

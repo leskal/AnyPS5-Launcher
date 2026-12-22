@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/FileOps.hpp"
 #include "core/I18n.hpp"
 
 namespace launcher {
@@ -118,7 +119,7 @@ GameMetadata ParseParamSfo(std::span<const std::uint8_t> bytes) {
         if (format != SfoUtf8) continue;
         const auto valueBegin = bytes.begin() + static_cast<std::ptrdiff_t>(dataOffset);
         const auto valueEnd = std::find(valueBegin, valueBegin + static_cast<std::ptrdiff_t>(length), std::uint8_t{0});
-        strings.emplace(std::move(key), std::string(valueBegin, valueEnd));
+        strings.emplace(std::move(key), ReadableText(std::string(valueBegin, valueEnd)));
     }
 
     const auto text = [&](const char* key) -> std::string {

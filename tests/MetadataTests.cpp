@@ -1,5 +1,7 @@
 #include <cstring>
 
+#include <nlohmann/json.hpp>
+
 #include "Fixtures.hpp"
 #include "Framework.hpp"
 
@@ -102,6 +104,18 @@ TEST(ParamSfoTakesTheHigherOfAppAndMasterVersion) {
     CHECK_EQ(ParseParamSfo(Sfo({{"APP_VER", "01.00"}, {"TITLE_ID", "CUSA01369"}, {"VERSION", "01.01"}})).contentVersion, std::string("01.01"));
     CHECK_EQ(ParseParamSfo(Sfo({{"APP_VER", "01.09"}, {"TITLE_ID", "CUSA01369"}, {"VERSION", "01.00"}})).contentVersion, std::string("01.09"));
     CHECK_EQ(ParseParamSfo(Sfo({{"TITLE_ID", "CUSA01369"}, {"VERSION", "01.02"}})).contentVersion, std::string("01.02"));
+}
+
+// A title that isn't UTF-8 becomes text JSON can hold; what replaces the broken part depends on the system.
+TEST(ParamSfoTitleWithBrokenCharactersIsMadeReadable) {
+    for (const char* broken : {"Caf\xE9 Game", "Half \xED\xA0\x80 Game", "Long \xC0\xAF Game", "Cut \xE3\x82 Game"}) {
+        const auto name = ParseParamSfo(Sfo({{"TITLE", broken}, {"TITLE_ID", "CUSA12345"}})).name;
+        CHECK(name != broken);
+        CHECK(name.ends_with(" Game"));
+        CHECK(!nlohmann::json(name).dump().empty());  // throws when it isn't UTF-8
+    }
+    const std::string whole = "Caf\u00e9 \u30b2\u30fc\u30e0 \U0001F3AE";
+    CHECK_EQ(ParseParamSfo(Sfo({{"TITLE", whole}, {"TITLE_ID", "CUSA12345"}})).name, whole);
 }
 
 TEST(ParamSfoRejectsBadInput) {

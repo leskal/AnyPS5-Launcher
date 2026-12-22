@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -176,6 +177,47 @@ TEST(ASaveIsCopiedToAnotherProfile) {
 
     CHECK_THROWS(launcher::CopySaveSlot(f.player, "PPSA01001", autosave, "Player", control));
     CHECK_THROWS(launcher::CopySaveSlot(f.player, "PPSA01001", autosave, "Nobody", control));
+}
+
+// Windows neither deletes a read-only file nor dates it the usual way.
+TEST(AReadOnlySaveIsCopiedAndReplaced) {
+    SavesFixture f;
+    launcher::JobControl control;
+    const auto lock = [](const std::filesystem::path& file) {
+        std::filesystem::permissions(file, std::filesystem::perms::owner_write | std::filesystem::perms::group_write | std::filesystem::perms::others_write, std::filesystem::perm_options::remove);
+    };
+    const auto original = f.sd / "SAVEDATA00" / "sdimg_SAVEDATA00";
+    const auto time = std::filesystem::last_write_time(original) - std::chrono::hours(48);
+    std::filesystem::last_write_time(original, time);
+    lock(original);
+    const auto slots = launcher::ListSaveSlots(f.player, "PPSA01001");
+    const auto& autosave = *Find(slots, "SAVEDATA00");
+    CHECK(!launcher::CopySaveSlot(f.player, "PPSA01001", autosave, "Guest", control).has_value());
+    const auto copy = f.guest.Saves("PPSA01001") / "_sd" / "SAVEDATA00" / "sdimg_SAVEDATA00";
+    CHECK_EQ(ReadText(copy), std::string("chapter four"));
+    CHECK(std::filesystem::last_write_time(copy) == time);
+    // Again, over the read-only copy, and past one an earlier try left behind.
+    const auto left = f.guest.Saves("PPSA01001").parent_path() / "PPSA01001.restoring" / "_sd" / "SAVEDATA00" / "sdimg_SAVEDATA00";
+    WriteText(left, "left behind");
+    lock(left);
+    CHECK(launcher::CopySaveSlot(f.player, "PPSA01001", autosave, "Guest", control).has_value());
+    CHECK_EQ(ReadText(copy), std::string("chapter four"));
+    CHECK(!std::filesystem::exists(f.guest.Saves("PPSA01001").parent_path() / "PPSA01001.restoring"));
+    // A backup is restored over it.
+    const auto backup = launcher::BackUpSaves(f.player, "PPSA01001", control);
+    CHECK(launcher::RestoreSaves(f.player, "PPSA01001", backup, control).has_value());
+    CHECK_EQ(ReadText(original), std::string("chapter four"));
+}
+
+// A game can cut a title in the middle of a character.
+TEST(ASaveWithABrokenTitleIsExported) {
+    SavesFixture f;
+    launcher::JobControl control;
+    WriteParam(f.sd / "SAVEDATA00.param", "Autosave \xE3\x82", "", "", 1900000000);
+    const auto slots = launcher::ListSaveSlots(f.player, "PPSA01001");
+    const auto zip = f.temp.Path() / "Autosave.zip";
+    launcher::ExportSaveSlot(f.player, "PPSA01001", *Find(slots, "SAVEDATA00"), zip, control);
+    CHECK(launcher::ReadExportedSave(zip).title.starts_with("Autosave "));
 }
 
 TEST(ASaveIsExportedAndImported) {

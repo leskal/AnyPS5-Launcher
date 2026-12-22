@@ -22,6 +22,8 @@
 
 #include <zarchive/zarchivewriter.h>
 
+#include "core/FileOps.hpp"
+
 namespace fixture {
 
 inline std::vector<std::uint8_t> Bytes(std::string_view text) {
@@ -155,8 +157,7 @@ public:
         std::filesystem::create_directories(path_);
     }
     ~TempDir() {
-        std::error_code error;
-        std::filesystem::remove_all(path_, error);
+        launcher::RemoveTreeIfPossible(path_);  // read-only files too
     }
     TempDir(const TempDir&) = delete;
     TempDir& operator=(const TempDir&) = delete;
