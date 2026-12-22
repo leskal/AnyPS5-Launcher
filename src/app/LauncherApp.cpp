@@ -8,7 +8,7 @@ namespace app {
 using namespace launcher;
 
 LauncherApp::LauncherApp(SDL_Window* window, SDL_Renderer* renderer, float scale)
-    : window_(window), icons_(std::make_unique<IconCache>(renderer)), scale_(scale) {
+    : window_(window), icons_(std::make_unique<IconCache>(renderer)), artTextures_(std::make_unique<IconCache>(renderer)), scale_(scale) {
     baseScale_ = scale;
     toast_ = std::make_unique<TrophyToast>(scale);
     const char* base = SDL_GetBasePath();
@@ -69,6 +69,7 @@ void LauncherApp::ThemeChanged() {
 }
 
 LauncherApp::~LauncherApp() {
+    runsStop_ = true;
     FlushPlaytime();
     if (session_) session_->Stop();
     // A downloaded update goes in place as the launcher closes, so the next start is the new one.
@@ -196,7 +197,8 @@ void LauncherApp::Update() {
     }
     StartGameFacts();
     TakeSavesLoads();
-    if (auto load = artLoader_.Take()) art_[load->key] = std::move(load->png);
+    if (auto load = artLoader_.Take()) KeepArtwork(*load);
+    UpdateLastRuns();
     StartGameLoads();
     if (auto lookup = onlineLoader_.Take()) {
         if (lookup->info) online_[lookup->titleId] = std::move(*lookup->info);
@@ -490,16 +492,10 @@ void LauncherApp::SwitchProfile(const std::string& name) {
 
 void LauncherApp::RefreshInstalls() {
     installs_.clear();
-    lastRuns_.clear();
+    runsWanted_ = true;  // read in the background; what is known stays shown until then
     for (const auto& game : result_.games) {
-        const auto& serial = game.metadata.titleId;
-        if (!game.home.empty()) {
-            if (auto manifest = ReadInstallManifest(game.home)) installs_.emplace(ToUtf8(game.location), std::move(*manifest));
-        }
-        if (!lastRuns_.count(serial)) {
-            Diagnose(serial);
-            if (auto report = LatestRunReport(layout_, serial)) lastRuns_.emplace(serial, std::move(*report));
-        }
+        if (game.home.empty()) continue;
+        if (auto manifest = ReadInstallManifest(game.home)) installs_.emplace(ToUtf8(game.location), std::move(*manifest));
     }
 }
 
@@ -863,6 +859,7 @@ void LauncherApp::FinishSession() {
         return;
     }
     const std::string serial = session_->TitleId();  // a copy: session_ goes away below
+    runsSince_.insert(serial);
     diagnoses_[serial] = DiagnoseRun(report, ReadLogTail(session_->Plan().logFile, 128 * 1024), session_->ExitCode(), session_->StopRequested());
     if (const auto& diagnosis = diagnoses_[serial]; diagnosis.level == RunDiagnosis::Level::Problem) {
         message_ = Message{Red, session_->Name(), T(diagnosis.headline) + (diagnosis.detail.empty() ? std::string() : ": " + diagnosis.detail)};
@@ -2408,35 +2405,32 @@ void LauncherApp::DrawHome() {
     }
     // The selected game's artwork fills the view, fading into the window colour.
     if (selected != nullptr) {
-        const auto art = art_.find(GameKey(*selected));
-        if (art != art_.end() && !art->second.empty()) {
-            if (auto* texture = icons_->Get(selected->location / "pic0.png", art->second)) {
-                float w = 0;
-                float h = 0;
-                SDL_GetTextureSize(texture, &w, &h);
-                const float aspect = size.x / size.y;
-                ImVec2 uv0(0, 0);
-                ImVec2 uv1(1, 1);
-                if (w / h > aspect) {
-                    const float cut = (1.0f - aspect * h / w) * 0.5f;
-                    uv0.x = cut;
-                    uv1.x = 1.0f - cut;
-                } else {
-                    const float cut = (1.0f - w / (aspect * h)) * 0.5f;
-                    uv0.y = cut;
-                    uv1.y = 1.0f - cut;
-                }
-                const bool dark = WantDark(settings_.theme);
-                draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), origin, ImVec2(origin.x + size.x, origin.y + size.y), uv0, uv1,
-                                      ImGui::GetColorU32(ImVec4(1, 1, 1, dark ? 0.55f : 0.45f)), 12.0f * scale_);
-                // Darker to the left and toward the bottom, where the text is; no hard edges.
-                const ImU32 clear = ImGui::GetColorU32(Fade(WindowColor, 0.0f));
-                const ImU32 half = ImGui::GetColorU32(Fade(WindowColor, 0.55f));
-                const ImU32 solid = ImGui::GetColorU32(Fade(WindowColor, 0.92f));
-                const ImVec2 end(origin.x + size.x, origin.y + size.y);
-                draw->AddRectFilledMultiColor(origin, end, solid, clear, clear, solid);
-                draw->AddRectFilledMultiColor(origin, end, clear, clear, half, half);
+        if (auto* texture = ArtworkOf(*selected)) {
+            float w = 0;
+            float h = 0;
+            SDL_GetTextureSize(texture, &w, &h);
+            const float aspect = size.x / size.y;
+            ImVec2 uv0(0, 0);
+            ImVec2 uv1(1, 1);
+            if (w / h > aspect) {
+                const float cut = (1.0f - aspect * h / w) * 0.5f;
+                uv0.x = cut;
+                uv1.x = 1.0f - cut;
+            } else {
+                const float cut = (1.0f - w / (aspect * h)) * 0.5f;
+                uv0.y = cut;
+                uv1.y = 1.0f - cut;
             }
+            const bool dark = WantDark(settings_.theme);
+            draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), origin, ImVec2(origin.x + size.x, origin.y + size.y), uv0, uv1,
+                                  ImGui::GetColorU32(ImVec4(1, 1, 1, dark ? 0.55f : 0.45f)), 12.0f * scale_);
+            // Darker to the left and toward the bottom, where the text is; no hard edges.
+            const ImU32 clear = ImGui::GetColorU32(Fade(WindowColor, 0.0f));
+            const ImU32 half = ImGui::GetColorU32(Fade(WindowColor, 0.55f));
+            const ImU32 solid = ImGui::GetColorU32(Fade(WindowColor, 0.92f));
+            const ImVec2 end(origin.x + size.x, origin.y + size.y);
+            draw->AddRectFilledMultiColor(origin, end, solid, clear, clear, solid);
+            draw->AddRectFilledMultiColor(origin, end, clear, clear, half, half);
         }
     }
 
@@ -3347,7 +3341,12 @@ void LauncherApp::StartGameLoads() {
     const auto key = GameKey(*game);
     if (!artLoader_.Running() && artAsked_.insert(key).second) {
         auto copy = *game;
-        artLoader_.Start([copy, key] {
+        // Shrunk only as far as the screen still shows every pixel of it.
+        int screen = 1920;
+        if (const auto* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window_))) {
+            screen = std::max(screen, static_cast<int>(static_cast<float>(mode->w) * mode->pixel_density));
+        }
+        artLoader_.Start([copy, key, screen] {
             ArtLoad load{key, {}};
             try {
                 auto package = OpenGamePackage(copy);
@@ -3355,7 +3354,7 @@ void LauncherApp::StartGameLoads() {
                 // pic1.png (and some dumps write the names in capitals).
                 for (const char* name : {"sce_sys/pic0.png", "sce_sys/pic1.png", "sce_sys/PIC0.PNG", "sce_sys/PIC1.PNG"}) {
                     if (auto png = package->ReadAll(name, 32u << 20); png && !png->empty()) {
-                        load.png = std::move(*png);
+                        load.picture = DecodePicture(png->data(), png->size(), screen - 1);
                         break;
                     }
                 }
@@ -3383,10 +3382,40 @@ void LauncherApp::StartGameLoads() {
     }
 }
 
+void LauncherApp::KeepArtwork(const ArtLoad& load) {
+    std::erase_if(art_, [&](const Artwork& art) { return art.key == load.key; });
+    if (load.picture.rgba.empty()) {
+        artTextures_->Forget(FromUtf8(load.key));
+        return;
+    }
+    art_.push_back({load.key, artTextures_->Put(FromUtf8(load.key), load.picture), load.picture.rgba.size()});
+    // The ones not shown for longest go; they are read again when their game is selected.
+    constexpr std::size_t Budget = 64u << 20;
+    std::size_t total = 0;
+    for (const auto& art : art_) total += art.bytes;
+    const auto* selected = SelectedGame();
+    const auto shown = selected != nullptr ? GameKey(*selected) : std::string();
+    for (auto it = art_.begin(); it != art_.end() && total > Budget;) {
+        if (it->key == shown) {
+            ++it;
+            continue;
+        }
+        total -= it->bytes;
+        artAsked_.erase(it->key);
+        artTextures_->Forget(FromUtf8(it->key));
+        it = art_.erase(it);
+    }
+}
+
+SDL_Texture* LauncherApp::ArtworkOf(const GameEntry& game) {
+    const auto found = std::find_if(art_.begin(), art_.end(), [key = GameKey(game)](const Artwork& art) { return art.key == key; });
+    if (found == art_.end()) return nullptr;
+    std::rotate(found, found + 1, art_.end());  // shown last
+    return art_.back().texture;
+}
+
 void LauncherApp::DrawArtwork(const GameEntry& game, ImVec2 at, ImVec2 size) {
-    const auto found = art_.find(GameKey(game));
-    if (found == art_.end() || found->second.empty()) return;
-    auto* texture = icons_->Get(game.location / "pic0.png", found->second);
+    auto* texture = ArtworkOf(game);
     if (texture == nullptr) return;
     float width = 0;
     float height = 0;
@@ -3743,15 +3772,41 @@ void LauncherApp::DrawStatus(const GameEntry& game) {
     }
 }
 
-void LauncherApp::Diagnose(const std::string& serial) {
-    const auto log = LatestRunLog(layout_, serial);
-    if (!log) {
-        diagnoses_.erase(serial);
-        return;
+void LauncherApp::UpdateLastRuns() {
+    if (auto load = runsLoader_.Take(); load && load->library == layout_.library) {
+        // A run that ended meanwhile is known better (its exit code, stopped or not).
+        for (const auto& serial : runsSince_) {
+            load->diagnoses.erase(serial);
+            load->reports.erase(serial);
+            if (const auto found = diagnoses_.find(serial); found != diagnoses_.end()) load->diagnoses.emplace(serial, found->second);
+            if (const auto found = lastRuns_.find(serial); found != lastRuns_.end()) load->reports.emplace(serial, found->second);
+        }
+        diagnoses_ = std::move(load->diagnoses);
+        lastRuns_ = std::move(load->reports);
     }
-    auto reportFile = *log;
-    reportFile.replace_extension(".report.json");
-    diagnoses_[serial] = DiagnoseRun(ReadRunReport(reportFile), ReadLogTail(*log, 128 * 1024), std::nullopt, false);
+    if (!runsWanted_ || runsLoader_.Running()) return;
+    runsWanted_ = false;
+    runsSince_.clear();
+    std::set<std::string> serials;
+    for (const auto& game : result_.games) serials.insert(game.metadata.titleId);
+    runsLoader_.Start([layout = layout_, serials, &stop = runsStop_] {
+        RunsLoad load;
+        load.library = layout.library;
+        for (const auto& serial : serials) {
+            if (stop) break;
+            try {
+                if (const auto log = LatestRunLog(layout, serial)) {
+                    auto reportFile = *log;
+                    reportFile.replace_extension(".report.json");
+                    load.diagnoses[serial] = DiagnoseRun(ReadRunReport(reportFile), ReadLogTail(*log, 128 * 1024), std::nullopt, false);
+                }
+                if (auto report = LatestRunReport(layout, serial)) load.reports.emplace(serial, std::move(*report));
+            } catch (const std::exception&) {
+                // That game shows no last run.
+            }
+        }
+        return load;
+    });
 }
 
 void LauncherApp::OpenLatestLog(const std::string& serial) {

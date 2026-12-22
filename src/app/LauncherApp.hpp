@@ -155,10 +155,25 @@ struct TrophyLoad {
     std::optional<TrophySet> set;
 };
 
-// A game's background (sce_sys/pic0.png, else pic1.png), read in the background; empty when it has none.
+// A game's background (sce_sys/pic0.png, else pic1.png), read, decoded and shrunk to the
+// screen in the background; empty when it has none.
 struct ArtLoad {
     std::string key;
-    std::vector<std::uint8_t> png;
+    Picture picture;
+};
+
+// One of the backgrounds shown last.
+struct Artwork {
+    std::string key;
+    SDL_Texture* texture = nullptr;  // artTextures_ owns it
+    std::size_t bytes = 0;
+};
+
+// How each game's last run went, read from its logs in the background.
+struct RunsLoad {
+    std::filesystem::path library;
+    std::map<std::string, RunDiagnosis> diagnoses;
+    std::map<std::string, RunReport> reports;
 };
 
 // The answer for one title from PROSPEROPatches or ORBISPatches, or why there is none.
@@ -756,6 +771,12 @@ private:
     // Reads the selected game's artwork and trophies, one game at a time.
     void StartGameLoads();
 
+    // Puts a loaded background with the ones kept, dropping the ones not shown for longest.
+    void KeepArtwork(const ArtLoad& load);
+
+    // The game's background, or null while it isn't loaded or when the game has none.
+    SDL_Texture* ArtworkOf(const GameEntry& game);
+
     // The game's pic0.png behind the details panel, faded into the card toward the bottom.
     void DrawArtwork(const GameEntry& game, ImVec2 at, ImVec2 size);
 
@@ -849,8 +870,9 @@ private:
 
     void DrawStatus(const GameEntry& game);
 
-    // The last run of a game, from its newest log and that run's report.
-    void Diagnose(const std::string& serial);
+    // Reads how every game's last run went, from its newest log and that run's report, in the
+    // background when that is wanted, and takes the result.
+    void UpdateLastRuns();
 
     void OpenLatestLog(const std::string& serial);
 
@@ -1138,7 +1160,8 @@ private:
     std::map<std::string, std::optional<TrophySet>> trophies_;  // by game location
     std::set<std::string> trophyAsked_;
     Background<ArtLoad> artLoader_;
-    std::map<std::string, std::vector<std::uint8_t>> art_;
+    std::unique_ptr<IconCache> artTextures_;  // apart from icons_, which a scan clears
+    std::vector<Artwork> art_;                // the last ones shown, the newest at the end
     std::set<std::string> artAsked_;
     bool openTrophies_ = false;
     int trophyFilter_ = 0;
@@ -1155,6 +1178,10 @@ private:
     std::string captureNote_;
     std::string controlsError_;
     std::map<std::string, RunDiagnosis> diagnoses_;
+    std::atomic<bool> runsStop_ = false;          // the launcher is closing; declared before runsLoader_, whose thread reads it
+    Background<RunsLoad> runsLoader_;
+    bool runsWanted_ = false;                     // read the last runs (again) once the loader is free
+    std::set<std::string> runsSince_;             // games that ended a run while the loader was reading
     mutable std::map<std::string, AnyPS5State> pinnedStates_;  // versions games are pinned to, by id
     std::vector<std::string> reinstallQueue_;                  // game locations, installed one after another
     std::string pendingPlay_;                                  // a game waiting for its saves to sync
