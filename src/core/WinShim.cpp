@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <winioctl.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <tlhelp32.h>
 
 namespace launcher::win {
@@ -285,6 +286,73 @@ unsigned long RegisterUrlScheme(const wchar_t* scheme, const wchar_t* descriptio
 void ExePath(wchar_t* path, unsigned long capacity) {
     const DWORD length = GetModuleFileNameW(nullptr, path, capacity);
     if (length == 0 || length >= capacity) path[0] = 0;
+}
+
+namespace {
+
+// COM for the life of the object. A thread that set it up another way can still use it.
+struct ComScope {
+    HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    ~ComScope() {
+        if (SUCCEEDED(result)) CoUninitialize();
+    }
+};
+
+unsigned long Code(HRESULT result) {
+    if (SUCCEEDED(result)) return ERROR_SUCCESS;
+    return HRESULT_FACILITY(result) == FACILITY_WIN32 ? static_cast<unsigned long>(HRESULT_CODE(result)) : static_cast<unsigned long>(result);
+}
+
+}
+
+unsigned long ShortcutFolder(bool startMenu, wchar_t* path, unsigned long capacity) {
+    PWSTR found = nullptr;
+    const HRESULT result = SHGetKnownFolderPath(startMenu ? FOLDERID_Programs : FOLDERID_Desktop, KF_FLAG_CREATE, nullptr, &found);
+    unsigned long code = Code(result);
+    if (code == ERROR_SUCCESS) {
+        if (static_cast<unsigned long>(lstrlenW(found)) >= capacity) code = ERROR_FILENAME_EXCED_RANGE;
+        else lstrcpyW(path, found);
+    }
+    CoTaskMemFree(found);
+    return code;
+}
+
+unsigned long WriteShortcut(const wchar_t* link, const wchar_t* exe, const wchar_t* arguments, const wchar_t* folder, const wchar_t* icon) {
+    ComScope com;
+    IShellLinkW* shell = nullptr;
+    HRESULT result = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void**>(&shell));
+    if (FAILED(result)) return Code(result);
+    result = shell->SetPath(exe);
+    if (SUCCEEDED(result)) result = shell->SetArguments(arguments);
+    if (SUCCEEDED(result)) result = shell->SetWorkingDirectory(folder);
+    if (SUCCEEDED(result)) result = shell->SetIconLocation(icon, 0);
+    IPersistFile* file = nullptr;
+    if (SUCCEEDED(result)) result = shell->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&file));
+    if (SUCCEEDED(result)) {
+        result = file->Save(link, TRUE);
+        file->Release();
+    }
+    shell->Release();
+    if (SUCCEEDED(result)) SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, link, nullptr);  // an icon made again shows at once
+    return Code(result);
+}
+
+unsigned long ReadShortcut(const wchar_t* link, wchar_t* exe, wchar_t* arguments, unsigned long capacity) {
+    ComScope com;
+    IShellLinkW* shell = nullptr;
+    HRESULT result = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void**>(&shell));
+    if (FAILED(result)) return Code(result);
+    IPersistFile* file = nullptr;
+    result = shell->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&file));
+    if (SUCCEEDED(result)) {
+        result = file->Load(link, STGM_READ);
+        file->Release();
+    }
+    // As written, also when nothing is there any more.
+    if (SUCCEEDED(result)) result = shell->GetPath(exe, static_cast<int>(capacity), nullptr, SLGP_RAWPATH);
+    if (SUCCEEDED(result)) result = shell->GetArguments(arguments, static_cast<int>(capacity));
+    shell->Release();
+    return Code(result);
 }
 
 bool FirstInstance(const wchar_t* name, unsigned long waitMilliseconds) {

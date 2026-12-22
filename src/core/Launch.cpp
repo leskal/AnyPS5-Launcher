@@ -47,7 +47,8 @@ std::string ReadText(const std::filesystem::path& file) {
 
 }
 
-RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSettings& profile, const TitleEntry* title, const GameSettings& settings) {
+RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSettings& profile, const TitleEntry* title, const GameSettings& settings,
+                   const PcSettings& pc) {
     const auto& serial = game.metadata.titleId;
     const auto install = game.home;
     RunPlan plan;
@@ -75,14 +76,7 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     // back by FinishRun; devlog starts empty and its files are added to the logs' one
     // afterwards.
     PutAwayRunFolders(install, layout, serial);
-    std::vector<SessionItem> items{{"_sd", saves / "_sd"},
-                                   {"_sd_mem", saves / "_sd_mem"},
-                                   {"_trophy", layout.Trophies(serial)},
-                                   {"data", data / "data"},
-                                   {"download0", data / "download0"}};
-    for (auto& item : SaveRunFolders(layout, serial)) items.push_back(std::move(item));
-    for (auto& item : GameRunFolders(layout, serial)) items.push_back(std::move(item));
-    MoveInSession(install, items);
+    MoveInSession(install, RunFolders(layout, serial));
 
     plan.workingDirectory = install;
     const auto stamp = Timestamp();
@@ -105,7 +99,9 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     if (title != nullptr) {
         for (const auto& [name, value] : title->env) env.emplace_back(name, value);
     }
-    for (auto& [name, value] : GameSettingsEnvironment(settings)) {
+    // AnyPS5 picks the card then, whatever titles.json asks for.
+    if (settings.graphicsCard == AutomaticCard) std::erase_if(env, [](const auto& entry) { return entry.first == "ANYPS5_GPU"; });
+    for (auto& [name, value] : RunSettingsEnvironment(pc, settings)) {
         std::erase_if(env, [&](const auto& entry) { return entry.first == name; });
         env.emplace_back(std::move(name), std::move(value));
     }
@@ -126,6 +122,19 @@ void AddLaunchOptions(RunPlan& plan, const LaunchOptions& everyGame, const Launc
     }
     plan.arguments = SplitArguments(everyGame.arguments);
     for (auto& argument : SplitArguments(game.arguments)) plan.arguments.push_back(std::move(argument));
+}
+
+std::vector<SessionItem> RunFolders(const Layout& layout, std::string_view serial) {
+    const auto saves = layout.Saves(serial);
+    const auto data = layout.GameData(serial);
+    std::vector<SessionItem> items{{"_sd", saves / "_sd"},
+                                   {"_sd_mem", saves / "_sd_mem"},
+                                   {"_trophy", layout.Trophies(serial)},
+                                   {"data", data / "data"},
+                                   {"download0", data / "download0"}};
+    for (auto& item : SaveRunFolders(layout, serial)) items.push_back(std::move(item));
+    for (auto& item : GameRunFolders(layout, serial)) items.push_back(std::move(item));
+    return items;
 }
 
 std::vector<SessionItem> GameRunFolders(const Layout& layout, std::string_view serial) {

@@ -70,6 +70,7 @@ void LauncherApp::ThemeChanged() {
 
 LauncherApp::~LauncherApp() {
     runsStop_ = true;
+    storageStop_ = true;
     FlushPlaytime();
     if (coverSizeUnsaved_) {  // closed with Ctrl still held
         try {
@@ -259,6 +260,12 @@ void LauncherApp::Update() {
         // A task may have changed the saves that the saves window or Settings shows.
         if (!savesSerial_.empty()) RefreshSaves();
         savedGames_.reset();
+        if (storageFreeing_) {
+            storageFreeing_ = false;
+            storageError_ = outcome->succeeded ? std::string() : outcome->message;
+        }
+        // An install, a conversion or freed space changes what the games take.
+        StorageChanged();
         if (checkResult_) {
             if (outcome->succeeded && *checkResult_) {
                 filesCheck_ = std::move(**checkResult_);
@@ -584,6 +591,7 @@ void LauncherApp::ApplyScan(ScanResult result) {
     std::optional<std::pair<std::string, std::filesystem::path>> previous;
     if (const auto* game = SelectedGame()) previous.emplace(game->metadata.titleId, HomeFor(*game));
     result_ = std::move(result);
+    StorageChanged();  // measured with the games and places of before
     if (previous && SelectedGame() == nullptr) {
         const GameEntry* same = nullptr;
         for (const auto& game : result_.games) {
@@ -720,7 +728,7 @@ std::string LauncherApp::InstallBlocker(const GameEntry& game) const {
 
 std::string LauncherApp::PlayBlocker(const GameEntry& game) const {
     if (session_) return IsRunning(game) ? T("Already running") : T("Another game is running");
-    if (JobOn(game)) return T("Being installed");
+    if (JobOn(game)) return storageFreeing_ ? T("Space is being freed") : T("Being installed");
     if (InstallFor(game) == nullptr) return T("Install it first");
     return {};
 }
@@ -825,11 +833,11 @@ void LauncherApp::StartGame(const GameEntry& game) {
         }
         std::optional<TitleEntry> title;
         if (const auto* entry = TitleFor(game.metadata.titleId)) title = *entry;
-        runStarter_.Start([game, layout = layout_, profile, title, gameSettings, everyGame = settings_.launch, thisTime = std::exchange(playArguments_, std::nullopt)] {
+        runStarter_.Start([game, layout = layout_, profile, title, gameSettings, everyGame = settings_.launch, pc = settings_.pc, thisTime = std::exchange(playArguments_, std::nullopt)] {
             RunStart start;
             try {
                 PutSavesBack(game.home, game.metadata.titleId);
-                start.plan = PrepareRun(game, layout, profile, title ? &*title : nullptr, gameSettings);
+                start.plan = PrepareRun(game, layout, profile, title ? &*title : nullptr, gameSettings, pc);
                 AddLaunchOptions(*start.plan, everyGame, gameSettings.launch, thisTime ? &*thisTime : nullptr);
             } catch (const std::exception& failure) {
                 start.error = failure.what();
@@ -851,6 +859,7 @@ void LauncherApp::StartGame(const GameEntry& game) {
 }
 
 void LauncherApp::LaunchGame(RunStart start) {
+    StorageChanged();  // the saves have moved beside the exe
     if (!start.plan) {
         message_ = Message{Red, T("Can't start ") + session_->Name(), start.error};
         session_.reset();
@@ -900,6 +909,7 @@ void LauncherApp::FinishSession(const RunPlan& plan) {
 
 void LauncherApp::SessionFinished(RunEnd end) {
     finishing_ = false;
+    StorageChanged();  // the saves are back, and the run left a log
     const auto session = std::move(session_);
     if (!end.error.empty()) {
         message_ = Message{Red, T("Saves of ") + session->Name() + T(" are still beside its exe"), end.error + T(". The launcher tries again when you press Play, and at its next start.")};
@@ -2875,6 +2885,15 @@ void LauncherApp::CopyLink(const GameEntry& game, LaunchRequest::Kind kind) {
     message_ = Message{Green, T("Link copied"), link + T(" (paste it in a shortcut, Steam, a browser...)")};
 }
 
+void LauncherApp::MakeShortcut(const GameEntry& game, ShortcutPlace place) {
+    try {
+        const auto file = CreateGameShortcut(place, game.metadata.titleId, game.metadata.name, game.icon, layout_.library / "shortcuts");
+        message_ = Message{Green, T("Shortcut created"), ToUtf8(file)};
+    } catch (const std::exception& failure) {
+        message_ = Message{Red, T("Can't create the shortcut"), ReadableText(failure.what())};
+    }
+}
+
 void LauncherApp::CheckAnyPS5Update() {
     // The releases of where the AnyPS5 in use came from (the official one for a local build or none).
     if (anyps5Releases_.Running()) return;
@@ -3148,6 +3167,15 @@ std::string LauncherApp::UrlEncode(std::string_view text) {
     return out;
 }
 
+// The settings for a report others read: a microphone's name can hold its owner's.
+static std::vector<std::pair<std::string, std::string>> ReportedSettings(const PcSettings& pc, const GameSettings& settings) {
+    auto env = RunSettingsEnvironment(pc, settings);
+    for (auto& [name, value] : env) {
+        if (name == "ANYPS5_AUDIO_IN_DEVICE") value = "(set)";
+    }
+    return env;
+}
+
 void LauncherApp::OpenIssue(const GameEntry& game) {
     const auto& serial = game.metadata.titleId;
     const auto found = diagnoses_.find(serial);
@@ -3159,7 +3187,7 @@ void LauncherApp::OpenIssue(const GameEntry& game) {
     body += "**AnyPS5**: " + VersionLabelFor(serial) + (StateFor(serial).version.empty() ? std::string() : " (relinker " + StateFor(serial).version + ")") + "\n";
     body += "**System**: " + SystemDescription() + "\n";
     const auto gameSettings = LoadGameSettings(layout_.GameSettingsFile(serial));
-    const auto env = GameSettingsEnvironment(gameSettings);
+    const auto env = ReportedSettings(settings_.pc, gameSettings);
     if (!env.empty()) {
         body += "**Settings**:";
         for (const auto& [name, value] : env) body += " `" + name + "=" + value + "`";
@@ -3234,7 +3262,7 @@ void LauncherApp::MakeReport(const GameEntry& game) {
     text += "Profile language: " + LanguageLabel(profileSettings_.language) + "\n";
     const auto settings = LoadGameSettings(layout_.GameSettingsFile(serial));
     text += "Game settings:";
-    const auto env = GameSettingsEnvironment(settings);
+    const auto env = ReportedSettings(settings_.pc, settings);
     if (env.empty()) text += " AnyPS5's defaults";
     for (const auto& [name, value] : env) text += " " + name + "=" + value;
     text += "\n";
@@ -3775,7 +3803,7 @@ void LauncherApp::DrawStatus(const GameEntry& game) {
     if (IsRunning(game)) {
         ImGui::TextColored(Green, "%s", T("Running"));
     } else if (JobOn(game)) {
-        ImGui::TextColored(Amber, "%s", T("Installing..."));
+        ImGui::TextColored(Amber, "%s", storageFreeing_ ? T("Working...") : T("Installing..."));
     } else if (const auto* manifest = InstallFor(game)) {
         const auto reason = ReinstallReason(game, *manifest, StateFor(serial).version);
         if (reason.empty()) ImGui::TextColored(Green, T("Installed %s"), manifest->installedAt.substr(0, 10).c_str());
@@ -3926,6 +3954,18 @@ void LauncherApp::DrawMenuGlyph(ImDrawList* draw, MenuGlyph glyph, ImVec2 c, flo
     case MenuGlyph::Pad: DrawDetailGlyph(draw, DetailGlyph::Pad, c, u, ink); break;
     case MenuGlyph::Sliders: DrawDetailGlyph(draw, DetailGlyph::Sliders, c, u, ink); break;
     case MenuGlyph::Picture: DrawDetailGlyph(draw, DetailGlyph::Picture, c, u, ink); break;
+    case MenuGlyph::Shortcut:
+        // An arrow leaving a box, as on a shortcut's icon.
+        draw->PathLineTo(ImVec2(c.x + u * 0.1f, c.y - u * 0.75f));
+        draw->PathLineTo(ImVec2(c.x - u * 0.8f, c.y - u * 0.75f));
+        draw->PathLineTo(ImVec2(c.x - u * 0.8f, c.y + u * 0.8f));
+        draw->PathLineTo(ImVec2(c.x + u * 0.75f, c.y + u * 0.8f));
+        draw->PathLineTo(ImVec2(c.x + u * 0.75f, c.y - u * 0.05f));
+        draw->PathStroke(ink, 0, line);
+        draw->AddLine(ImVec2(c.x - u * 0.15f, c.y + u * 0.15f), ImVec2(c.x + u * 0.85f, c.y - u * 0.85f), ink, line);
+        draw->AddLine(ImVec2(c.x + u * 0.4f, c.y - u * 0.85f), ImVec2(c.x + u * 0.85f, c.y - u * 0.85f), ink, line);
+        draw->AddLine(ImVec2(c.x + u * 0.85f, c.y - u * 0.85f), ImVec2(c.x + u * 0.85f, c.y - u * 0.4f), ink, line);
+        break;
     case MenuGlyph::Link:
         // Two links of a chain, on a slant.
         for (const float side : {-1.0f, 1.0f}) {
@@ -4169,6 +4209,16 @@ void LauncherApp::DrawActionItems(const GameEntry& game) {
                        T("Zips the saves and trophies of profile ") + layout_.profile + T(" into ") + ToUtf8(SaveBackupFolder(layout_, serial)))) {
             StartBackUpSaves(serial);
         }
+    }
+    if (BeginMenuGroup(T("Create shortcut"), MenuGlyph::Shortcut)) {
+        const char* tip = T("Starts the game through the launcher, so its saves and play time work as usual");
+        if (MenuRow(T("On the desktop"), MenuGlyph::Shortcut, "", tip)) MakeShortcut(game, ShortcutPlace::Desktop);
+#ifdef _WIN32
+        if (MenuRow(T("In the Start menu"), MenuGlyph::Shortcut, "", tip)) MakeShortcut(game, ShortcutPlace::Menu);
+#else
+        if (MenuRow(T("In the applications menu"), MenuGlyph::Shortcut, "", tip)) MakeShortcut(game, ShortcutPlace::Menu);
+#endif
+        EndMenuGroup();
     }
     if (MenuRow(T("Open last log"), MenuGlyph::Log, PathExists(layout_.Logs(serial)) ? "" : T("No logs yet"), ToUtf8(layout_.Logs(serial)))) OpenLatestLog(serial);
     if (MenuRow(T("Make a report"), MenuGlyph::Report, PathExists(layout_.Logs(serial)) ? "" : T("Run the game once first"),

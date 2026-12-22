@@ -316,6 +316,8 @@ nlohmann::json EntryJson(const GameEntry& entry) {
 GameEntry EntryFromJson(const nlohmann::json& json) {
     GameEntry entry;
     entry.metadata.titleId = json.at("titleId").get<std::string>();
+    // Folders are named after it, so it's checked as it is when read from the dump.
+    if (!entry.metadata.titleId.empty() && !IsTitleId(entry.metadata.titleId)) throw std::runtime_error("not a title ID");
     entry.metadata.name = json.at("name").get<std::string>();
     entry.metadata.contentVersion = json.at("contentVersion").get<std::string>();
     entry.metadata.contentId = json.at("contentId").get<std::string>();

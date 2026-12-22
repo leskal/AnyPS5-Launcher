@@ -126,7 +126,7 @@ msgstr ""
 msgid "Every game uses AnyPS5's built-in keys again (games with their own controls keep them)"
 msgstr ""
 
-#: src/app/ControlsView.cpp src/app/GameOverlayView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/SettingsView.cpp src/app/VersionsView.cpp
+#: src/app/ControlsView.cpp src/app/GameOverlayView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/SettingsView.cpp src/app/StorageView.cpp src/app/VersionsView.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -363,6 +363,39 @@ msgid "The display's"
 msgstr ""
 
 #: src/app/GameSettingsView.cpp
+msgid "Picture shape"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Stretch fills an ultrawide screen, or any window, without black bars; things look wider."
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "The game's own"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Stretch"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp src/app/SettingsView.cpp
+msgid "Graphics card"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
+msgid "Which card this game runs on."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "As every game ({0})"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp src/app/SettingsView.cpp
+msgid "Automatic"
+msgstr ""
+
+#: src/app/GameSettingsView.cpp
 msgid "Vertical sync"
 msgstr ""
 
@@ -519,7 +552,7 @@ msgstr ""
 msgid "Profile's"
 msgstr ""
 
-#: src/app/GameSettingsView.cpp
+#: src/app/GameSettingsView.cpp src/app/StorageView.cpp
 msgid "Shader cache"
 msgstr ""
 
@@ -812,6 +845,10 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Another game is running"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Space is being freed"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1695,7 +1732,7 @@ msgid ""
 "Double-click to play, right-click for all actions"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/StorageView.cpp
 msgid "No games yet."
 msgstr ""
 
@@ -1909,6 +1946,14 @@ msgid " (paste it in a shortcut, Steam, a browser...)"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "Shortcut created"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Can't create the shortcut"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Can't update the launcher"
 msgstr ""
 
@@ -2113,7 +2158,7 @@ msgstr ""
 msgid "What's new"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/StorageView.cpp
 msgid "Files"
 msgstr ""
 
@@ -2362,6 +2407,26 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid " into "
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Create shortcut"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Starts the game through the launcher, so its saves and play time work as usual"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "On the desktop"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "In the Start menu"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "In the applications menu"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2671,7 +2736,7 @@ msgstr ""
 msgid "Its saves, trophies, controls and screenshots are deleted for good."
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/ScreenshotsView.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
+#: src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/ScreenshotsView.cpp src/app/StorageView.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
 msgid "Delete"
 msgstr ""
 
@@ -2773,6 +2838,14 @@ msgstr ""
 
 #: src/app/LauncherApp.hpp
 msgid "What the launcher does while a game runs, and what every game starts with."
+msgstr ""
+
+#: src/app/LauncherApp.hpp
+msgid "Storage"
+msgstr ""
+
+#: src/app/LauncherApp.hpp
+msgid "What each game takes on disk, and what can be freed. Freeing happens at once, without Save."
 msgstr ""
 
 #: src/app/LauncherApp.hpp
@@ -3439,6 +3512,10 @@ msgid "The PS or Guide button (or Share and Options together) opens a bar over t
 msgstr ""
 
 #: src/app/SettingsView.cpp
+msgid "This PC"
+msgstr ""
+
+#: src/app/SettingsView.cpp
 msgid "Arguments for every game"
 msgstr ""
 
@@ -3535,6 +3612,79 @@ msgstr ""
 
 #: src/app/SettingsView.cpp
 msgid "Could not save: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SettingsView.cpp
+msgid "{0} (not found now)"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Looking..."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "The card games run on. A game can use another one in its Game settings."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Microphone"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "What games hear."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "The system's default"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Show which pad is which player"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "A short vibration: one for player 1, two for player 2, up to four."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "When a pad connects"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "When it connects and every 30 seconds"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Date and time"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "How games write dates and the clock."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Like the system"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Day/month/year"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Month/day/year"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Year/month/day"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "24-hour"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "12-hour"
 msgstr ""
 
 #: src/app/SettingsView.cpp src/app/SetupView.cpp
@@ -3829,6 +3979,139 @@ msgstr ""
 msgid "Continue"
 msgstr ""
 
+#: src/app/Shortcuts.cpp
+msgid "Windows didn't say where that folder is (error "
+msgstr ""
+
+#: src/app/Shortcuts.cpp
+msgid "there is no desktop folder"
+msgstr ""
+
+#: src/app/Shortcuts.cpp
+msgid "there is no home folder"
+msgstr ""
+
+#: src/app/Shortcuts.cpp
+msgid "this game has no title ID"
+msgstr ""
+
+#: src/app/Shortcuts.cpp
+msgid "the launcher's own path is too long"
+msgstr ""
+
+#: src/app/Shortcuts.cpp
+msgid " is already there and isn't this game's shortcut"
+msgstr ""
+
+#: src/app/Shortcuts.cpp
+msgid "Windows couldn't write "
+msgstr ""
+
+#: src/app/Shortcuts.cpp
+msgid " (error "
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Game files"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Originals"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Logs"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Saves and data"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Not everything could be deleted: "
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Deleting..."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Measuring..."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} used"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} free"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} free on {1}"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Free up..."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Shaders"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Logs, saves"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Total"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Game"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} (not in the library)"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "Free up space of {0}"
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "The game and its saves stay. What you tick is deleted for good."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "AnyPS5 builds it again; the next start is slower."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "The log viewer and Make a report have nothing to show until the next run."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "The SELF files from before Convert SELF to ELF. Without them Restore original SELF files can't work."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "There is no other copy of these in the launcher."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Free up space: "
+msgstr ""
+
+#: src/app/StorageView.cpp src/app/TvModeView.cpp
+msgid "Done"
+msgstr ""
+
 #, c-format
 #: src/app/TrophiesView.cpp
 msgid "%s: %s earned"
@@ -3913,10 +4196,6 @@ msgstr ""
 
 #: src/app/TvModeView.cpp
 msgid "Space"
-msgstr ""
-
-#: src/app/TvModeView.cpp
-msgid "Done"
 msgstr ""
 
 #: src/app/TvModeView.cpp

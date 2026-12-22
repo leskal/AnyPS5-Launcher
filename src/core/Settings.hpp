@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/GameSettings.hpp"
 #include "core/LaunchOptions.hpp"
 
 namespace launcher {
@@ -68,6 +69,7 @@ struct Settings {
     bool tvMode = false;           // full screen, larger, for a controller (the Home row with tabs); kept for the next start
     bool checkUpdates = true;      // look for a newer launcher at start
     bool logViewer = true;         // logs open in the launcher's own viewer; false: in the app that opens .log files
+    PcSettings pc;                 // the graphics card, microphone, pads and clock every game gets
     LaunchOptions launch;          // arguments and variables every game starts with; a game's own come after them
     std::optional<SavedWindow> window;  // where the window was when it last closed
     std::string lastBackupFile;          // the last zip "Back up" made, and when

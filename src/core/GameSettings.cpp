@@ -96,6 +96,8 @@ GameSettings LoadGameSettings(const std::filesystem::path& file) {
     keep(settings.upscale, "upscale", OneOf(value("upscale"), {"fsr"}));
     keep(settings.fsrSharpness, "fsrSharpness", ValidSharpness(value("fsrSharpness")));
     keep(settings.outputResolution, "outputResolution", ValidResolution(value("outputResolution")));
+    keep(settings.aspect, "aspect", OneOf(value("aspect"), {"stretch"}));
+    keep(settings.graphicsCard, "graphicsCard", true);
     keep(settings.overlay, "overlay", OneOf(value("overlay"), {"1", "2"}));
     keep(settings.overlayPosition, "overlayPosition", OneOf(value("overlayPosition"), {"tr", "bl", "br"}));
     keep(settings.language, "language", ValidLanguage(value("language")));
@@ -117,6 +119,8 @@ void SaveGameSettings(const std::filesystem::path& file, const GameSettings& set
                                      {"upscale", settings.upscale},
                                      {"fsrSharpness", settings.fsrSharpness},
                                      {"outputResolution", settings.outputResolution},
+                                     {"aspect", settings.aspect},
+                                     {"graphicsCard", settings.graphicsCard},
                                      {"overlay", settings.overlay},
                                      {"overlayPosition", settings.overlayPosition},
                                      {"language", settings.language},
@@ -143,6 +147,8 @@ std::vector<std::pair<std::string, std::string>> GameSettingsEnvironment(const G
     put("ANYPS5_UPSCALE", settings.upscale);
     if (settings.upscale == "fsr") put("ANYPS5_FSR_SHARPNESS", settings.fsrSharpness);
     put("APS5_OUTPUT_RESOLUTION", settings.outputResolution);
+    put("ANYPS5_ASPECT", settings.aspect);
+    if (settings.graphicsCard != AutomaticCard) put("ANYPS5_GPU", settings.graphicsCard);
     put("ANYPS5_OVERLAY", settings.overlay);
     if (!settings.overlay.empty()) put("ANYPS5_OVERLAY_POS", settings.overlayPosition);
     if (settings.language != "launcher") put("ANYPS5_LANGUAGE", settings.language);  // resolved by the launcher
@@ -150,6 +156,20 @@ std::vector<std::pair<std::string, std::string>> GameSettingsEnvironment(const G
     if (settings.muteOnFocusLoss) env.emplace_back("ANYPS5_MUTE_ON_FOCUS_LOSS", "1");
     if (settings.rumble != "100") put("ANYPS5_RUMBLE", settings.rumble);
     if (!settings.shaderCache) env.emplace_back("ANYPS5_NO_SHADER_CACHE", "1");
+    return env;
+}
+
+std::vector<std::pair<std::string, std::string>> RunSettingsEnvironment(const PcSettings& pc, const GameSettings& settings) {
+    std::vector<std::pair<std::string, std::string>> env;
+    const auto put = [&](const char* name, const std::string& value) {
+        if (!value.empty()) env.emplace_back(name, value);
+    };
+    if (settings.graphicsCard.empty()) put("ANYPS5_GPU", pc.graphicsCard);
+    put("ANYPS5_AUDIO_IN_DEVICE", pc.microphone);
+    put("ANYPS5_PAD_IDENTIFY", pc.padIdentify);
+    put("ANYPS5_DATE_FORMAT", pc.dateFormat);
+    put("ANYPS5_TIME_FORMAT", pc.timeFormat);
+    for (auto& entry : GameSettingsEnvironment(settings)) env.push_back(std::move(entry));
     return env;
 }
 

@@ -139,6 +139,10 @@ msgstr "Εκτελείται ήδη"
 msgid "Another game is running"
 msgstr "Εκτελείται άλλο παιχνίδι"
 
+#: src/app/LauncherApp.cpp
+msgid "Space is being freed"
+msgstr "Γίνεται ελευθέρωση χώρου"
+
 #: src/app/Main.cpp
 msgid "Being installed"
 msgstr "Εγκαθίσταται"
@@ -1022,6 +1026,135 @@ msgstr "Ξεκινήστε"
 msgid "Continue"
 msgstr "Συνέχεια"
 
+#: src/app/Shortcuts.cpp
+msgid "Windows didn't say where that folder is (error "
+msgstr "Τα Windows δεν έδωσαν τη θέση αυτού του φακέλου (σφάλμα "
+
+#: src/app/Shortcuts.cpp
+msgid "there is no desktop folder"
+msgstr "δεν υπάρχει φάκελος επιφάνειας εργασίας"
+
+#: src/app/Shortcuts.cpp
+msgid "there is no home folder"
+msgstr "δεν υπάρχει προσωπικός φάκελος"
+
+#: src/app/Shortcuts.cpp
+msgid "this game has no title ID"
+msgstr "αυτό το παιχνίδι δεν έχει title ID"
+
+#: src/app/Shortcuts.cpp
+msgid " is already there and isn't this game's shortcut"
+msgstr " υπάρχει ήδη και δεν είναι συντόμευση αυτού του παιχνιδιού"
+
+#: src/app/Shortcuts.cpp
+msgid "the launcher's own path is too long"
+msgstr "η διαδρομή του ίδιου του launcher είναι πολύ μεγάλη"
+
+#: src/app/Shortcuts.cpp
+msgid "Windows couldn't write "
+msgstr "Τα Windows δεν μπόρεσαν να γράψουν το "
+
+#: src/app/Shortcuts.cpp
+msgid " (error "
+msgstr " (σφάλμα "
+
+#: src/app/StorageView.cpp
+msgid "Game files"
+msgstr "Αρχεία παιχνιδιού"
+
+#: src/app/StorageView.cpp
+msgid "Originals"
+msgstr "Αρχικά"
+
+#: src/app/StorageView.cpp
+msgid "Logs"
+msgstr "Αρχεία καταγραφής"
+
+#: src/app/StorageView.cpp
+msgid "Saves and data"
+msgstr "Αποθηκεύσεις και δεδομένα"
+
+#: src/app/StorageView.cpp
+msgid "Not everything could be deleted: "
+msgstr "Δεν ήταν δυνατή η διαγραφή όλων: "
+
+#: src/app/StorageView.cpp
+msgid "Deleting..."
+msgstr "Διαγραφή..."
+
+#: src/app/StorageView.cpp
+msgid "Measuring..."
+msgstr "Μέτρηση..."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} used"
+msgstr "{0} σε χρήση"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} free"
+msgstr "{0} ελεύθερα"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} free on {1}"
+msgstr "{0} ελεύθερα στο {1}"
+
+#: src/app/StorageView.cpp
+msgid "Free up..."
+msgstr "Ελευθέρωση..."
+
+#: src/app/StorageView.cpp
+msgid "Shaders"
+msgstr "Shaders"
+
+#: src/app/StorageView.cpp
+msgid "Logs, saves"
+msgstr "Logs, αποθηκεύσεις"
+
+#: src/app/StorageView.cpp
+msgid "Game"
+msgstr "Παιχνίδι"
+
+#: src/app/StorageView.cpp
+msgid "Total"
+msgstr "Σύνολο"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "{0} (not in the library)"
+msgstr "{0} (εκτός βιβλιοθήκης)"
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/StorageView.cpp
+msgid "Free up space of {0}"
+msgstr "Ελευθέρωση χώρου: {0}"
+
+#: src/app/StorageView.cpp
+msgid "The game and its saves stay. What you tick is deleted for good."
+msgstr "Το παιχνίδι και οι αποθηκεύσεις του μένουν. Ό,τι επιλέξετε διαγράφεται οριστικά."
+
+#: src/app/StorageView.cpp
+msgid "AnyPS5 builds it again; the next start is slower."
+msgstr "Το AnyPS5 τη φτιάχνει ξανά· η επόμενη εκκίνηση είναι πιο αργή."
+
+#: src/app/StorageView.cpp
+msgid "The log viewer and Make a report have nothing to show until the next run."
+msgstr "Η προβολή αρχείων καταγραφής και η «Δημιουργία αναφοράς» δεν έχουν τι να δείξουν μέχρι την επόμενη εκτέλεση."
+
+#: src/app/StorageView.cpp
+msgid "The SELF files from before Convert SELF to ELF. Without them Restore original SELF files can't work."
+msgstr "Τα αρχεία SELF πριν από τη μετατροπή SELF σε ELF. Χωρίς αυτά η επαναφορά των αρχικών αρχείων SELF δεν λειτουργεί."
+
+#: src/app/StorageView.cpp
+msgid "There is no other copy of these in the launcher."
+msgstr "Δεν υπάρχει άλλο αντίγραφό τους στον launcher."
+
+#: src/app/StorageView.cpp
+msgid "Free up space: "
+msgstr "Ελευθέρωση χώρου: "
+
 #: src/app/Main.cpp
 msgid "No games found. Choose the games folder in Settings."
 msgstr "Δεν βρέθηκαν παιχνίδια. Επιλέξτε τον φάκελο παιχνιδιών στις Ρυθμίσεις."
@@ -1117,6 +1250,14 @@ msgstr "Ο σύνδεσμος αντιγράφηκε"
 #: src/app/Main.cpp
 msgid " (paste it in a shortcut, Steam, a browser...)"
 msgstr " (επικολλήστε τον σε συντόμευση, στο Steam, σε browser...)"
+
+#: src/app/LauncherApp.cpp
+msgid "Shortcut created"
+msgstr "Η συντόμευση δημιουργήθηκε"
+
+#: src/app/LauncherApp.cpp
+msgid "Can't create the shortcut"
+msgstr "Δεν είναι δυνατή η δημιουργία της συντόμευσης"
 
 #: src/app/Main.cpp
 msgid "Can't update the launcher"
@@ -1317,6 +1458,39 @@ msgstr "Κάποια παιχνίδια διαλέγουν από αυτή το 
 #: src/app/Main.cpp
 msgid "The display's"
 msgstr "Της οθόνης"
+
+#: src/app/GameSettingsView.cpp
+msgid "Picture shape"
+msgstr "Σχήμα εικόνας"
+
+#: src/app/GameSettingsView.cpp
+msgid "Stretch fills an ultrawide screen, or any window, without black bars; things look wider."
+msgstr "Το τέντωμα γεμίζει μια πολύ πλατιά οθόνη, ή κάθε παράθυρο, χωρίς μαύρες μπάρες· όλα φαίνονται πιο φαρδιά."
+
+#: src/app/GameSettingsView.cpp
+msgid "The game's own"
+msgstr "Του παιχνιδιού"
+
+#: src/app/GameSettingsView.cpp
+msgid "Stretch"
+msgstr "Τέντωμα"
+
+#: src/app/GameSettingsView.cpp src/app/SettingsView.cpp
+msgid "Graphics card"
+msgstr "Κάρτα γραφικών"
+
+#: src/app/GameSettingsView.cpp
+msgid "Which card this game runs on."
+msgstr "Σε ποια κάρτα τρέχει αυτό το παιχνίδι."
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/GameSettingsView.cpp
+msgid "As every game ({0})"
+msgstr "Όπως όλα τα παιχνίδια ({0})"
+
+#: src/app/GameSettingsView.cpp src/app/SettingsView.cpp
+msgid "Automatic"
+msgstr "Αυτόματα"
 
 #: src/app/Main.cpp
 msgid "Vertical sync"
@@ -2080,6 +2254,26 @@ msgstr "Συμπιέζει τις αποθηκεύσεις και τα τρόπ�
 msgid " into "
 msgstr " στο "
 
+#: src/app/LauncherApp.cpp
+msgid "Create shortcut"
+msgstr "Δημιουργία συντόμευσης"
+
+#: src/app/LauncherApp.cpp
+msgid "Starts the game through the launcher, so its saves and play time work as usual"
+msgstr "Ξεκινά το παιχνίδι μέσω του launcher, ώστε οι αποθηκεύσεις και ο χρόνος παιχνιδιού να λειτουργούν όπως πάντα"
+
+#: src/app/LauncherApp.cpp
+msgid "On the desktop"
+msgstr "Στην επιφάνεια εργασίας"
+
+#: src/app/LauncherApp.cpp
+msgid "In the Start menu"
+msgstr "Στο μενού Έναρξη"
+
+#: src/app/LauncherApp.cpp
+msgid "In the applications menu"
+msgstr "Στο μενού εφαρμογών"
+
 #: src/app/Main.cpp
 msgid "Open last log"
 msgstr "Άνοιγμα τελευταίου log"
@@ -2717,6 +2911,14 @@ msgstr "Στο παιχνίδι"
 msgid "What the launcher does while a game runs, and what every game starts with."
 msgstr "Τι κάνει ο launcher όσο τρέχει ένα παιχνίδι, και με τι ξεκινά κάθε παιχνίδι."
 
+#: src/app/LauncherApp.hpp
+msgid "Storage"
+msgstr "Αποθηκευτικός χώρος"
+
+#: src/app/LauncherApp.hpp
+msgid "What each game takes on disk, and what can be freed. Freeing happens at once, without Save."
+msgstr "Πόσο χώρο πιάνει κάθε παιχνίδι στον δίσκο και τι μπορεί να ελευθερωθεί. Η ελευθέρωση γίνεται αμέσως, χωρίς Αποθήκευση."
+
 #: src/app/Main.cpp
 msgid "About"
 msgstr "Σχετικά"
@@ -3056,6 +3258,79 @@ msgstr ")· επιλέξτε άλλη θέση"
 #: src/app/Main.cpp
 msgid "Could not save: "
 msgstr "Δεν ήταν δυνατή η αποθήκευση: "
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/SettingsView.cpp
+msgid "{0} (not found now)"
+msgstr "{0} (δεν βρέθηκε τώρα)"
+
+#: src/app/SettingsView.cpp
+msgid "Looking..."
+msgstr "Αναζήτηση..."
+
+#: src/app/SettingsView.cpp
+msgid "The card games run on. A game can use another one in its Game settings."
+msgstr "Η κάρτα στην οποία τρέχουν τα παιχνίδια. Ένα παιχνίδι μπορεί να χρησιμοποιεί άλλη από τις Ρυθμίσεις παιχνιδιού του."
+
+#: src/app/SettingsView.cpp
+msgid "Microphone"
+msgstr "Μικρόφωνο"
+
+#: src/app/SettingsView.cpp
+msgid "What games hear."
+msgstr "Τι ακούνε τα παιχνίδια."
+
+#: src/app/SettingsView.cpp
+msgid "The system's default"
+msgstr "Το προεπιλεγμένο του συστήματος"
+
+#: src/app/SettingsView.cpp
+msgid "Show which pad is which player"
+msgstr "Ένδειξη παίκτη σε κάθε χειριστήριο"
+
+#: src/app/SettingsView.cpp
+msgid "A short vibration: one for player 1, two for player 2, up to four."
+msgstr "Μια σύντομη δόνηση: μία για τον παίκτη 1, δύο για τον παίκτη 2, έως τέσσερις."
+
+#: src/app/SettingsView.cpp
+msgid "When a pad connects"
+msgstr "Όταν συνδέεται χειριστήριο"
+
+#: src/app/SettingsView.cpp
+msgid "When it connects and every 30 seconds"
+msgstr "Όταν συνδέεται και κάθε 30 δευτερόλεπτα"
+
+#: src/app/SettingsView.cpp
+msgid "Date and time"
+msgstr "Ημερομηνία και ώρα"
+
+#: src/app/SettingsView.cpp
+msgid "How games write dates and the clock."
+msgstr "Πώς γράφουν τα παιχνίδια τις ημερομηνίες και την ώρα."
+
+#: src/app/SettingsView.cpp
+msgid "Like the system"
+msgstr "Όπως το σύστημα"
+
+#: src/app/SettingsView.cpp
+msgid "Day/month/year"
+msgstr "Ημέρα/μήνας/έτος"
+
+#: src/app/SettingsView.cpp
+msgid "Month/day/year"
+msgstr "Μήνας/ημέρα/έτος"
+
+#: src/app/SettingsView.cpp
+msgid "Year/month/day"
+msgstr "Έτος/μήνας/ημέρα"
+
+#: src/app/SettingsView.cpp
+msgid "24-hour"
+msgstr "24ωρη"
+
+#: src/app/SettingsView.cpp
+msgid "12-hour"
+msgstr "12ωρη"
 
 #, c-format
 #: src/app/Main.cpp
@@ -4189,6 +4464,10 @@ msgstr "Το κουμπί PS ή Guide (ή Share και Options μαζί, ή Shif
 #: src/app/SettingsView.cpp
 msgid "The PS or Guide button (or Share and Options together) opens a bar over the game: trophies, a screenshot, controllers, play time and Quit game."
 msgstr "Το κουμπί PS ή Guide (ή Share και Options μαζί) ανοίγει μια μπάρα πάνω από το παιχνίδι: τρόπαια, στιγμιότυπο, χειριστήρια, χρόνο παιχνιδιού και Έξοδο από το παιχνίδι."
+
+#: src/app/SettingsView.cpp
+msgid "This PC"
+msgstr "Αυτός ο υπολογιστής"
 
 #: src/app/GameOverlayView.cpp
 msgid "None in this game"

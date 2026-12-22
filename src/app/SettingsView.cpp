@@ -185,6 +185,9 @@ void LauncherApp::OpenSettings() {
     draft_ = settings_;
     draftProfile_ = profileSettings_;
     savedGames_.reset();  // counted again: a run may have saved
+    StorageChanged();
+    storageError_.clear();
+    RefreshDevices();
     saveError_.clear();
     openSettings_ = true;
 }
@@ -260,6 +263,11 @@ void LauncherApp::DrawPageGlyph(ImDrawList* draw, SettingsPage page, ImVec2 c, f
         draw->AddRectFilled(ImVec2(c.x - r * 0.6f, c.y - r * 0.8f), ImVec2(c.x + r * 0.6f, c.y + r * 0.05f), ink, r * 0.5f, ImDrawFlags_RoundCornersBottom);
         draw->AddLine(ImVec2(c.x, c.y), ImVec2(c.x, c.y + r * 0.55f), ink, line);
         draw->AddLine(ImVec2(c.x - r * 0.45f, c.y + r * 0.7f), ImVec2(c.x + r * 0.45f, c.y + r * 0.7f), ink, line * 1.3f);
+        break;
+    case SettingsPage::Storage:  // a drive: a box with a light
+        draw->AddRect(ImVec2(c.x - r, c.y - r * 0.6f), ImVec2(c.x + r, c.y + r * 0.6f), ink, r * 0.25f, 0, line);
+        draw->AddLine(ImVec2(c.x - r, c.y + r * 0.1f), ImVec2(c.x + r, c.y + r * 0.1f), ink, line);
+        draw->AddCircleFilled(ImVec2(c.x + r * 0.6f, c.y + r * 0.36f), r * 0.13f, ink);
         break;
     case SettingsPage::Launcher:  // an i in a circle
         draw->AddCircle(c, r, ink, 0, line);
@@ -741,6 +749,8 @@ void LauncherApp::DrawSettingsPage(float width) {
 #endif
         GroupLabel(T("Trophies"));
         DrawTrophyCardSettings();
+        GroupLabel(T("This PC"));
+        DrawPcSettings(width);
         GroupLabel(T("Launch options"));
         CardBlock("launch", [&](float inner) {
             ImGui::TextUnformatted(T("Arguments for every game"));
@@ -751,6 +761,9 @@ void LauncherApp::DrawSettingsPage(float width) {
             ImGui::TextColored(Dim, "%s", T("For AnyPS5 options the launcher has no setting for. A game's own variable with the same name wins."));
             LaunchVariablesField("every-variables", draft_.launch.variables, inner);
         });
+        break;
+    case SettingsPage::Storage:
+        DrawStorage();
         break;
     case SettingsPage::Launcher: {
         CardBlock("about", [&](float inner) {
@@ -900,6 +913,70 @@ void LauncherApp::DrawSettings() {
         if (!openVersions_ && !ImGui::IsPopupOpen("AnyPS5 versions")) versionsInSettings_ = false;
     }
     ImGui::EndPopup();
+}
+
+void LauncherApp::RefreshDevices() {
+    ++devicesAsked_;
+    cards_.reset();
+    microphones_.reset();
+}
+
+void LauncherApp::WantGraphicsCards() {
+    if (auto cards = cardsLoader_.Take(); cards && cards->first == devicesAsked_) cards_ = std::move(cards->second);
+    if (!cards_ && !cardsLoader_.Running()) cardsLoader_.Start([asked = devicesAsked_] { return std::pair(asked, GraphicsCards()); });
+}
+
+void LauncherApp::DeviceCombo(const char* id, std::string& value, const std::vector<std::string>& devices, const std::vector<std::pair<std::string, std::string>>& first,
+                              bool looking) {
+    std::string shown = value;
+    bool known = std::find(devices.begin(), devices.end(), value) != devices.end();
+    for (const auto& [stored, label] : first) {
+        if (value != stored) continue;
+        shown = label;
+        known = true;
+    }
+    if (!known && !looking) shown = Fmt(T("{0} (not found now)"), {value});
+    if (!ImGui::BeginCombo(id, shown.c_str())) return;
+    for (const auto& [stored, label] : first) {
+        ImGui::PushID(stored.c_str());
+        if (ImGui::Selectable(label.c_str(), value == stored)) value = stored;
+        ImGui::PopID();
+    }
+    for (const auto& device : devices) {
+        ImGui::PushID(device.c_str());
+        if (ImGui::Selectable(device.c_str(), value == device)) value = device;
+        ImGui::PopID();
+    }
+    if (looking) ImGui::TextColored(Dim, "%s", T("Looking..."));
+    ImGui::EndCombo();
+}
+
+void LauncherApp::DrawPcSettings(float width) {
+    WantGraphicsCards();
+    if (!microphones_) microphones_ = Microphones();
+    auto& pc = draft_.pc;
+    const float field = std::min(ImGui::GetFontSize() * 19.0f, width * 0.45f);
+    static const std::vector<std::string> none;
+    SettingRow("card", T("Graphics card"), T("The card games run on. A game can use another one in its Game settings."), field, [&] {
+        ImGui::SetNextItemWidth(field);
+        DeviceCombo("##card", pc.graphicsCard, cards_ ? *cards_ : none, {{"", T("Automatic")}}, !cards_);
+    });
+    SettingRow("microphone", T("Microphone"), T("What games hear."), field, [&] {
+        ImGui::SetNextItemWidth(field);
+        DeviceCombo("##microphone", pc.microphone, *microphones_, {{"", T("The system's default")}}, false);
+    });
+    SettingRow("identify", T("Show which pad is which player"), T("A short vibration: one for player 1, two for player 2, up to four."), field, [&] {
+        ImGui::SetNextItemWidth(field);
+        ChoiceCombo("##identify", pc.padIdentify, {{"", T("Off")}, {"connect", T("When a pad connects")}, {"always", T("When it connects and every 30 seconds")}});
+    });
+    SettingRow("clock", T("Date and time"), T("How games write dates and the clock."), field, [&] {
+        const float half = (field - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        ImGui::SetNextItemWidth(half);
+        ChoiceCombo("##date", pc.dateFormat, {{"auto", T("Like the system")}, {"1", T("Day/month/year")}, {"2", T("Month/day/year")}, {"0", T("Year/month/day")}});
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(half);
+        ChoiceCombo("##time", pc.timeFormat, {{"auto", T("Like the system")}, {"1", T("24-hour")}, {"0", T("12-hour")}});
+    });
 }
 
 // The trophy card rows: on Settings > Playing and in the first-time setup.

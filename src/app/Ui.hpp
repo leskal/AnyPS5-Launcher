@@ -323,7 +323,7 @@ enum class TopIcon { Rescan, Settings, Grid, Home, Package, Tv };
 enum class DetailGlyph { Trophy, Picture, Pad, Sliders, Save };
 
 // The icons of the game menu's rows.
-enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore, Check, None };
+enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Shortcut, Picture, Save, Log, Report, Clear, Install, Folder, Remove, Convert, Restore, Check, None };
 
 // A round icon button for the top bar, the icon drawn in code. Returns true when pressed.
 // surface: the colour under the button when it sits in a group (no circle of its own until hovered).

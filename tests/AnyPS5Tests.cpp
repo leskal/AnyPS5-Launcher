@@ -971,6 +971,32 @@ TEST(DevlogAndTemp0AreNotLeftBesideTheGame) {
     CHECK_EQ(ReadText(devlog / "app" / "other.log"), std::string("x"));
 }
 
+TEST(TheGamesOwnCardWinsOverTheTitleList) {
+    InstallFixture fixture;
+    fixture.WriteConvertedGame("PPSA00137");
+    FakeRelinker relinker;
+    fixture.Install(fixture.Scan(), relinker);
+    launcher::TitleEntry title;
+    title.env = {{"ANYPS5_GPU", "Card A"}};
+    const auto card = [&](const launcher::PcSettings& pc, const std::string& own) {
+        launcher::GameSettings settings;
+        settings.graphicsCard = own;
+        const auto plan = PrepareRun(fixture.Scan(), fixture.layout, {}, &title, settings, pc);
+        FinishRun(plan);
+        std::string found;
+        for (const auto& [name, value] : plan.environment) {
+            if (name == "ANYPS5_GPU") found += value + ";";
+        }
+        return found;
+    };
+    launcher::PcSettings pc;
+    CHECK_EQ(card(pc, ""), std::string("Card A;"));
+    pc.graphicsCard = "Card B";
+    CHECK_EQ(card(pc, ""), std::string("Card B;"));
+    CHECK_EQ(card(pc, "Card C"), std::string("Card C;"));
+    CHECK_EQ(card(pc, launcher::AutomaticCard), std::string());
+}
+
 TEST(OnlyTheLastRunLogsAreKept) {
     fixture::TempDir temp;
     const auto logs = temp.Path() / "logs";

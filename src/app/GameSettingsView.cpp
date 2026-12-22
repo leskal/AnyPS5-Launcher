@@ -40,6 +40,7 @@ void LauncherApp::OpenGameSettings(const GameEntry& game) {
     factsReady_ = false;
     RefreshGameFacts();
     gameSettingsError_.clear();
+    RefreshDevices();
     openGameSettings_ = true;
 }
 
@@ -96,6 +97,18 @@ void LauncherApp::DrawGameSettings() {
         SDL_free(ids);
         SettingRow(T("Resolution class the game sees"), T("Some games pick their render size from it. The window size never changes it."), [&] {
             ChoiceCombo("##resolution", g.outputResolution, {{"", T("The display's")}, {"1920x1080", "1080p"}, {"3840x2160", "2160p (4K)"}});
+        });
+        SettingRow(T("Picture shape"), T("Stretch fills an ultrawide screen, or any window, without black bars; things look wider."), [&] {
+            int stretch = g.aspect == "stretch" ? 1 : 0;
+            const char* labels[] = {T("The game's own"), T("Stretch")};
+            if (Segmented("aspect", labels, 2, stretch)) g.aspect = stretch == 1 ? "stretch" : "";
+        });
+        SettingRow(T("Graphics card"), T("Which card this game runs on."), [&] {
+            WantGraphicsCards();
+            const auto& every = settings_.pc.graphicsCard;
+            static const std::vector<std::string> none;
+            DeviceCombo("##card", g.graphicsCard, cards_ ? *cards_ : none,
+                        {{"", Fmt(T("As every game ({0})"), {every.empty() ? std::string(T("Automatic")) : every})}, {AutomaticCard, T("Automatic")}}, !cards_);
         });
         SettingRow(T("Vertical sync"), T("Off can tear; the two middle ones keep whole frames without waiting."), [&] {
             ChoiceCombo("##present", g.presentMode, {{"", T("On")}, {"fifo_latest_ready", T("Latest frame, no wait")}, {"mailbox", T("Mailbox, no wait")}, {"immediate", T("Off")}});
@@ -282,7 +295,9 @@ void LauncherApp::ExportGameSettings(const std::filesystem::path& file) {
         std::ifstream controls(layout_.GameInputConfig(settingsSerial_), std::ios::binary);
         const std::string controlsText{std::istreambuf_iterator<char>(controls), std::istreambuf_iterator<char>()};
         const auto settingsFile = layout_.library / "export.tmp.json";
-        SaveGameSettings(settingsFile, gameSettings_);
+        auto shared = gameSettings_;
+        shared.graphicsCard.clear();  // this PC's: the game wouldn't start where there's no such card
+        SaveGameSettings(settingsFile, shared);
         std::ifstream settingsStream(settingsFile, std::ios::binary);
         const auto settings = nlohmann::json::parse(std::string(std::istreambuf_iterator<char>(settingsStream), std::istreambuf_iterator<char>()));
         settingsStream.close();
@@ -308,7 +323,9 @@ void LauncherApp::ImportGameSettings(const std::filesystem::path& file) {
         if (document.contains("settings") && document["settings"].is_object()) {
             const auto temp = layout_.library / "import.tmp.json";
             WriteFileAtomically(temp, document["settings"].dump());
+            const auto card = gameSettings_.graphicsCard;
             gameSettings_ = LoadGameSettings(temp);
+            gameSettings_.graphicsCard = card;
             std::error_code error;
             std::filesystem::remove(temp, error);
         }

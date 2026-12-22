@@ -55,6 +55,8 @@ add_library(launcher_core STATIC
     src/core/SelfUpdate.cpp
     src/core/Scanner.cpp
     src/core/Session.cpp
+    src/core/Shortcut.cpp
+    src/core/Storage.cpp
     src/core/SelfUnwrap.cpp
     src/core/Settings.cpp
     src/core/Unwrap.cpp
@@ -83,7 +85,7 @@ target_include_directories(launcher_core PRIVATE ${LAUNCHER_GENERATED})
 target_link_libraries(launcher_core PUBLIC launcher_zarchive launcher_json PRIVATE launcher_atrac9 libzstd_static)
 target_include_directories(launcher_core PRIVATE ${LAUNCHER_3RDPARTY}/ZArchive/src)
 if(WIN32)
-    target_link_libraries(launcher_core PUBLIC shell32 winhttp advapi32)
+    target_link_libraries(launcher_core PUBLIC shell32 winhttp advapi32 ole32 uuid)
 endif()
 target_compile_options(launcher_core PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion>
@@ -106,12 +108,17 @@ if(LAUNCHER_BUILD_APP)
         src/app/VersionsView.cpp
         src/app/Fonts.cpp
         src/app/Platform.cpp
+        src/app/Shortcuts.cpp
+        src/app/Devices.cpp
+        src/app/StorageView.cpp
         src/app/FolderPicker.cpp
         src/app/IconCache.cpp
         src/app/HomeMusic.cpp
         src/app/Processes.cpp
     )
     target_link_libraries(anyps5-launcher PRIVATE launcher_core launcher_imgui launcher_stb)
+    # The Vulkan headers SDL brings along: Devices.cpp asks the driver for the cards' names.
+    set_source_files_properties(src/app/Devices.cpp PROPERTIES INCLUDE_DIRECTORIES ${LAUNCHER_3RDPARTY}/SDL/src/video/khronos)
     # The icon: assets/icon.png built in for the window (and Linux's menu), assets/icon.ico
     # as the Windows exe's own icon. assets/icon.svg is their source.
     add_custom_command(
@@ -174,6 +181,8 @@ if(LAUNCHER_BUILD_TESTS)
         tests/SaveSlotsTests.cpp
         tests/ScannerTests.cpp
         tests/SettingsTests.cpp
+        tests/ShortcutTests.cpp
+        tests/StorageTests.cpp
         tests/UnwrapTests.cpp
         tests/VersionsTests.cpp
     )

@@ -289,6 +289,18 @@ TEST(ABrokenCacheIsIgnored) {
     result = Scan(Cached(temp));
     CHECK_EQ(result.fromCache, std::size_t{0});
     CHECK_EQ(result.games.front().icon.size(), std::size_t{16});
+    // Neither is a title ID that isn't one taken from it: folders are named after it.
+    const auto index = temp.Path() / "cache" / launcher::ScanCacheIndex;
+    std::ifstream in(index, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    const auto at = text.find("\"titleId\":\"PPSA00027\"");
+    CHECK(at != std::string::npos);
+    text.replace(at, 21, "\"titleId\":\"../../evil\"");
+    fixture::WriteFolder(temp.Path() / "cache", {{launcher::ScanCacheIndex, fixture::Bytes(text)}});
+    result = Scan(Cached(temp));
+    CHECK_EQ(result.fromCache, std::size_t{0});
+    CHECK_EQ(result.games.front().metadata.titleId, std::string("PPSA00027"));
 }
 
 #ifndef _WIN32

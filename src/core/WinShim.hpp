@@ -63,6 +63,15 @@ void ShowWindowTitled(const wchar_t* title);
 // The running exe's full path.
 void ExePath(wchar_t* path, unsigned long capacity);
 
+// The user's desktop folder, or the Start menu's programs folder.
+unsigned long ShortcutFolder(bool startMenu, wchar_t* path, unsigned long capacity);
+
+// Writes a .lnk file that runs exe with these arguments, replacing one that is there.
+unsigned long WriteShortcut(const wchar_t* link, const wchar_t* exe, const wchar_t* arguments, const wchar_t* folder, const wchar_t* icon);
+
+// The program a .lnk file runs, and its arguments; capacity is that of each.
+unsigned long ReadShortcut(const wchar_t* link, wchar_t* exe, wchar_t* arguments, unsigned long capacity);
+
 // Opens a folder in Explorer.
 unsigned long OpenFolder(const wchar_t* path);
 

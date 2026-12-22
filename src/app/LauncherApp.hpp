@@ -33,11 +33,13 @@
 #include <nlohmann/json.hpp>
 
 #include "app/BackgroundJob.hpp"
+#include "app/Devices.hpp"
 #include "app/Fonts.hpp"
 #include "app/FolderPicker.hpp"
 #include "app/IconCache.hpp"
 #include "app/Platform.hpp"
 #include "app/Processes.hpp"
+#include "app/Shortcuts.hpp"
 #include "app/HomeMusic.hpp"
 #include "app/OverlayWindow.hpp"
 #include "app/TrophyToast.hpp"
@@ -49,6 +51,7 @@
 #include "core/FolderWatch.hpp"
 #include "core/LogView.hpp"
 #include "core/GameSettings.hpp"
+#include "core/Storage.hpp"
 #include "core/GameCheck.hpp"
 #include "core/I18n.hpp"
 #include "core/PkgInstall.hpp"
@@ -640,6 +643,9 @@ private:
 
     void CopyLink(const GameEntry& game, LaunchRequest::Kind kind);
 
+    // A shortcut to the game on the desktop or in the menu; the message says where.
+    void MakeShortcut(const GameEntry& game, ShortcutPlace place);
+
     void CheckLauncherUpdate();
     void CheckAnyPS5Update();                // at start, for the "AnyPS5 v... is out" chip
     std::optional<Release> AnyPS5Update() const;  // a newer AnyPS5 that isn't downloaded yet
@@ -988,7 +994,7 @@ private:
 
     // ---- settings: pages in a sidebar, each setting a row with its control on the right ----
 
-    enum class SettingsPage { Library, Games, Appearance, Controls, Saves, Playing, Launcher };
+    enum class SettingsPage { Library, Games, Appearance, Controls, Saves, Playing, Storage, Launcher };
 
     struct SettingsPageText {
         SettingsPage page;
@@ -1003,6 +1009,7 @@ private:
         {SettingsPage::Controls, N("Controls"), N("Keys for every game of this profile, and the pads the launcher sees.")},
         {SettingsPage::Saves, N("Saves"), N("Every game's saves, keeping them the same on your other PCs, and backups.")},
         {SettingsPage::Playing, N("While playing"), N("What the launcher does while a game runs, and what every game starts with.")},
+        {SettingsPage::Storage, N("Storage"), N("What each game takes on disk, and what can be freed. Freeing happens at once, without Save.")},
         {SettingsPage::Launcher, N("About"), N("This launcher's version and its updates.")},
     };
 
@@ -1019,6 +1026,17 @@ private:
     // value as text. Drag or click the track, turn the mouse wheel over it, or use the
     // arrow keys or d-pad while it has focus. 0 shows "Off". True when the value changed.
     bool VolumeSlider(const char* id, int* value, float width);
+    // A list of devices by name. first: choices before them, as stored value and label. A
+    // chosen one that isn't there now stays chosen and says so.
+    void DeviceCombo(const char* id, std::string& value, const std::vector<std::string>& devices, const std::vector<std::pair<std::string, std::string>>& first, bool looking);
+    // Asks for the graphics cards in the background, once until RefreshDevices.
+    void WantGraphicsCards();
+    void RefreshDevices();
+    // Settings > While playing: the graphics card, microphone, pads and clock.
+    void DrawPcSettings(float width);
+    // Settings > Storage (StorageView.cpp).
+    void DrawStorage();
+    void DrawFreeUp(const GameStorage& game);
     // The size of the grid's covers in percent, in the same style: a small and a large
     // cover at the ends of the track.
     bool CoverSizeSlider(const char* id, int* value, float width);
@@ -1271,6 +1289,22 @@ private:
     std::string saveExportPick_;             // where it goes
     std::string saveImportPick_;             // the zip Import reads
     Background<SavedGamesLoad> savedGamesLoader_;
+    int devicesAsked_ = 0;  // counts RefreshDevices; a list looked up before the last one is dropped
+    Background<std::pair<int, std::vector<std::string>>> cardsLoader_;
+    std::optional<std::vector<std::string>> cards_;        // the graphics cards; empty until asked for
+    std::optional<std::vector<std::string>> microphones_;
+    std::atomic<bool> storageStop_ = false;  // the launcher closes: no need to measure on
+    // What is on disk changed, or may have: a measurement started before this is dropped.
+    void StorageChanged() {
+        ++storageChange_;
+        storage_.reset();
+    }
+    int storageChange_ = 0;
+    Background<std::pair<int, std::vector<GameStorage>>> storageLoader_;  // with storageChange_ as it was at the start
+    std::optional<std::vector<GameStorage>> storage_;
+    bool storageFreeing_ = false;  // the running task frees space; its outcome goes to storageError_
+    std::string storageError_;
+    StorageChoice storageChoice_;
     std::optional<SavedGamesLoad> savedGames_;
     std::string exportPick_;
     std::string backupPick_;          // where Back up to a zip writes

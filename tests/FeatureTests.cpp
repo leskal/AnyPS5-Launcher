@@ -34,6 +34,34 @@ std::string EnvValue(const std::vector<std::pair<std::string, std::string>>& env
 
 }
 
+TEST(PcSettingsReachEveryGame) {
+    launcher::PcSettings pc;
+    launcher::GameSettings game;
+    auto env = launcher::RunSettingsEnvironment(pc, game);
+    CHECK_EQ(env.size(), std::size_t(2));  // only the clock, like the system's
+    CHECK_EQ(EnvValue(env, "ANYPS5_DATE_FORMAT"), std::string("auto"));
+    CHECK_EQ(EnvValue(env, "ANYPS5_TIME_FORMAT"), std::string("auto"));
+    pc = {"Radeon RX 7800", "Headset", "connect", "1", "1"};
+    env = launcher::RunSettingsEnvironment(pc, game);
+    CHECK_EQ(EnvValue(env, "ANYPS5_GPU"), std::string("Radeon RX 7800"));
+    CHECK_EQ(EnvValue(env, "ANYPS5_AUDIO_IN_DEVICE"), std::string("Headset"));
+    CHECK_EQ(EnvValue(env, "ANYPS5_PAD_IDENTIFY"), std::string("connect"));
+    CHECK_EQ(EnvValue(env, "ANYPS5_ASPECT"), std::string("<unset>"));
+    // One game on another card, and one on whichever AnyPS5 picks.
+    game.graphicsCard = "Intel Arc";
+    game.aspect = "stretch";
+    env = launcher::RunSettingsEnvironment(pc, game);
+    CHECK_EQ(EnvValue(env, "ANYPS5_GPU"), std::string("Intel Arc"));
+    CHECK_EQ(EnvValue(env, "ANYPS5_ASPECT"), std::string("stretch"));
+    game.graphicsCard = launcher::AutomaticCard;
+    CHECK_EQ(EnvValue(launcher::RunSettingsEnvironment(pc, game), "ANYPS5_GPU"), std::string("<unset>"));
+
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "PPSA00001.json";
+    launcher::SaveGameSettings(file, game);
+    CHECK(launcher::LoadGameSettings(file) == game);
+}
+
 TEST(GameSettingsBecomeEnvironment) {
     launcher::GameSettings settings;
     CHECK(launcher::GameSettingsEnvironment(settings).empty());

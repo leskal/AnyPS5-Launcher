@@ -95,6 +95,15 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         if (found->is_number_integer()) result.settings.homeMusicVolume = std::clamp(found->get<int>(), 0, 100);
         else if (result.error.empty()) result.error = "setting \"homeMusicVolume\" is not a number and was ignored";
     }
+    auto& pc = result.settings.pc;
+    ReadString(*document, "graphicsCard", pc.graphicsCard, result.error);
+    ReadString(*document, "microphone", pc.microphone, result.error);
+    ReadString(*document, "padIdentify", pc.padIdentify, result.error);
+    ReadString(*document, "dateFormat", pc.dateFormat, result.error);
+    ReadString(*document, "timeFormat", pc.timeFormat, result.error);
+    if (pc.padIdentify != "connect" && pc.padIdentify != "always") pc.padIdentify.clear();
+    if (pc.dateFormat != "0" && pc.dateFormat != "1" && pc.dateFormat != "2") pc.dateFormat = PcSettings().dateFormat;
+    if (pc.timeFormat != "0" && pc.timeFormat != "1") pc.timeFormat = PcSettings().timeFormat;
     ReadString(*document, "lastBackupFile", result.settings.lastBackupFile, result.error);
     if (const auto found = document->find("lastBackupTime"); found != document->end() && found->is_number_integer()) result.settings.lastBackupTime = found->get<std::int64_t>();
     ReadString(*document, "trophyPosition", result.settings.trophyPosition, result.error);
@@ -195,6 +204,11 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     else document["launchArguments"] = settings.launch.arguments;
     if (UsableVariables(settings.launch.variables).empty()) document.erase("launchVariables");
     else document["launchVariables"] = VariablesToJson(settings.launch.variables);
+    document["graphicsCard"] = settings.pc.graphicsCard;
+    document["microphone"] = settings.pc.microphone;
+    document["padIdentify"] = settings.pc.padIdentify;
+    document["dateFormat"] = settings.pc.dateFormat;
+    document["timeFormat"] = settings.pc.timeFormat;
     document["coverSize"] = settings.coverSize;
     document["homeMusicVolume"] = settings.homeMusicVolume;
     document["tvMode"] = settings.tvMode;

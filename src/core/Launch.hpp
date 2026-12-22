@@ -36,14 +36,19 @@ struct RunPlan {
 //   library/logs/<serial>/devlog               <- <game>/devlog
 // Nothing is linked. FinishRun moves them back. devlog only goes out: it starts
 // empty beside the exe and its files are added to the logs' devlog after the run.
-// The game's own settings come last, so they win over the profile's language.
-RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSettings& profile, const TitleEntry* title, const GameSettings& settings = {});
+// The game's own settings come last, so they win over the profile's language and pc.
+RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSettings& profile, const TitleEntry* title, const GameSettings& settings = {},
+                   const PcSettings& pc = {});
 
 // Adds the launch options: every game's variables, then the game's own (a name
 // set twice keeps the game's value), over what PrepareRun set, except the variables
 // the launcher keeps for itself. The arguments are every game's followed by the
 // game's own, or, for one start with "Play with options...", thisTime instead of both.
 void AddLaunchOptions(RunPlan& plan, const LaunchOptions& everyGame, const LaunchOptions& game, const std::string* thisTime = nullptr);
+
+// Every folder that is moved beside the exe for a run: saves, trophies and data, with
+// the two lists below.
+std::vector<SessionItem> RunFolders(const Layout& layout, std::string_view serial);
 
 // The folders AnyPS5 makes beside the exe for the game itself rather than for a
 // profile: devlog (the game's /devlog/app, collected after each run) and temp0 (its

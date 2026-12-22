@@ -259,6 +259,19 @@ TEST(CoverSizeIsSavedAndKeptInRange) {
     CHECK(!loaded.error.empty());
 }
 
+TEST(PcSettingsAreSavedAndChecked) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK_EQ(settings.pc.dateFormat, std::string("auto"));
+    settings.pc = {"Radeon RX 7800", "Headset", "always", "2", "0"};
+    SaveSettings(file, settings);
+    CHECK(LoadSettings(file).settings.pc == settings.pc);
+    // AnyPS5 refuses values it doesn't know, so they don't get that far.
+    WriteText(file, R"({"padIdentify": "sometimes", "dateFormat": "7", "timeFormat": ""})");
+    CHECK(LoadSettings(file).settings.pc == launcher::PcSettings());
+}
+
 TEST(LogViewerSettingIsSaved) {
     fixture::TempDir temp;
     const auto file = temp.Path() / "anyps5-launcher.json";
