@@ -40,6 +40,9 @@ bool IsHotkeyMessage(const void* message, int id);
 // Asks Windows 11 to round the window's corners; does nothing on older Windows.
 void RoundWindowCorners(void* window);
 
+// The mouse goes to whatever is behind the window, in this program or another.
+void LetMouseThrough(void* window);
+
 // Moves a file or folder to the Recycle Bin, without asking.
 unsigned long RecycleItem(const wchar_t* path);
 

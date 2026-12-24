@@ -203,26 +203,30 @@ TEST(TheWindowPlaceIsSavedWithTheSettings) {
     CHECK(window->maximized);
 }
 
-TEST(TrophyCardPlaceAndAnimationAreSavedAndChecked) {
+TEST(TrophyCardPlaceAnimationAndStyleAreSavedAndChecked) {
     fixture::TempDir temp;
     const auto file = temp.Path() / "anyps5-launcher.json";
     launcher::Settings settings;
     CHECK_EQ(settings.trophyPosition, std::string("top-right"));
     CHECK_EQ(settings.trophyAnimation, std::string("slide"));
+    CHECK_EQ(settings.trophyStyle, std::string("classic"));
     settings.trophyPosition = "bottom-left";
     settings.trophyAnimation = "fade";
+    settings.trophyStyle = "medal";
     SaveSettings(file, settings);
     auto loaded = LoadSettings(file).settings;
     CHECK_EQ(loaded.trophyPosition, std::string("bottom-left"));
     CHECK_EQ(loaded.trophyAnimation, std::string("fade"));
+    CHECK_EQ(loaded.trophyStyle, std::string("medal"));
     // Anything else: the defaults.
     {
         std::ofstream stream(file, std::ios::trunc);
-        stream << R"({"trophyPosition": "middle", "trophyAnimation": "spin"})";
+        stream << R"({"trophyPosition": "middle", "trophyAnimation": "spin", "trophyStyle": "disco"})";
     }
     loaded = LoadSettings(file).settings;
     CHECK_EQ(loaded.trophyPosition, std::string("top-right"));
     CHECK_EQ(loaded.trophyAnimation, std::string("slide"));
+    CHECK_EQ(loaded.trophyStyle, std::string("classic"));
 }
 
 TEST(HomeMusicVolumeIsSavedAndKeptInRange) {

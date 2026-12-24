@@ -108,9 +108,11 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     if (const auto found = document->find("lastBackupTime"); found != document->end() && found->is_number_integer()) result.settings.lastBackupTime = found->get<std::int64_t>();
     ReadString(*document, "trophyPosition", result.settings.trophyPosition, result.error);
     ReadString(*document, "trophyAnimation", result.settings.trophyAnimation, result.error);
+    ReadString(*document, "trophyStyle", result.settings.trophyStyle, result.error);
     static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
     if (std::find(std::begin(positions), std::end(positions), result.settings.trophyPosition) == std::end(positions)) result.settings.trophyPosition = Settings().trophyPosition;
     if (result.settings.trophyAnimation != "fade" && result.settings.trophyAnimation != "none") result.settings.trophyAnimation = "slide";
+    if (result.settings.trophyStyle != "glint" && result.settings.trophyStyle != "medal") result.settings.trophyStyle = Settings().trophyStyle;
     if (result.settings.theme != "dark" && result.settings.theme != "light") result.settings.theme = "system";
     for (const auto& [key, target] : {std::pair<const char*, bool*>{"onlineInfo", &result.settings.onlineInfo},
                                       std::pair<const char*, bool*>{"trophyPopups", &result.settings.trophyPopups},
@@ -195,6 +197,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     }
     document["trophyPosition"] = settings.trophyPosition;
     document["trophyAnimation"] = settings.trophyAnimation;
+    document["trophyStyle"] = settings.trophyStyle;
     document["hideWhilePlaying"] = settings.hideWhilePlaying;
     document["checkUpdates"] = settings.checkUpdates;
     document["logViewer"] = settings.logViewer;

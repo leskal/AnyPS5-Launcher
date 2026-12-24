@@ -4066,8 +4066,8 @@ msgid "Try it"
 msgstr "Δοκιμή"
 
 #: src/app/Main.cpp
-msgid "Shows a card on this screen as set above, before you save."
-msgstr "Δείχνει μια κάρτα σε αυτή την οθόνη με τις ρυθμίσεις από πάνω, πριν την αποθήκευση."
+msgid "Shows a card on this screen as set above, before you save. Each press shows the next trophy, from bronze to platinum."
+msgstr "Δείχνει μια κάρτα σε αυτή την οθόνη με τις ρυθμίσεις από πάνω, πριν την αποθήκευση. Κάθε πάτημα δείχνει το επόμενο τρόπαιο, από το χάλκινο ως το πλατινένιο."
 
 #: src/app/Main.cpp
 msgid "Show a sample card"
@@ -4954,3 +4954,35 @@ msgstr "Οι αποθηκεύσεις του %s μεταφέρονται πίσ�
 #, c-format
 msgid "Starting %s"
 msgstr "Ξεκινάει το %s"
+
+#: src/app/SettingsView.cpp
+msgid "Classic"
+msgstr "Κλασικό"
+
+#: src/app/SettingsView.cpp
+msgid "Glint"
+msgstr "Λάμψη"
+
+#: src/app/SettingsView.cpp
+msgid "Medal"
+msgstr "Μετάλλιο"
+
+#: src/app/SettingsView.cpp
+msgid "A medal of the trophy's own metal drops in and opens the card. Each metal sounds different."
+msgstr "Ένα μετάλλιο από το μέταλλο του τροπαίου πέφτει και ανοίγει την κάρτα. Κάθε μέταλλο έχει δικό του ήχο."
+
+#: src/app/SettingsView.cpp
+msgid "The card lights up in the trophy's colour, with more bells the higher the trophy."
+msgstr "Η κάρτα φωτίζεται στο χρώμα του τροπαίου, με περισσότερες καμπάνες όσο ανώτερο είναι."
+
+#: src/app/SettingsView.cpp
+msgid "A plain card with the same chime for every trophy."
+msgstr "Μια απλή κάρτα με τον ίδιο ήχο για κάθε τρόπαιο."
+
+#: src/app/SettingsView.cpp
+msgid "Style"
+msgstr "Στιλ"
+
+#: src/app/SettingsView.cpp
+msgid "The medal always drops in; this is how the card leaves."
+msgstr "Το μετάλλιο πέφτει πάντα· αυτό ορίζει πώς φεύγει η κάρτα."

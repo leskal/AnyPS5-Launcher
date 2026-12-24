@@ -986,7 +986,13 @@ void LauncherApp::DrawTrophyCardSettings() {
     ImGui::BeginDisabled(!draft_.trophyPopups);
     ToggleRow("sound", T("Play a sound with it"), nullptr, &draft_.trophySound);
     {
-        // Where it shows, and how it comes and goes.
+        // What it looks and sounds like, where it shows, and how it comes and goes.
+        static constexpr const char* styles[] = {"classic", "glint", "medal"};
+        const char* styleNames[] = {T("Classic"), T("Glint"), T("Medal")};
+        const bool medal = draft_.trophyStyle == "medal";
+        const char* styleNote = medal                            ? T("A medal of the trophy's own metal drops in and opens the card. Each metal sounds different.")
+                                : draft_.trophyStyle == "glint" ? T("The card lights up in the trophy's colour, with more bells the higher the trophy.")
+                                                                : T("A plain card with the same chime for every trophy.");
         static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
         const char* positionNames[] = {T("Top left"), T("Top centre"), T("Top right"), T("Bottom left"), T("Bottom centre"), T("Bottom right")};
         static constexpr const char* animations[] = {"slide", "fade", "none"};
@@ -1005,18 +1011,22 @@ void LauncherApp::DrawTrophyCardSettings() {
                 ImGui::EndCombo();
             }
         };
+        SettingRow("style", T("Style"), styleNote, width, [&] { choose("##style", styles, styleNames, 3, draft_.trophyStyle); });
         SettingRow("position", T("Where it shows"), T("In the game's window."), width,
                    [&] { choose("##position", positions, positionNames, 6, draft_.trophyPosition); });
-        SettingRow("animation", T("How it comes and goes"), nullptr, width,
+        SettingRow("animation", T("How it comes and goes"), medal ? T("The medal always drops in; this is how the card leaves.") : nullptr, width,
                    [&] { choose("##animation", animations, animationNames, 3, draft_.trophyAnimation); });
-        SettingRow("sample", T("Try it"), T("Shows a card on this screen as set above, before you save."), width, [&] {
+        SettingRow("sample", T("Try it"), T("Shows a card on this screen as set above, before you save. Each press shows the next trophy, from bronze to platinum."), width, [&] {
             if (ImGui::Button(T("Show a sample card"), ImVec2(width, 0))) {
                 ToastItem item;
-                item.grade = TrophyGrade::Gold;
+                static constexpr TrophyGrade grades[] = {TrophyGrade::Bronze, TrophyGrade::Silver, TrophyGrade::Gold, TrophyGrade::Platinum};
+                item.sample = true;
+                item.grade = grades[sampleTrophy_];
+                sampleTrophy_ = (sampleTrophy_ + 1) % 4;
                 item.name = T("A sample trophy");
                 item.detail = T("This is how a trophy card looks");
                 item.icon.assign(LauncherIcon().begin(), LauncherIcon().end());
-                toast_->Push(std::move(item), std::nullopt, draft_.trophySound, draft_.trophyPosition, draft_.trophyAnimation);
+                toast_->Push(std::move(item), std::nullopt, draft_);
             }
         });
     }

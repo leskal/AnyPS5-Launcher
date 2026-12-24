@@ -439,6 +439,16 @@ void RoundWindowCorners(void* window) {
     set(static_cast<HWND>(window), 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &preference, sizeof(preference));
 }
 
+void LetMouseThrough(void* window) {
+    const auto handle = static_cast<HWND>(window);
+    if (handle == nullptr) return;
+    // Only a layered window lets another program's window have the mouse. At full opacity
+    // it looks the same, and keeps its own see-through parts.
+    const LONG_PTR style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+    SetWindowLongPtrW(handle, GWL_EXSTYLE, style | WS_EX_LAYERED | WS_EX_TRANSPARENT);
+    SetLayeredWindowAttributes(handle, 0, 255, LWA_ALPHA);
+}
+
 unsigned long OpenFolder(const wchar_t* path) {
     const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", path, nullptr, nullptr, SW_SHOWNORMAL));
     return result > 32 ? ERROR_SUCCESS : static_cast<unsigned long>(result);

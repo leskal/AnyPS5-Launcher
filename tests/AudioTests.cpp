@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 
@@ -5,6 +7,7 @@
 #include "Framework.hpp"
 
 #include "core/Atrac9.hpp"
+#include "core/TrophyChime.hpp"
 
 namespace {
 
@@ -122,4 +125,35 @@ TEST(At9RefusesOtherFiles) {
     auto damaged = SilentAt9();
     std::memset(damaged.data() + damaged.size() - Superframes * 256, 0xFF, Superframes * 256);
     CHECK(Throws(damaged));
+}
+
+TEST(TrophyChimesFollowTheStyleAndTheGrade) {
+    using launcher::TrophyGrade;
+    static constexpr TrophyGrade grades[] = {TrophyGrade::Bronze, TrophyGrade::Silver, TrophyGrade::Gold, TrophyGrade::Platinum};
+    for (const char* style : {"classic", "glint", "medal"}) {
+        std::size_t shorter = 0;
+        for (const auto grade : grades) {
+            const auto samples = launcher::TrophyChime(style, grade);
+            CHECK_EQ(samples.size() % 2, std::size_t{0});
+            float loudest = 0.0f;
+            bool finite = true;
+            for (const float sample : samples) {
+                finite = finite && std::isfinite(sample);
+                loudest = std::max(loudest, std::abs(sample));
+            }
+            CHECK(finite);
+            CHECK(loudest > 0.1f);
+            CHECK(loudest < 0.4f);
+            if (std::string(style) == "classic") {
+                CHECK(samples == launcher::TrophyChime("classic", TrophyGrade::Bronze));
+            } else {
+                CHECK(samples.size() > shorter);  // longer the higher the grade
+                shorter = samples.size();
+                CHECK(std::abs(samples.back()) < 0.001f);  // no click at its end
+                CHECK(samples.size() < std::size_t{2 * 6 * launcher::TrophyChimeRate});  // over before its card
+            }
+        }
+    }
+    // A style this build doesn't know: the classic chime.
+    CHECK(launcher::TrophyChime("disco", TrophyGrade::Gold) == launcher::TrophyChime("classic", TrophyGrade::Gold));
 }

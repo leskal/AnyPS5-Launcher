@@ -41,6 +41,7 @@ add_library(launcher_core STATIC
     src/core/Package.cpp
     src/core/InputMapping.cpp
     src/core/Trophies.cpp
+    src/core/TrophyChime.cpp
     src/core/PatchInfo.cpp
     src/core/Playtime.cpp
     src/core/I18n.cpp

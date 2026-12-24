@@ -3419,7 +3419,7 @@ void LauncherApp::WatchTrophies(bool now) {
         std::optional<SDL_Rect> area;
         SDL_Rect rect{};
         if (session_->WindowRect(rect.x, rect.y, rect.w, rect.h) && rect.w > 0 && rect.h > 0) area = rect;
-        toast_->Push(std::move(item), area, settings_.trophySound, settings_.trophyPosition, settings_.trophyAnimation);
+        toast_->Push(std::move(item), area, settings_);
     }
 }
 

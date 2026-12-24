@@ -3700,6 +3700,30 @@ msgid "Play a sound with it"
 msgstr ""
 
 #: src/app/SettingsView.cpp
+msgid "Classic"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Glint"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "Medal"
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "A medal of the trophy's own metal drops in and opens the card. Each metal sounds different."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "The card lights up in the trophy's colour, with more bells the higher the trophy."
+msgstr ""
+
+#: src/app/SettingsView.cpp
+msgid "A plain card with the same chime for every trophy."
+msgstr ""
+
+#: src/app/SettingsView.cpp
 msgid "Top centre"
 msgstr ""
 
@@ -3716,6 +3740,10 @@ msgid "Fade in"
 msgstr ""
 
 #: src/app/SettingsView.cpp
+msgid "Style"
+msgstr ""
+
+#: src/app/SettingsView.cpp
 msgid "Where it shows"
 msgstr ""
 
@@ -3728,11 +3756,15 @@ msgid "How it comes and goes"
 msgstr ""
 
 #: src/app/SettingsView.cpp
+msgid "The medal always drops in; this is how the card leaves."
+msgstr ""
+
+#: src/app/SettingsView.cpp
 msgid "Try it"
 msgstr ""
 
 #: src/app/SettingsView.cpp
-msgid "Shows a card on this screen as set above, before you save."
+msgid "Shows a card on this screen as set above, before you save. Each press shows the next trophy, from bronze to platinum."
 msgstr ""
 
 #: src/app/SettingsView.cpp

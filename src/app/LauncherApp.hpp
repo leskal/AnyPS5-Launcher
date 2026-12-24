@@ -1191,6 +1191,7 @@ private:
     std::string newProfileName_;
     std::string newProfileError_;
     std::unique_ptr<TrophyToast> toast_;
+    int sampleTrophy_ = 0;  // the grade the next sample card shows, bronze first
     HomeMusic music_;
     std::map<std::pair<std::uint32_t, std::int32_t>, std::uint64_t> seenUnlocks_;
     std::optional<TrophySet> runTrophies_;  // the running game's list, for the cards
