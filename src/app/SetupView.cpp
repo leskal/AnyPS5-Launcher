@@ -561,6 +561,11 @@ void LauncherApp::DrawSetup() {
             try {
                 draft_.anyps5Folder = settings_.anyps5Folder;  // chosen in step 3 meanwhile
                 draft_.anyps5Version = settings_.anyps5Version;
+                // The console may have been moved, closed or its text resized from its own window meanwhile.
+                draft_.console = settings_.console;
+                draft_.consoleHeight = settings_.consoleHeight;
+                draft_.logTextSize = settings_.logTextSize;
+                draft_.consoleWindow = settings_.consoleWindow;
                 settings_ = draft_;
                 languagePreview_.reset();  // the chosen language is the saved one now
                 languageWanted_ = true;

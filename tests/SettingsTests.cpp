@@ -263,6 +263,51 @@ TEST(CoverSizeIsSavedAndKeptInRange) {
     CHECK(!loaded.error.empty());
 }
 
+TEST(TheLogTextSizeIsSavedAndKeptInRange) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK_EQ(settings.logTextSize, 100);
+    settings.logTextSize = 150;
+    SaveSettings(file, settings);
+    CHECK_EQ(LoadSettings(file).settings.logTextSize, 150);
+    WriteText(file, R"({"logTextSize": 5})");
+    CHECK_EQ(LoadSettings(file).settings.logTextSize, launcher::MinLogTextSize);
+    WriteText(file, R"({"logTextSize": 900})");
+    CHECK_EQ(LoadSettings(file).settings.logTextSize, launcher::MaxLogTextSize);
+    WriteText(file, R"({"logTextSize": 4294967396})");  // 100 in 32 bits
+    CHECK_EQ(LoadSettings(file).settings.logTextSize, launcher::MaxLogTextSize);
+    WriteText(file, R"({"logTextSize": "big"})");
+    const auto loaded = LoadSettings(file);
+    CHECK_EQ(loaded.settings.logTextSize, 100);
+    CHECK(!loaded.error.empty());
+}
+
+TEST(TheConsoleIsKeptForTheNextStart) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "anyps5-launcher.json";
+    launcher::Settings settings;
+    CHECK(settings.console.empty());
+    settings.console = "window";
+    settings.consoleHeight = 400;
+    settings.consoleWindow = launcher::SavedWindow{-900, 40, 800, 500, true};
+    SaveSettings(file, settings);
+    auto loaded = LoadSettings(file);
+    CHECK_EQ(loaded.settings.console, std::string("window"));
+    CHECK_EQ(loaded.settings.consoleHeight, 400);
+    CHECK(loaded.settings.consoleWindow.has_value());
+    CHECK_EQ(loaded.settings.consoleWindow->x, -900);
+    CHECK_EQ(loaded.settings.consoleWindow->height, 500);
+    CHECK(loaded.settings.consoleWindow->maximized);
+    CHECK(!loaded.settings.window.has_value());
+    WriteText(file, R"({"console": "ceiling", "consoleHeight": 3, "consoleWindow": {"x": 1, "y": 2, "width": 0, "height": 5}})");
+    loaded = LoadSettings(file);
+    CHECK(loaded.settings.console.empty());
+    CHECK_EQ(loaded.settings.consoleHeight, launcher::MinConsoleHeight);
+    CHECK(!loaded.settings.consoleWindow.has_value());
+    CHECK(loaded.error.empty());
+}
+
 TEST(PcSettingsAreSavedAndChecked) {
     fixture::TempDir temp;
     const auto file = temp.Path() / "anyps5-launcher.json";

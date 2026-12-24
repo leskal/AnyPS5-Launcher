@@ -242,7 +242,7 @@ inline bool Segmented(const char* id, const char* const* labels, int count, int&
     return changed;
 }
 
-enum class ChipIcon { Report, Issue, Log, Plus, Folder, Settings };
+enum class ChipIcon { Report, Issue, Log, Plus, Folder, Settings, Console };
 
 // A pill button with a small icon drawn in code before its label: for actions
 // that sit in a row under some text, like the last run's Make a report.
@@ -304,6 +304,13 @@ inline bool ChipButton(const char* label, ChipIcon icon, ImVec4 tint) {
             draw->AddCircleFilled(ImVec2(knob, y), u * 0.12f, ink);
         }
         break;
+    case ChipIcon::Console: {
+        // A prompt: ">" and the line typed after it.
+        const ImVec2 prompt[3] = {{g.x + u * 0.08f, g.y + u * 0.2f}, {g.x + u * 0.42f, g.y + u * 0.5f}, {g.x + u * 0.08f, g.y + u * 0.8f}};
+        draw->AddPolyline(prompt, 3, ink, ImDrawFlags_None, line);
+        draw->AddLine(ImVec2(g.x + u * 0.5f, g.y + u * 0.82f), ImVec2(g.x + u * 0.94f, g.y + u * 0.82f), ink, line);
+        break;
+    }
     case ChipIcon::Log:
         // Lines of text of different lengths.
         for (int i = 0; i < 4; ++i) {

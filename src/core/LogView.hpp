@@ -27,6 +27,8 @@ struct LogText {
     std::vector<LogLevel> levels;       // one per line
     std::uint64_t fileSize = 0;         // how much of the file has been read
     std::uint64_t skipped = 0;          // bytes left out at its start (a long log keeps its end)
+    std::uint64_t dropped = 0;          // lines let go from its start by RefreshLog, so a line keeps its number
+    std::uint32_t restarts = 0;         // times RefreshLog read the file from scratch: its lines are other ones then
     std::string error;                  // why it couldn't be read; empty when it could
 
     std::size_t Lines() const { return starts.size(); }
@@ -36,8 +38,9 @@ struct LogText {
 // Reads a log, at most maxBytes of its end (from a line start).
 LogText ReadLog(const std::filesystem::path& file, std::uint64_t maxBytes = 16u << 20);
 
-// Adds what was written to the log since it was read. A file that got shorter (a new
-// log in its place) is read again. True when anything changed.
+// Adds what was written to the log since it was read; past maxBytes the oldest lines go.
+// A file that got shorter (a new log in its place) is read again. True when anything
+// changed. A file that isn't there yet is no error: it is read once it is.
 bool RefreshLog(LogText& log, std::uint64_t maxBytes = 16u << 20);
 
 // A game's logs, newest run first (<yyyy-mm-dd_hh-mm-ss>.log), then install.log.

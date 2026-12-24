@@ -42,6 +42,8 @@
 #include "app/Shortcuts.hpp"
 #include "app/HomeMusic.hpp"
 #include "app/OverlayWindow.hpp"
+#include "app/ConsoleWindow.hpp"
+#include "app/LogPane.hpp"
 #include "app/TrophyToast.hpp"
 #include "app/Ui.hpp"
 #include "core/AnyPS5.hpp"
@@ -341,6 +343,9 @@ private:
 
     // By the copy, not the title ID: two copies of a game (a .zar and a folder) share the ID.
     bool IsRunning(const GameEntry& game) const;
+
+    // Play turns into Stop under the pointer: the second click of a double-click on Play isn't a Stop.
+    bool JustLaunched() const;
 
     // ---- actions -----------------------------------------------------------------
 
@@ -901,8 +906,26 @@ private:
     // ---- the built-in log viewer (LogViewerView.cpp) ----
     void OpenLogViewer(const std::string& serial);
     void LoadLog(std::size_t pick);
-    void FilterLog();
     void DrawLogViewer();
+
+    // ---- the console: the running game's log, live (ConsoleView.cpp) ----
+    // Runs every loop, even while the launcher is minimized: reads what the game wrote, and
+    // opens, draws and closes the console's own window.
+    void ConsoleTick();
+    // "panel", "window" or empty (closed); kept for the next start.
+    void SetConsole(const std::string& place);
+    void KeepConsoleWindowPlace();
+    void SaveConsoleSettings();
+    // The panel is on screen (not in TV mode), and the height it takes under the games.
+    bool ConsolePanelShown() const;
+    float ConsolePanelHeight() const;
+    float ConsoleMostHeight() const;
+    void DrawConsolePanel();
+    // The title, the tools and the lines, in the panel or the window.
+    void DrawConsole(bool ownWindow);
+    // The footer's button, and the room it takes there.
+    float ConsoleChipWidth() const;
+    void DrawConsoleChip();
 
     // The game menu, drawn like the console's options menu: a rounded panel with the
     // game on top, and rows with an icon whose focus is a solid pill in the text colour.
@@ -1347,18 +1370,22 @@ private:
     std::string logName_;
     std::vector<std::filesystem::path> logFiles_;
     std::size_t logPick_ = 0;
-    LogText log_;
-    std::string logSearch_;
-    std::string logSearchShown_;          // the search logShown_ was made for
-    int logLevel_ = 0;                    // 0 every line, 1 warnings and errors, 2 errors
-    int logLevelShown_ = -1;
-    std::vector<std::uint32_t> logShown_;  // the lines that pass the search and the level
-    std::size_t logCounts_[4] = {};       // lines of each LogLevel
-    bool logFollow_ = true;               // keep reading what is written, and stay at the end
-    int logToEnd_ = 0;                    // frames left to scroll to the end (the new lines' height counts from the next one)
+    LogPane logPane_;
     std::uint64_t logCheckedAt_ = 0;
-    std::int64_t logAnchor_ = -1;         // selected lines: from the anchor to logSelected_ (indexes in log_)
-    std::int64_t logSelected_ = -1;
+    // The console.
+    LogPane consolePane_;
+    std::filesystem::path consoleFile_;    // the run it shows; empty: none yet
+    std::string consoleName_;              // and its game
+    bool consoleLive_ = false;             // that run is still going
+    std::uint64_t consoleReadUntil_ = 0;   // the last lines may come a moment after the game ends
+    std::uint64_t consoleCheckedAt_ = 0;
+    std::unique_ptr<ConsoleWindow> consoleWindow_;  // open while settings_.console is "window"
+    bool consoleAsked_ = false;            // the user just opened it: it comes to the front
+    std::uint64_t consoleBusyUntil_ = 0;   // drawn every frame until then: it was just used
+    int consoleFrames_ = 0;                // frames its window still has to draw
+    int logTextSeen_ = 0;                  // settings_.logTextSize as last seen; 0: not yet
+    std::uint64_t logTextSaveAt_ = 0;      // when a new one is saved: once it stops changing; 0: nothing to save
+    float consoleGrab_ = 0.0f;             // where the panel's edge was taken hold of
     std::vector<std::filesystem::path> shots_;
     std::set<std::filesystem::path> shotLoaded_;
     int shotViewed_ = -1;

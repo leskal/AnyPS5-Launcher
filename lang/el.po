@@ -4986,3 +4986,47 @@ msgstr "Στιλ"
 #: src/app/SettingsView.cpp
 msgid "The medal always drops in; this is how the card leaves."
 msgstr "Το μετάλλιο πέφτει πάντα· αυτό ορίζει πώς φεύγει η κάρτα."
+
+#: src/app/ConsoleView.cpp
+msgid "AnyPS5 Launcher: console"
+msgstr "AnyPS5 Launcher: κονσόλα"
+
+#: src/app/ConsoleView.cpp
+msgid "Can't open the console's window"
+msgstr "Δεν ανοίγει το παράθυρο της κονσόλας"
+
+#: src/app/ConsoleView.cpp
+msgid "Console"
+msgstr "Κονσόλα"
+
+#: src/app/ConsoleView.cpp
+msgid "Live"
+msgstr "Ζωντανά"
+
+#: src/app/ConsoleView.cpp
+msgid "Own window"
+msgstr "Δικό της παράθυρο"
+
+#: src/app/ConsoleView.cpp
+msgid "Stay at the end as the game writes; scrolling up stops it"
+msgstr "Μένει στο τέλος καθώς γράφει το παιχνίδι· η κύλιση προς τα πάνω το σταματά"
+
+#: src/app/ConsoleView.cpp
+msgid "Empty the console; the log file keeps every line"
+msgstr "Αδειάζει την κονσόλα· το αρχείο log κρατά κάθε γραμμή"
+
+#: src/app/ConsoleView.cpp
+msgid "Move the console to its own window, to keep beside the game or on another screen. Closing that window brings it back here."
+msgstr "Μεταφέρει την κονσόλα σε δικό της παράθυρο, για να τη βλέπετε δίπλα στο παιχνίδι ή σε άλλη οθόνη. Όταν κλείσει το παράθυρο, επιστρέφει εδώ."
+
+#: src/app/ConsoleView.cpp
+msgid "Start a game to see its log here as it runs."
+msgstr "Ξεκινήστε ένα παιχνίδι για να δείτε εδώ το log του όσο τρέχει."
+
+#: src/app/ConsoleView.cpp
+msgid "Close the console"
+msgstr "Κλείνει την κονσόλα"
+
+#: src/app/ConsoleView.cpp
+msgid "Show the running game's log, live"
+msgstr "Δείχνει ζωντανά το log του παιχνιδιού που τρέχει"

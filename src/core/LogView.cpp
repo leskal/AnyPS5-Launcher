@@ -75,15 +75,43 @@ LogText ReadLog(const std::filesystem::path& file, std::uint64_t maxBytes) {
     return log;
 }
 
+namespace {
+
+// Lets go of the oldest lines: to three quarters of the limit, so it isn't done for every new line.
+// The last line stays, as it may still be being written; one longer than the limit keeps its end.
+void DropOldest(LogText& log, std::uint64_t maxBytes) {
+    const auto wanted = log.text.size() - static_cast<std::size_t>(maxBytes - maxBytes / 4);
+    auto first = std::lower_bound(log.starts.begin(), log.starts.end(), wanted);
+    const bool lastOnly = first == log.starts.end();
+    if (lastOnly) --first;
+    const auto lines = first - log.starts.begin();
+    const bool cut = lastOnly && log.text.size() - *first > maxBytes;
+    const std::size_t bytes = cut ? wanted : *first;
+    log.text.erase(0, bytes);
+    log.starts.erase(log.starts.begin(), first);
+    log.levels.erase(log.levels.begin(), log.levels.begin() + lines);
+    for (auto& start : log.starts) start = cut ? 0 : start - static_cast<std::uint32_t>(bytes);
+    log.skipped += bytes;
+    log.dropped += static_cast<std::uint64_t>(lines);
+}
+
+}
+
 bool RefreshLog(LogText& log, std::uint64_t maxBytes) {
-    std::error_code error;
-    const auto size = std::filesystem::file_size(log.file, error);
-    if (error || size == log.fileSize) return false;
+    // The size of the opened file: what the folder says lags behind on Windows while the game
+    // still has the file open.
+    std::ifstream stream(log.file, std::ios::binary | std::ios::ate);
+    if (!stream) return false;
+    const auto end = stream.tellg();
+    if (end < 0) return false;
+    const auto size = static_cast<std::uint64_t>(end);
+    if (size == log.fileSize) return false;
     if (size < log.fileSize || size - log.fileSize > maxBytes) {
+        const auto restarts = log.restarts + 1;
         log = ReadLog(log.file, maxBytes);
+        log.restarts = restarts;
         return true;
     }
-    std::ifstream stream(log.file, std::ios::binary);
     stream.seekg(static_cast<std::streamoff>(log.fileSize));
     std::string added(static_cast<std::size_t>(size - log.fileSize), '\0');
     stream.read(added.data(), static_cast<std::streamsize>(added.size()));
@@ -98,9 +126,9 @@ bool RefreshLog(LogText& log, std::uint64_t maxBytes) {
     }
     log.text += added;
     log.fileSize += added.size();
+    log.error.clear();
     SplitFrom(log, from);
-    // Past the limit, the oldest lines go.
-    if (log.text.size() > maxBytes) log = ReadLog(log.file, maxBytes);
+    if (log.text.size() > maxBytes) DropOldest(log, maxBytes);
     return true;
 }
 

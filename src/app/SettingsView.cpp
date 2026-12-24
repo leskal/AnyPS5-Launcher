@@ -872,6 +872,11 @@ void LauncherApp::DrawSettings() {
             // The AnyPS5 version is chosen in "AnyPS5 versions", not here: keep whatever is current.
             draft_.anyps5Folder = settings_.anyps5Folder;
             draft_.anyps5Version = settings_.anyps5Version;
+            // The console may have been moved, closed or its text resized from its own window meanwhile.
+            draft_.console = settings_.console;
+            draft_.consoleHeight = settings_.consoleHeight;
+            draft_.logTextSize = settings_.logTextSize;
+            draft_.consoleWindow = settings_.consoleWindow;
             SaveSettings(settingsFile_, draft_);
             const bool gamesChanged = draft_.gamesFolder != settings_.gamesFolder || draft_.ps4GamesFolder != settings_.ps4GamesFolder;
             if (draft_.ps4TrophyKey != settings_.ps4TrophyKey) {

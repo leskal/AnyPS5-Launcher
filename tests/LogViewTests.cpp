@@ -68,6 +68,72 @@ TEST(ALongLogKeepsItsEnd) {
     CHECK_EQ(std::string(log.Line(0)).substr(0, 5), std::string("line "));  // starts at a whole line
 }
 
+TEST(ALogThatGrowsPastTheLimitLetsItsOldestLinesGo) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "run.log";
+    launcher::LogText log;
+    log.file = file;
+    CHECK(!launcher::RefreshLog(log, 200));  // the game hasn't made it yet
+    CHECK(log.error.empty());
+    std::uint64_t written = 0;
+    for (int round = 0; round < 20; ++round) {
+        for (int i = 0; i < 3; ++i) Append(file, "line " + std::to_string(written++) + "\n");
+        CHECK(launcher::RefreshLog(log, 200));
+        CHECK(log.text.size() <= 200);
+        // Every line keeps its number, whatever was let go before it.
+        CHECK_EQ(log.dropped + log.Lines(), written);
+        CHECK_EQ(log.starts.size(), log.levels.size());
+        CHECK_EQ(std::string(log.Line(0)), "line " + std::to_string(log.dropped));
+        CHECK_EQ(std::string(log.Line(log.Lines() - 1)), "line " + std::to_string(written - 1));
+    }
+    CHECK(log.dropped > 0);
+    CHECK_EQ(log.skipped + log.text.size(), log.fileSize);
+    CHECK_EQ(log.restarts, 0u);
+    // One line longer than the limit.
+    Append(file, std::string(150, 'x'));
+    CHECK(launcher::RefreshLog(log, 200));
+    Append(file, std::string(150, 'x'));
+    CHECK(launcher::RefreshLog(log, 200));
+    CHECK(log.text.size() <= 200);
+    // A new log in its place counts as another one.
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << "new\n";
+    CHECK(launcher::RefreshLog(log, 200));
+    CHECK_EQ(log.restarts, 1u);
+    CHECK_EQ(log.dropped, std::uint64_t{0});
+}
+
+TEST(AnUnfinishedLastLineKeepsItsNumber) {
+    fixture::TempDir temp;
+    const auto file = temp.Path() / "run.log";
+    launcher::LogText log;
+    log.file = file;
+    Append(file, std::string(99, 'a') + "\n");
+    CHECK(launcher::RefreshLog(log, 200));
+    // Most of the limit, but it fits: all of it stays.
+    Append(file, std::string(160, 'b'));
+    CHECK(launcher::RefreshLog(log, 200));
+    CHECK_EQ(log.dropped, std::uint64_t{1});
+    CHECK_EQ(std::string(log.Line(0)), std::string(160, 'b'));
+    Append(file, "tail\nnext\n");
+    CHECK(launcher::RefreshLog(log, 200));
+    CHECK_EQ(log.dropped + log.Lines(), std::uint64_t{3});
+    CHECK_EQ(std::string(log.Line(0)), std::string(160, 'b') + "tail");
+    // Longer than the limit: its end stays, still as one line.
+    for (int i = 0; i < 5; ++i) {
+        Append(file, std::string(150, 'c'));
+        CHECK(launcher::RefreshLog(log, 200));
+        CHECK(log.text.size() <= 200);
+        CHECK_EQ(log.dropped + log.Lines(), std::uint64_t{4});
+    }
+    Append(file, "end\nlast\n");
+    CHECK(launcher::RefreshLog(log, 200));
+    CHECK_EQ(log.dropped + log.Lines(), std::uint64_t{5});
+    CHECK(log.Line(log.Lines() - 2).ends_with("cend"));
+    CHECK_EQ(std::string(log.Line(log.Lines() - 1)), std::string("last"));
+    CHECK_EQ(log.skipped + log.text.size(), log.fileSize);
+    CHECK_EQ(log.restarts, 0u);
+}
+
 TEST(GameLogsNewestFirst) {
     fixture::TempDir temp;
     launcher::Layout layout;

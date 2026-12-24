@@ -43,6 +43,24 @@ void ReadString(const nlohmann::json& document, const char* key, std::string& ta
     target = found->get<std::string>();
 }
 
+std::optional<SavedWindow> ReadWindow(const nlohmann::json& document, const char* key) {
+    const auto found = document.find(key);
+    if (found == document.end() || !found->is_object()) return std::nullopt;
+    SavedWindow window;
+    for (const auto& [name, target] : {std::pair{"x", &window.x}, std::pair{"y", &window.y}, std::pair{"width", &window.width}, std::pair{"height", &window.height}}) {
+        const auto value = found->find(name);
+        if (value == found->end() || !value->is_number_integer()) return std::nullopt;
+        *target = value->get<int>();
+    }
+    if (const auto value = found->find("maximized"); value != found->end() && value->is_boolean()) window.maximized = value->get<bool>();
+    if (window.width <= 0 || window.height <= 0) return std::nullopt;
+    return window;
+}
+
+nlohmann::json WindowToJson(const SavedWindow& window) {
+    return {{"x", window.x}, {"y", window.y}, {"width", window.width}, {"height", window.height}, {"maximized", window.maximized}};
+}
+
 std::optional<std::filesystem::path> FirstFile(const std::filesystem::path& root, std::initializer_list<const char*> candidates) {
     std::error_code error;
     for (const char* candidate : candidates) {
@@ -75,18 +93,19 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     ReadString(*document, "view", result.settings.view, result.error);
     ReadString(*document, "launchArguments", result.settings.launch.arguments, result.error);
     if (const auto found = document->find("launchVariables"); found != document->end()) result.settings.launch.variables = VariablesFromJson(*found);
-    if (const auto found = document->find("window"); found != document->end() && found->is_object()) {
-        SavedWindow window;
-        bool good = true;
-        for (const auto& [key, target] : {std::pair{"x", &window.x}, std::pair{"y", &window.y}, std::pair{"width", &window.width}, std::pair{"height", &window.height}}) {
-            const auto value = found->find(key);
-            if (value == found->end() || !value->is_number_integer()) good = false;
-            else *target = value->get<int>();
-        }
-        if (const auto value = found->find("maximized"); value != found->end() && value->is_boolean()) window.maximized = value->get<bool>();
-        if (good && window.width > 0 && window.height > 0) result.settings.window = window;
-    }
+    result.settings.window = ReadWindow(*document, "window");
     if (result.settings.view != "home") result.settings.view = "grid";
+    ReadString(*document, "console", result.settings.console, result.error);
+    if (result.settings.console != "panel" && result.settings.console != "window") result.settings.console.clear();
+    if (const auto found = document->find("consoleHeight"); found != document->end()) {
+        if (found->is_number_integer()) result.settings.consoleHeight = static_cast<int>(std::clamp<std::int64_t>(found->get<std::int64_t>(), MinConsoleHeight, MaxConsoleHeight));
+        else if (result.error.empty()) result.error = "setting \"consoleHeight\" is not a number and was ignored";
+    }
+    if (const auto found = document->find("logTextSize"); found != document->end()) {
+        if (found->is_number_integer()) result.settings.logTextSize = static_cast<int>(std::clamp<std::int64_t>(found->get<std::int64_t>(), MinLogTextSize, MaxLogTextSize));
+        else if (result.error.empty()) result.error = "setting \"logTextSize\" is not a number and was ignored";
+    }
+    result.settings.consoleWindow = ReadWindow(*document, "consoleWindow");
     if (const auto found = document->find("coverSize"); found != document->end()) {
         if (found->is_number_integer()) result.settings.coverSize = std::clamp(found->get<int>(), MinCoverSize, MaxCoverSize);
         else if (result.error.empty()) result.error = "setting \"coverSize\" is not a number and was ignored";
@@ -207,6 +226,10 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     else document["launchArguments"] = settings.launch.arguments;
     if (UsableVariables(settings.launch.variables).empty()) document.erase("launchVariables");
     else document["launchVariables"] = VariablesToJson(settings.launch.variables);
+    document["console"] = settings.console;
+    document["consoleHeight"] = settings.consoleHeight;
+    document["logTextSize"] = settings.logTextSize;
+    if (settings.consoleWindow) document["consoleWindow"] = WindowToJson(*settings.consoleWindow);
     document["graphicsCard"] = settings.pc.graphicsCard;
     document["microphone"] = settings.pc.microphone;
     document["padIdentify"] = settings.pc.padIdentify;
@@ -219,10 +242,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     else document.erase("intelFlag");
     if (settings.windowsFlag) document["windowsFlag"] = *settings.windowsFlag;
     else document.erase("windowsFlag");
-    if (settings.window) {
-        document["window"] = {{"x", settings.window->x}, {"y", settings.window->y}, {"width", settings.window->width},
-                              {"height", settings.window->height}, {"maximized", settings.window->maximized}};
-    }
+    if (settings.window) document["window"] = WindowToJson(*settings.window);
     document.erase("python");
     WriteFileAtomically(file, document.dump(4) + "\n");
 }

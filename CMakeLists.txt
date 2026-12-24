@@ -101,6 +101,8 @@ if(LAUNCHER_BUILD_APP)
         src/app/SavesView.cpp
         src/app/ScreenshotsView.cpp
         src/app/LogViewerView.cpp
+        src/app/LogPane.cpp
+        src/app/ConsoleView.cpp
         src/app/SettingsView.cpp
         src/app/SetupView.cpp
         src/app/TrophiesView.cpp

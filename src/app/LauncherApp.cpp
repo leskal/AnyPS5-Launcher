@@ -78,6 +78,8 @@ LauncherApp::~LauncherApp() {
         } catch (const std::exception&) {
         }
     }
+    KeepConsoleWindowPlace();
+    if (consoleWindow_ || logTextSaveAt_ != 0) SaveConsoleSettings();
     if (session_) session_->Stop();
     // A downloaded update goes in place as the launcher closes, so the next start is the new one.
     ApplyLauncherUpdate(false);
@@ -336,6 +338,7 @@ void LauncherApp::Frame() {
         DrawTopBar();
         if (settings_.view == "home") DrawHome();
         else DrawLibrary();
+        DrawConsolePanel();
     }
     DrawFooter();
     DrawSetup();
@@ -368,7 +371,13 @@ void LauncherApp::Frame() {
     ImGui::End();
 }
 
-bool LauncherApp::TakeEvent(const SDL_Event& event) { return OverlayEvent(event) || CaptureEvent(event); }
+bool LauncherApp::TakeEvent(const SDL_Event& event) {
+    if (consoleWindow_ && consoleWindow_->Take(event)) {
+        consoleBusyUntil_ = SDL_GetTicks() + 600;
+        return true;
+    }
+    return OverlayEvent(event) || CaptureEvent(event);
+}
 
 void LauncherApp::BeforeFrame() {
     if (languageWanted_) {
@@ -404,11 +413,13 @@ void LauncherApp::Tick() {
     const bool musicHere = (settings_.view == "home" || tvOn_) && inFront && !session_ && !launching_;
     music_.Update(musicHere ? SelectedGame() : nullptr, static_cast<float>(settings_.homeMusicVolume) / 100.0f);
     OverlayTick();
+    ConsoleTick();
     toast_->Frame();
 }
 
 bool LauncherApp::Animating() const {
-    return job_.Busy() || scan_.Running() || launching_ || toast_->Busy() || music_.Busy() || (overlay_ && overlay_->Visible()) || screenshotAt_ != 0;
+    return job_.Busy() || scan_.Running() || launching_ || toast_->Busy() || music_.Busy() || (overlay_ && overlay_->Visible()) || screenshotAt_ != 0 ||
+           (consoleWindow_ && (consoleFrames_ > 0 || SDL_GetTicks() < consoleBusyUntil_)) || (ConsolePanelShown() && consolePane_.Scrolling());
 }
 
 void LauncherApp::ApplySettings() {
@@ -700,6 +711,8 @@ bool LauncherApp::JobOn(const GameEntry& game) const {
 bool LauncherApp::IsRunning(const GameEntry& game) const {
     return session_ && sessionLocation_ == ToUtf8(game.location);
 }
+
+bool LauncherApp::JustLaunched() const { return launching_ && SDL_GetTicks() - launchStarted_ < 1500; }
 
 bool LauncherApp::NeedsSelfConversion(const GameEntry& game) {
     return game.format == PackageFormat::Folder && (game.executable.kind == ExecutableKind::Self || game.modules.self > 0);
@@ -2172,7 +2185,7 @@ void LauncherApp::ActivateGame(const GameEntry& game) {
 void LauncherApp::DrawLibrary() {
     const auto& style = ImGui::GetStyle();
     const float panelWidth = std::min(ImGui::GetContentRegionAvail().x * 0.38f, 380.0f * scale_);
-    const float height = -FooterHeight();
+    const float height = -FooterHeight() - ConsolePanelHeight();
     if (SelectedGame() == nullptr && !result_.games.empty()) selected_ = ToUtf8(result_.games.front().location);
 
     ImGui::BeginChild("grid", ImVec2(-panelWidth - style.ItemSpacing.x, height));
@@ -2463,7 +2476,7 @@ void LauncherApp::DrawChanges(const GameEntry& game) {
 
 void LauncherApp::DrawHome() {
     const auto& style = ImGui::GetStyle();
-    const float height = -FooterHeight();
+    const float height = -FooterHeight() - ConsolePanelHeight();
     // The view never scrolls: the wheel and the pad move along the row instead.
     ImGui::BeginChild("home", ImVec2(0, height), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     const ImVec2 origin = ImGui::GetWindowPos();
@@ -2678,8 +2691,9 @@ void LauncherApp::DrawHome() {
         const float wanted = ImGui::CalcTextSize(label).x + ImGui::GetFontSize() * 3.0f;
         ImGui::PopFont();
         if (HeroButton(label, ImVec2(std::max(wide, wanted), button), !reason.empty(), action == 2)) {
-            if (action == 1) session_->Stop();
-            else if (action == 2) Play(*selected);
+            if (action == 1) {
+                if (!JustLaunched()) session_->Stop();
+            } else if (action == 2) Play(*selected);
             else if (action == 4) StartConvertSelf(*selected);
             else StartInstall(*selected);
         }
@@ -3339,6 +3353,8 @@ void LauncherApp::DrawLaunchScreen() {
         }
         return;
     }
+    // With the console open, the log tells how the start goes: nothing goes over the launcher.
+    if (!settings_.console.empty() && !tvOn_ && !ImGui::IsPopupOpen("Starting")) return;
     if (!ImGui::IsPopupOpen("Starting")) ImGui::OpenPopup("Starting");
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28.0f * scale_, 24.0f * scale_));
@@ -3618,7 +3634,7 @@ void LauncherApp::DrawDetailsBody(const GameEntry& game) {
     const ImVec2 mainAt = ImGui::GetCursorScreenPos();
     bool mainGlyph = false;
     if (IsRunning(game)) {
-        if (PrimaryButton(T("Stop"), ImVec2(mainWidth, buttonHeight))) session_->Stop();
+        if (PrimaryButton(T("Stop"), ImVec2(mainWidth, buttonHeight)) && !JustLaunched()) session_->Stop();
     } else if (manifest != nullptr) {
         const auto reason = PlayBlocker(game);
         ImGui::BeginDisabled(!reason.empty());
@@ -4330,7 +4346,7 @@ void LauncherApp::DrawJobRow() {
     const auto done = control.Done();
     const float font = ImGui::GetFontSize();
     const float height = JobRowHeight();
-    const float width = ImGui::GetContentRegionAvail().x;
+    const float width = ImGui::GetContentRegionAvail().x - ConsoleChipWidth();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     auto* draw = ImGui::GetWindowDrawList();
     const float mid = at.y + height * 0.5f;
@@ -4442,7 +4458,7 @@ void LauncherApp::DrawMessageRow() {
     const auto& style = ImGui::GetStyle();
     const float font = ImGui::GetFontSize();
     const float height = JobRowHeight();
-    const float width = ImGui::GetContentRegionAvail().x;
+    const float width = ImGui::GetContentRegionAvail().x - ConsoleChipWidth();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     auto* draw = ImGui::GetWindowDrawList();
     const float mid = at.y + height * 0.5f;
@@ -4501,7 +4517,10 @@ void LauncherApp::DrawMessageRow() {
 }
 
 void LauncherApp::DrawFooter() {
-    if (!tvOn_) ImGui::Separator();
+    if (!tvOn_) {
+        ImGui::Separator();
+        DrawConsoleChip();
+    }
     const auto& style = ImGui::GetStyle();
     bool drew = false;
     if (job_.Busy()) {
@@ -4516,7 +4535,8 @@ void LauncherApp::DrawFooter() {
         if (!drew) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + firstPad);
         drew = true;
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(Green, finishing_ ? T("Moving the saves of %s back") : session_->Started() ? T("Playing %s") : T("Starting %s"), session_->Name().c_str());
+        const std::string name = Elide(session_->Name(), std::max(ImGui::GetFontSize() * 6.0f, (ImGui::GetContentRegionAvail().x - ConsoleChipWidth()) * 0.5f));
+        ImGui::TextColored(Green, finishing_ ? T("Moving the saves of %s back") : session_->Started() ? T("Playing %s") : T("Starting %s"), name.c_str());
         ImGui::SameLine();
         ImGui::TextColored(Dim, T("profile %s"), layout_.profile.c_str());
     }
@@ -4525,8 +4545,9 @@ void LauncherApp::DrawFooter() {
     } else if (!drew && !tvOn_) {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + firstPad);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(Dim, "%s", settings_.view == "home" ? T("Scroll or click to pick a game; double-click to play; \"...\" beside Play for every action.")
-                                                                : T("Select a game to see it; double-click to play; right-click for every action."));
+        const std::string tip = settings_.view == "home" ? T("Scroll or click to pick a game; double-click to play; \"...\" beside Play for every action.")
+                                                                : T("Select a game to see it; double-click to play; right-click for every action.");
+        ImGui::TextColored(Dim, "%s", Elide(tip, ImGui::GetContentRegionAvail().x - ConsoleChipWidth()).c_str());
     }
 }
 
@@ -4725,6 +4746,10 @@ void LauncherApp::ApplyCurrentTheme() {
     ApplyTheme(style, WantDark(settings_.theme));
     style.ScaleAllSizes(scale_);
     style.FontScaleDpi = scale_;
+    if (consoleWindow_) {
+        consoleWindow_->SetTheme(WantDark(settings_.theme));
+        consoleFrames_ = 3;
+    }
 }
 
 void LauncherApp::AdoptConfiguredFolder() {

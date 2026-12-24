@@ -64,7 +64,9 @@ static std::string FontconfigSans() {
 
 ImFont* MonoFont = nullptr;
 
-void LoadMonoFont(ImGuiIO& io) {
+void LoadMonoFont(ImGuiIO& io) { MonoFont = AddMonoFont(io); }
+
+ImFont* AddMonoFont(ImGuiIO& io) {
     std::vector<std::string> candidates;
 #ifdef _WIN32
     std::string fonts = "C:\\Windows\\Fonts\\";
@@ -86,8 +88,9 @@ void LoadMonoFont(ImGuiIO& io) {
     for (const auto& path : candidates) {
         if (!std::filesystem::is_regular_file(FromUtf8(path))) continue;
         ImFontConfig config;
-        if ((MonoFont = io.Fonts->AddFontFromFileTTF(path.c_str(), 15.0f, &config)) != nullptr) return;
+        if (auto* font = io.Fonts->AddFontFromFileTTF(path.c_str(), 15.0f, &config)) return font;
     }
+    return nullptr;
 }
 
 void LoadFonts(ImGuiIO& io) {

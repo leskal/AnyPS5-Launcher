@@ -13,6 +13,86 @@ msgctxt "language name"
 msgid "English"
 msgstr ""
 
+#: src/app/ConsoleView.cpp
+msgid "AnyPS5 Launcher: console"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Can't open the console's window"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Console"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Live"
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/core/Diagnosis.cpp
+msgid "Ended"
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LogViewerView.cpp
+msgid "Copy selected"
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LogViewerView.cpp
+msgid "Copy"
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LogViewerView.cpp
+msgid "Follow"
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LauncherApp.cpp
+msgid "Clear"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Own window"
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LogViewerView.cpp
+msgid "Search the log"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Stay at the end as the game writes; scrolling up stops it"
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LogViewerView.cpp
+msgid "Click a line to select it, Shift+click to select up to it; without a selection, every line shown"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Empty the console; the log file keeps every line"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Move the console to its own window, to keep beside the game or on another screen. Closing that window brings it back here."
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LauncherApp.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
+msgid "Close"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Start a game to see its log here as it runs."
+msgstr ""
+
+#: src/app/ConsoleView.cpp src/app/LogViewerView.cpp
+msgid "Nothing written yet."
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Close the console"
+msgstr ""
+
+#: src/app/ConsoleView.cpp
+msgid "Show the running game's log, live"
+msgstr ""
+
 #: src/app/ControlsView.cpp
 msgid "this game"
 msgstr ""
@@ -1110,7 +1190,7 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/LogViewerView.cpp src/app/ScreenshotsView.cpp src/app/TrophiesView.cpp
+#: src/app/LauncherApp.cpp src/app/LogPane.cpp src/app/ScreenshotsView.cpp src/app/TrophiesView.cpp
 msgid "All"
 msgstr ""
 
@@ -1441,10 +1521,6 @@ msgstr ""
 msgid "Save fingerprint"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/TvModeView.cpp src/app/VersionsView.cpp
-msgid "Close"
-msgstr ""
-
 #: src/app/LauncherApp.cpp
 msgid "Folder to .zar: "
 msgstr ""
@@ -1455,10 +1531,6 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Search games by name or serial"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Clear"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2856,6 +2928,20 @@ msgstr ""
 msgid "This launcher's version and its updates."
 msgstr ""
 
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LogPane.cpp
+msgid "Warnings {0}"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LogPane.cpp
+msgid "Errors {0}"
+msgstr ""
+
+#: src/app/LogPane.cpp
+msgid "No line matches."
+msgstr ""
+
 #: src/app/LogViewerView.cpp
 msgid "No logs yet: one is written each time the game runs."
 msgstr ""
@@ -2879,33 +2965,7 @@ msgid "  (newest)"
 msgstr ""
 
 #: src/app/LogViewerView.cpp
-msgid "Search the log"
-msgstr ""
-
-#. {0}, {1}... are filled in by the launcher; keep them, in any order.
-#: src/app/LogViewerView.cpp
-msgid "Warnings {0}"
-msgstr ""
-
-#. {0}, {1}... are filled in by the launcher; keep them, in any order.
-#: src/app/LogViewerView.cpp
-msgid "Errors {0}"
-msgstr ""
-
-#: src/app/LogViewerView.cpp
-msgid "Follow"
-msgstr ""
-
-#: src/app/LogViewerView.cpp
 msgid "Read what the game writes as it runs, and stay at the end"
-msgstr ""
-
-#: src/app/LogViewerView.cpp
-msgid "Copy selected"
-msgstr ""
-
-#: src/app/LogViewerView.cpp
-msgid "Copy"
 msgstr ""
 
 #: src/app/LogViewerView.cpp
@@ -2921,19 +2981,7 @@ msgid "the lines shown"
 msgstr ""
 
 #: src/app/LogViewerView.cpp
-msgid "Click a line to select it, Shift+click to select up to it; without a selection, every line shown"
-msgstr ""
-
-#: src/app/LogViewerView.cpp
 msgid "Open in app"
-msgstr ""
-
-#: src/app/LogViewerView.cpp
-msgid "Nothing written yet."
-msgstr ""
-
-#: src/app/LogViewerView.cpp
-msgid "No line matches."
 msgstr ""
 
 #, c-format
@@ -4578,10 +4626,6 @@ msgstr ""
 
 #: src/core/Diagnosis.cpp
 msgid "Stopped on an error"
-msgstr ""
-
-#: src/core/Diagnosis.cpp
-msgid "Ended"
 msgstr ""
 
 #: src/core/Diagnosis.cpp

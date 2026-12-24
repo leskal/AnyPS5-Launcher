@@ -41,6 +41,14 @@ SavedWindow PlaceWindow(const std::optional<SavedWindow>& saved, const std::vect
 constexpr int MinCoverSize = 50;
 constexpr int MaxCoverSize = 200;
 
+// The smallest and largest Settings::consoleHeight.
+constexpr int MinConsoleHeight = 140;
+constexpr int MaxConsoleHeight = 1200;
+
+// The smallest and largest Settings::logTextSize.
+constexpr int MinLogTextSize = 50;
+constexpr int MaxLogTextSize = 300;
+
 struct Settings {
     std::string anyps5Folder;   // the chosen AnyPS5 version's folder
     std::string anyps5Version;  // its id in <launcher>/anyps5/versions.json
@@ -72,6 +80,10 @@ struct Settings {
     bool tvMode = false;           // full screen, larger, for a controller (the Home row with tabs); kept for the next start
     bool checkUpdates = true;      // look for a newer launcher at start
     bool logViewer = true;         // logs open in the launcher's own viewer; false: in the app that opens .log files
+    std::string console;           // the running game's log, live: "panel" (under the games), "window" (its own) or empty: closed
+    int consoleHeight = 270;       // the panel's height in points
+    int logTextSize = 100;         // the lines in the console and the log viewer, in percent of the default size
+    std::optional<SavedWindow> consoleWindow;  // where the console's own window was
     PcSettings pc;                 // the graphics card, microphone, pads and clock every game gets
     LaunchOptions launch;          // arguments and variables every game starts with; a game's own come after them
     std::optional<SavedWindow> window;  // where the window was when it last closed
