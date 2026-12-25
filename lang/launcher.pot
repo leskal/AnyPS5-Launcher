@@ -2466,22 +2466,6 @@ msgid ". Saves stay in the profile."
 msgstr ""
 
 #: src/app/LauncherApp.cpp
-msgid "No saves or trophies of this game in profile "
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid " yet"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Zips the saves and trophies of profile "
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid " into "
-msgstr ""
-
-#: src/app/LauncherApp.cpp
 msgid "Create shortcut"
 msgstr ""
 

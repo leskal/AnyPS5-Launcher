@@ -248,17 +248,9 @@ void LauncherApp::DrawPageGlyph(ImDrawList* draw, SettingsPage page, ImVec2 c, f
         draw->AddLine(ImVec2(c.x - r * 0.5f, c.y - r * 0.25f), ImVec2(c.x - r * 0.5f, c.y + r * 0.25f), ink, line);
         draw->AddCircleFilled(ImVec2(c.x + r * 0.5f, c.y), r * 0.15f, ink);
         break;
-    case SettingsPage::Saves: {  // two arrows going round
-        draw->PathArcTo(c, r * 0.85f, 3.4f, 5.9f, 12);
-        draw->PathStroke(ink, 0, line);
-        draw->PathArcTo(c, r * 0.85f, 0.25f, 2.75f, 12);
-        draw->PathStroke(ink, 0, line);
-        const ImVec2 a(c.x + std::cos(5.9f) * r * 0.85f, c.y + std::sin(5.9f) * r * 0.85f);
-        const ImVec2 b(c.x + std::cos(2.75f) * r * 0.85f, c.y + std::sin(2.75f) * r * 0.85f);
-        draw->AddTriangleFilled(ImVec2(a.x - r * 0.3f, a.y - r * 0.15f), ImVec2(a.x + r * 0.25f, a.y - r * 0.2f), ImVec2(a.x, a.y + r * 0.3f), ink);
-        draw->AddTriangleFilled(ImVec2(b.x + r * 0.3f, b.y + r * 0.15f), ImVec2(b.x - r * 0.25f, b.y + r * 0.2f), ImVec2(b.x, b.y - r * 0.3f), ink);
+    case SettingsPage::Saves:  // a floppy disk, as everywhere else for saves
+        DrawDetailGlyph(draw, DetailGlyph::Save, c, r * 1.1f, ink);
         break;
-    }
     case SettingsPage::Playing:  // a trophy cup
         draw->AddRectFilled(ImVec2(c.x - r * 0.6f, c.y - r * 0.8f), ImVec2(c.x + r * 0.6f, c.y + r * 0.05f), ink, r * 0.5f, ImDrawFlags_RoundCornersBottom);
         draw->AddLine(ImVec2(c.x, c.y), ImVec2(c.x, c.y + r * 0.55f), ink, line);

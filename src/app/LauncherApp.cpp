@@ -3992,7 +3992,8 @@ void LauncherApp::DrawMenuGlyph(ImDrawList* draw, MenuGlyph glyph, ImVec2 c, flo
             draw->AddPolyline(pts, 4, ink, ImDrawFlags_Closed, line);
         }
         break;
-    case MenuGlyph::Save:
+    case MenuGlyph::Save: DrawDetailGlyph(draw, DetailGlyph::Save, c, u, ink); break;
+    case MenuGlyph::Tray:
         // An arrow down into a tray.
         draw->AddLine(ImVec2(c.x, c.y - u * 0.85f), ImVec2(c.x, c.y + u * 0.25f), ink, line);
         draw->AddLine(ImVec2(c.x - u * 0.42f, c.y - u * 0.15f), ImVec2(c.x, c.y + u * 0.27f), ink, line);
@@ -4207,7 +4208,7 @@ void LauncherApp::DrawActionItems(const GameEntry& game) {
         else if (game.format == PackageFormat::Folder) how = T("Moves the game's files into ") + ToUtf8(home / "app0") + T(" (a rename, nothing is copied), then relinks.");
         else how = T("Moves the .zar unchanged to ") + ToUtf8(home / "app0.zar") + T(" and extracts only eboot, sce_sys and the modules into ") +
                    ToUtf8(home / "app0") + T(", then relinks.");
-        if (MenuRow(manifest != nullptr ? T("Reinstall with AnyPS5") : T("Install with AnyPS5"), MenuGlyph::Install, InstallBlocker(game),
+        if (MenuRow(manifest != nullptr ? T("Reinstall with AnyPS5") : T("Install with AnyPS5"), MenuGlyph::Tray, InstallBlocker(game),
                        how + T(" The exe goes into ") + ToUtf8(home) + T("; the relinker writes <module>.guest.prx beside each module. Nothing is linked."))) {
             StartInstall(game);
         }
@@ -4218,13 +4219,6 @@ void LauncherApp::DrawActionItems(const GameEntry& game) {
         const std::string what = game.format == PackageFormat::Zar ? T("moves the .zar back to ") + ToUtf8(game.home.parent_path() / T("<its old name>")) + T(" and deletes the extracted files")
                                                                    : T("moves the game's files out of app0 back into ") + ToUtf8(game.home);
         if (MenuRow(T("Remove install"), MenuGlyph::Remove, reason, T("Deletes the exe and the relinker's outputs, ") + what + T(". Saves stay in the profile."))) StartRemoveInstall(game);
-    }
-    {
-        const bool hasSaves = HasSaves(layout_, serial);
-        if (MenuRow(T("Back up saves"), MenuGlyph::Save, hasSaves ? (session_ ? T("Not while a game runs") : "") : T("No saves or trophies of this game in profile ") + layout_.profile + T(" yet"),
-                       T("Zips the saves and trophies of profile ") + layout_.profile + T(" into ") + ToUtf8(SaveBackupFolder(layout_, serial)))) {
-            StartBackUpSaves(serial);
-        }
     }
     if (BeginMenuGroup(T("Create shortcut"), MenuGlyph::Shortcut)) {
         const char* tip = T("Starts the game through the launcher, so its saves and play time work as usual");

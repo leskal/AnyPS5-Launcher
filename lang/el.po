@@ -2238,22 +2238,6 @@ msgstr "Στιγμιότυπα..."
 msgid "Not while a game runs"
 msgstr "Όχι όσο εκτελείται παιχνίδι"
 
-#: src/app/Main.cpp
-msgid "No saves or trophies of this game in profile "
-msgstr "Δεν υπάρχουν αποθηκεύσεις ή τρόπαια αυτού του παιχνιδιού στο προφίλ "
-
-#: src/app/Main.cpp
-msgid " yet"
-msgstr " ακόμα"
-
-#: src/app/Main.cpp
-msgid "Zips the saves and trophies of profile "
-msgstr "Συμπιέζει τις αποθηκεύσεις και τα τρόπαια του προφίλ "
-
-#: src/app/Main.cpp
-msgid " into "
-msgstr " στο "
-
 #: src/app/LauncherApp.cpp
 msgid "Create shortcut"
 msgstr "Δημιουργία συντόμευσης"
