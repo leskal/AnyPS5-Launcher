@@ -8,8 +8,9 @@
 namespace launcher {
 
 // The sound of a trophy card, made in code: interleaved stereo at TrophyChimeRate.
-// style is the setting trophyStyle: "classic" is one chime for every trophy, "glint" has
-// more bells the higher the grade, "medal" strikes each grade's own metal.
+// style is the setting trophyStyle: "classic" is a short plain
+// chime, "glint" has more bells the higher the grade, "medal" strikes each grade's own
+// metal. Each grade sounds different in all three.
 inline constexpr int TrophyChimeRate = 48000;
 
 // When the medal lands, in seconds after the card starts; its picture and its sound share it.

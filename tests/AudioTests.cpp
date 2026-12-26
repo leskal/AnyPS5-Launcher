@@ -144,14 +144,10 @@ TEST(TrophyChimesFollowTheStyleAndTheGrade) {
             CHECK(finite);
             CHECK(loudest > 0.1f);
             CHECK(loudest < 0.4f);
-            if (std::string(style) == "classic") {
-                CHECK(samples == launcher::TrophyChime("classic", TrophyGrade::Bronze));
-            } else {
-                CHECK(samples.size() > shorter);  // longer the higher the grade
-                shorter = samples.size();
-                CHECK(std::abs(samples.back()) < 0.001f);  // no click at its end
-                CHECK(samples.size() < std::size_t{2 * 6 * launcher::TrophyChimeRate});  // over before its card
-            }
+            CHECK(samples.size() > shorter);  // each grade its own, longer the higher the grade
+            shorter = samples.size();
+            CHECK(std::abs(samples.back()) < 0.001f);  // no click at its end
+            CHECK(samples.size() < std::size_t{2 * 6 * launcher::TrophyChimeRate});  // over before its card
         }
     }
     // A style this build doesn't know: the classic chime.

@@ -4960,8 +4960,8 @@ msgid "The card lights up in the trophy's colour, with more bells the higher the
 msgstr "Η κάρτα φωτίζεται στο χρώμα του τροπαίου, με περισσότερες καμπάνες όσο ανώτερο είναι."
 
 #: src/app/SettingsView.cpp
-msgid "A plain card with the same chime for every trophy."
-msgstr "Μια απλή κάρτα με τον ίδιο ήχο για κάθε τρόπαιο."
+msgid "A plain card with a short chime, a different one for each grade, bronze to platinum."
+msgstr "Μια απλή κάρτα με σύντομο ήχο, διαφορετικό για κάθε βαθμίδα, από το χάλκινο ως το πλατινένιο."
 
 #: src/app/SettingsView.cpp
 msgid "Style"

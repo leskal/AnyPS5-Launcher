@@ -137,24 +137,6 @@ std::vector<float> Finish(const Mix& mix, float wet, float peak) {
     return samples;
 }
 
-// Two short bell-like notes, the same for every trophy.
-std::vector<float> Classic() {
-    std::vector<float> samples(static_cast<std::size_t>(Rate * 0.75) * 2);
-    const auto note = [&](float start, float frequency, float level) {
-        const auto first = static_cast<std::size_t>(start * static_cast<float>(Rate));
-        for (std::size_t i = first; i < samples.size() / 2; ++i) {
-            const float t = static_cast<float>(i - first) / static_cast<float>(Rate);
-            const float envelope = std::min(1.0f, t * 200.0f) * std::exp(-t * 6.0f);
-            const float value = level * envelope * (std::sin(6.2831853f * frequency * t) + 0.3f * std::sin(6.2831853f * frequency * 2.0f * t));
-            samples[i * 2] += value;
-            samples[i * 2 + 1] += value;
-        }
-    };
-    note(0.0f, 987.77f, 0.10f);   // B5
-    note(0.12f, 1318.5f, 0.10f);  // E6
-    return samples;
-}
-
 int Rank(TrophyGrade grade) {
     switch (grade) {
     case TrophyGrade::Bronze: return 0;
@@ -165,10 +147,52 @@ int Rank(TrophyGrade grade) {
     return 0;
 }
 
+// A short plain chime, without a room around it, in the same voice for every grade: two
+// notes for bronze, a quick three for silver, four that bounce up for gold, and for
+// platinum a run into a chord that rings on.
+std::vector<float> Classic(int rank) {
+    struct Note {
+        float start;
+        float frequency;
+        float level;
+        float decay;
+    };
+    static constexpr std::array<double, 4> seconds{0.75, 0.9, 1.1, 2.0};
+    static const std::array<std::vector<Note>, 4> notes{{
+        {{0.0f, 987.77f, 0.10f, 6.0f}, {0.12f, 1318.5f, 0.10f, 6.0f}},
+        {{0.0f, 1174.66f, 0.10f, 7.0f}, {0.09f, 1479.98f, 0.10f, 7.0f}, {0.18f, 1760.0f, 0.10f, 5.5f}},
+        {{0.0f, 783.99f, 0.10f, 6.0f}, {0.10f, 1174.66f, 0.10f, 6.0f}, {0.20f, 987.77f, 0.10f, 6.0f}, {0.32f, 1567.98f, 0.11f, 4.5f}},
+        {{0.0f, 1046.5f, 0.09f, 7.0f}, {0.08f, 1318.51f, 0.09f, 7.0f}, {0.16f, 1567.98f, 0.09f, 7.0f},
+         {0.32f, 523.25f, 0.06f, 2.4f}, {0.32f, 1046.5f, 0.05f, 2.4f}, {0.32f, 1318.51f, 0.05f, 2.4f}, {0.32f, 1567.98f, 0.05f, 2.4f}, {0.32f, 2093.0f, 0.07f, 2.8f}},
+    }};
+    const auto at = static_cast<std::size_t>(rank);
+    const auto rate = static_cast<float>(Rate);
+    std::vector<float> samples(static_cast<std::size_t>(Rate * seconds[at]) * 2);
+    const std::size_t frames = samples.size() / 2;
+    for (const auto& note : notes[at]) {
+        const auto first = static_cast<std::size_t>(note.start * rate);
+        for (std::size_t i = first; i < frames; ++i) {
+            const float t = static_cast<float>(i - first) / rate;
+            const float envelope = std::min(1.0f, t * 200.0f) * std::exp(-t * note.decay);
+            const float value = note.level * envelope * (std::sin(6.2831853f * note.frequency * t) + 0.3f * std::sin(6.2831853f * note.frequency * 2.0f * t));
+            samples[i * 2] += value;
+            samples[i * 2 + 1] += value;
+        }
+    }
+    // What is left of the notes fades out, so the end doesn't click.
+    const auto fade = static_cast<std::size_t>(Rate * 0.1);
+    for (std::size_t i = frames - fade; i < frames; ++i) {
+        const float left = static_cast<float>(frames - 1 - i) / static_cast<float>(fade);
+        samples[i * 2] *= left;
+        samples[i * 2 + 1] *= left;
+    }
+    return samples;
+}
+
 // The loudest point of each grade's sound, bronze to platinum.
 constexpr std::array<float, 4> Peaks{0.22f, 0.26f, 0.30f, 0.36f};
 
-// Bells that climb: two for bronze (the classic chime's notes) up to eight for platinum.
+// Bells that climb: two for bronze (the classic chime's) up to eight for platinum.
 std::vector<float> Glint(int rank) {
     static constexpr std::array<double, 4> seconds{1.6, 1.9, 2.4, 3.4};
     static constexpr std::array<double, 4> steps{0.12, 0.11, 0.095, 0.085};
@@ -245,7 +269,7 @@ std::vector<float> Medal(int rank) {
 std::vector<float> TrophyChime(std::string_view style, TrophyGrade grade) {
     if (style == "glint") return Glint(Rank(grade));
     if (style == "medal") return Medal(Rank(grade));
-    return Classic();
+    return Classic(Rank(grade));
 }
 
 }  // namespace launcher

@@ -69,7 +69,8 @@ struct Settings {
     // "bottom-center" or "bottom-right" of the game's window.
     std::string trophyPosition = "top-right";
     std::string trophyAnimation = "slide";  // how it comes and goes: "slide", "fade" or "none"
-    // What it looks and sounds like: "classic" (the same for every trophy), "glint" or
+    // What it looks and sounds like: "classic" (the same look for every
+    // trophy, a chime for each grade), "glint" or
     // "medal" (both more festive the higher the trophy's grade).
     std::string trophyStyle = "classic";
     bool hideWhilePlaying = false; // minimize the launcher once the game's window is up

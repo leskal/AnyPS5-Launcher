@@ -3752,7 +3752,7 @@ msgid "The card lights up in the trophy's colour, with more bells the higher the
 msgstr ""
 
 #: src/app/SettingsView.cpp
-msgid "A plain card with the same chime for every trophy."
+msgid "A plain card with a short chime, a different one for each grade, bronze to platinum."
 msgstr ""
 
 #: src/app/SettingsView.cpp

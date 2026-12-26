@@ -989,7 +989,7 @@ void LauncherApp::DrawTrophyCardSettings() {
         const bool medal = draft_.trophyStyle == "medal";
         const char* styleNote = medal                            ? T("A medal of the trophy's own metal drops in and opens the card. Each metal sounds different.")
                                 : draft_.trophyStyle == "glint" ? T("The card lights up in the trophy's colour, with more bells the higher the trophy.")
-                                                                : T("A plain card with the same chime for every trophy.");
+                                                                : T("A plain card with a short chime, a different one for each grade, bronze to platinum.");
         static constexpr const char* positions[] = {"top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"};
         const char* positionNames[] = {T("Top left"), T("Top centre"), T("Top right"), T("Bottom left"), T("Bottom centre"), T("Bottom right")};
         static constexpr const char* animations[] = {"slide", "fade", "none"};
