@@ -70,7 +70,7 @@ void LauncherApp::DrawGameSettings() {
     const std::string note = T("Applied at each start of ") + settingsSerial_ + T(" in profile ") + layout_.profile + T(". Unchanged settings use AnyPS5's defaults.");
     bool close = DialogHeader(title.c_str(), note.c_str());
     const float footer = ImGui::GetFrameHeight() * 1.3f + style.ItemSpacing.y * 3 + ImGui::GetTextLineHeightWithSpacing();
-    ImGui::BeginChild("game-settings-body", ImVec2(0, -footer));
+    BeginPadBody("game-settings-body", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_None, true);
 
     Section("display", T("Display"), nullptr, [&] {
         SettingRow(T("Screen"), T("F11 switches while playing."), [&] {
@@ -251,7 +251,7 @@ void LauncherApp::DrawGameSettings() {
         if (ImGui::Button(T("Import..."))) Picker().OpenFile(window_, &importPick_, T("AnyPS5 Launcher game settings"), "anyps5game");
         ImGui::EndDisabled();
     });
-    ImGui::EndChild();
+    EndPadBody();
 
     if (!gameSettingsError_.empty()) ImGui::TextColored(Red, "%s", Elide(gameSettingsError_, ImGui::GetContentRegionAvail().x).c_str());
     else ImGui::TextColored(Dim, "%s", Elide(ToUtf8(layout_.GameSettingsFile(settingsSerial_)), ImGui::GetContentRegionAvail().x).c_str());
@@ -385,7 +385,7 @@ void LauncherApp::LaunchVariablesField(const char* id, LaunchVariables& variable
         ImGui::SameLine();
         // A round x, like a dialog's close button.
         ImGui::BeginDisabled(blank);
-        if (ImGui::InvisibleButton("##remove", ImVec2(remove, remove))) removeAt = i;
+        if (ImGui::InvisibleButton("##remove", ImVec2(remove, remove), ImGuiButtonFlags_EnableNav)) removeAt = i;
         const bool hovered = ImGui::IsItemHovered();
         ImGui::EndDisabled();
         const ImVec2 at = ImGui::GetItemRectMin();

@@ -341,6 +341,7 @@ void LauncherApp::Frame() {
         DrawConsolePanel();
     }
     DrawFooter();
+    MoveHomeFocus();
     DrawSetup();
     DrawNewProfile();
     DrawEditProfile();
@@ -350,8 +351,12 @@ void LauncherApp::Frame() {
     DrawRestoreDialog();
     DrawPlayWithOptions();
     DrawCloseConfirm();
-    // Options on a controller opens Settings when nothing else is open.
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !session_) OpenSettings();
+    // Options on a controller, when nothing else is open: the quick menu in TV mode, else Settings.
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+        if (tvOn_) openTvMenu_ = true;
+        else if (!session_) OpenSettings();
+    }
+    if (tvOn_) DrawTvQuickMenu();
     DrawGameSettings();
     DrawScreenshots();
     if (!savesInSettings_) DrawSaves();  // opened from Settings, it is drawn over Settings
@@ -364,6 +369,7 @@ void LauncherApp::Frame() {
     if (controlsScope_ == 0) DrawControls();  // the profile's controls are drawn over Settings
     if (tvOn_) {
         DrawTvKeyboard();
+        DrawTvFieldKeyboard();
         DrawTvHints();
     }
     CloseFrontDialog() = false;  // no dialog took it
@@ -385,9 +391,12 @@ void LauncherApp::BeforeFrame() {
         ApplyLanguage();
     }
     auto& io = ImGui::GetIO();
-    const bool testing = padTestDrawn_;
-    padTestDrawn_ = false;
-    if (testing) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    padTesting_ = std::exchange(padTestDrawn_, false);
+    // While Controls waits for a key, or the on-screen keyboard types into a field, the pad's
+    // buttons are theirs. (Also in the frame after: the press that ended it is no one else's.)
+    const bool capturing = std::exchange(padCaptured_, !capture_.empty()) || !capture_.empty();
+    padTaken_ = capturing || tvFieldOpen_;
+    if (padTesting_ || padTaken_) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
     else io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     // While a game is in front (the pads reach the launcher then, for the overlay), the
     // launcher's own window doesn't move with them.
@@ -401,6 +410,7 @@ void LauncherApp::BeforeFrame() {
     if (tvKeyboardOpen_) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
     else io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     PrepareTvFrame();
+    ReadTvPads();
 }
 
 void LauncherApp::Tick() {
@@ -1056,7 +1066,7 @@ void LauncherApp::DrawBackupCard() {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, WindowColor);
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f * s);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
-            ImGui::BeginChild(id, ImVec2(half, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+            ImGui::BeginChild(id, ImVec2(half, 0), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
             const float icon = ImGui::GetFontSize() * 1.5f;
             const ImVec2 at = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + icon * 1.5f, at.y + icon * 1.5f), ImGui::GetColorU32(Fade(Accent, 0.18f)), 8.0f * s);
@@ -1145,7 +1155,7 @@ void LauncherApp::DrawRestoreDialog() {
         // The games, a group per profile in the zip.
         const float listHeight = std::min(font * 20.0f, static_cast<float>(plan.games.size() + plan.into.size()) * ImGui::GetFrameHeightWithSpacing() + static_cast<float>(plan.into.size()) * 6.0f * s + style.WindowPadding.y * 2);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, Card);
-        ImGui::BeginChild("##restore-games", ImVec2(0, listHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+        BeginPadBody("##restore-games", ImVec2(0, listHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
         std::string current;
         for (std::size_t index = 0; index < plan.games.size(); ++index) {
             const auto& game = plan.games[index];
@@ -1204,7 +1214,7 @@ void LauncherApp::DrawRestoreDialog() {
             if (plan.chosen[index]) ++chosen;
             ImGui::PopID();
         }
-        ImGui::EndChild();
+        EndPadBody();
         ImGui::PopStyleColor();
         if (job_.Busy()) ImGui::TextColored(Amber, "%s", T("Another task is running; restore when it ends."));
         if (session_ != nullptr) ImGui::TextColored(Amber, "%s", T("After the game closes: its saves are with it while it runs."));
@@ -1375,7 +1385,7 @@ void LauncherApp::DrawPackageDialog() {
         const auto choice = [&](const char* id, const char* title, const char* note, bool chosen) {
             const ImVec2 start = ImGui::GetCursorScreenPos();
             const float height = font * 3.4f;
-            const bool pressed = ImGui::InvisibleButton(id, ImVec2(half, height));
+            const bool pressed = ImGui::InvisibleButton(id, ImVec2(half, height), ImGuiButtonFlags_EnableNav);
             const bool hovered = ImGui::IsItemHovered();
             auto* draw = ImGui::GetWindowDrawList();
             draw->AddRectFilled(start, ImVec2(start.x + half, start.y + height), ImGui::GetColorU32(hovered ? CardHover : Card), 10.0f * s);
@@ -1664,13 +1674,16 @@ void LauncherApp::DrawProfileSelector() {
     const bool pressed = ImGui::InvisibleButton("profile", ImVec2(width, height));
     const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
     ImGui::EndDisabled();
+    if (tvOn_) HomeSpotHere(HomeRow::Tabs);
+    const bool focused = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
     if (hovered) ImGui::SetTooltip("%s", locked ? T("The profile can't change while a game runs") : T("Profile: saves, trophies, controls and language"));
-    if (pressed && !locked) ImGui::OpenPopup("profile-menu");
+    if ((pressed || std::exchange(openProfileMenu_, false)) && !locked) ImGui::OpenPopup("profile-menu");
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 end(at.x + width, at.y + height);
     const bool open = ImGui::IsPopupOpen("profile-menu");
     draw->AddRectFilled(at, end, ImGui::GetColorU32(open ? style.Colors[ImGuiCol_ButtonActive] : hovered && !locked ? style.Colors[ImGuiCol_ButtonHovered] : style.Colors[ImGuiCol_Button]),
                        height * 0.5f);
+    if (focused) draw->AddRect(ImVec2(at.x - 2.0f * scale, at.y - 2.0f * scale), ImVec2(end.x + 2.0f * scale, end.y + 2.0f * scale), ImGui::GetColorU32(Accent), height * 0.5f + 2.0f * scale, 0, 2.0f * scale);
     DrawProfileAvatar(layout_.profile, ImVec2(at.x + 4.0f * scale, at.y + 4.0f * scale), avatar);
     const ImU32 ink = ImGui::GetColorU32(locked ? style.Colors[ImGuiCol_TextDisabled] : style.Colors[ImGuiCol_Text]);
     const float textX = at.x + 4.0f * scale + avatar + 8.0f * scale;
@@ -2188,7 +2201,7 @@ void LauncherApp::DrawLibrary() {
     const float height = -FooterHeight() - ConsolePanelHeight();
     if (SelectedGame() == nullptr && !result_.games.empty()) selected_ = ToUtf8(result_.games.front().location);
 
-    ImGui::BeginChild("grid", ImVec2(-panelWidth - style.ItemSpacing.x, height));
+    ImGui::BeginChild("grid", ImVec2(-panelWidth - style.ItemSpacing.x, height), ImGuiChildFlags_NavFlattened);
     DrawGrid();
     ImGui::EndChild();
     ImGui::SameLine();
@@ -2202,7 +2215,7 @@ void LauncherApp::DrawLibrary() {
     }
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f * scale_, 16.0f * scale_));
-    ImGui::BeginChild("details", ImVec2(0, height), ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::BeginChild("details", ImVec2(0, height), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
     if (const auto* game = SelectedGame()) DrawDetails(*game);
     else DrawEmptyDetails();
     ImGui::EndChild();
@@ -2248,7 +2261,7 @@ void LauncherApp::DrawGrid() {
         const auto key = ToUtf8(game.location);
         ImGui::PushID(key.c_str());
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        ImGui::InvisibleButton("tile", ImVec2(tile, tile + textBlock));
+        ImGui::InvisibleButton("tile", ImVec2(tile, tile + textBlock), ImGuiButtonFlags_EnableNav);
         const bool visible = ImGui::IsItemVisible();
         const bool hovered = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) selected_ = key;
@@ -2576,6 +2589,7 @@ void LauncherApp::DrawHome() {
             focusTile_ = false;
             FocusLastItem();
         }
+        if (isSelected) HomeSpotHere(HomeRow::Games);
         if (ImGui::IsItemClicked()) selected_ = key;
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ActivateGame(game);
         if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
@@ -2613,9 +2627,11 @@ void LauncherApp::DrawHome() {
         const float rounding = (isSelected ? 14.0f : 10.0f) * scale_;
         if (isSelected) {
             // A soft glow marks the selected game instead of a ring, which read as a stray line around the icon.
+            // It fades while the pad is on a button or a card, so only one thing looks chosen.
+            const float glow = tvOn_ && homeRow_ != HomeRow::Games && homeRow_ != HomeRow::None ? 0.02f : 0.07f;
             for (int ring = 6; ring >= 1; --ring) {
                 const float grow = static_cast<float>(ring) * 2.0f * scale_;
-                rowDraw->AddRectFilled(ImVec2(top.x - grow, top.y - grow), ImVec2(top.x + tile + grow, top.y + tile + grow), ImGui::GetColorU32(Fade(Accent, 0.07f)), rounding + grow);
+                rowDraw->AddRectFilled(ImVec2(top.x - grow, top.y - grow), ImVec2(top.x + tile + grow, top.y + tile + grow), ImGui::GetColorU32(Fade(Accent, glow)), rounding + grow);
             }
         }
         if (auto* texture = icons_->Get(game.location, game.icon)) {
@@ -2628,6 +2644,11 @@ void LauncherApp::DrawHome() {
         const auto badge = BadgeFor(game);
         if (badge.text != nullptr && !isSelected) rowDraw->AddCircleFilled(ImVec2(top.x + tile - 9 * scale_, top.y + 9 * scale_), 5 * scale_, ImGui::GetColorU32(badge.color));
         ImGui::PopID();
+    }
+    // L2 / R2 go six games at a time.
+    if (tvOn_ && homeRow_ == HomeRow::Games && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadR2)) rowStep = 6;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadL2)) rowStep = -6;
     }
     if (rowStep != 0 && !shown.empty()) {
         const auto at = std::find(shown.begin(), shown.end(), selected_);
@@ -2697,12 +2718,17 @@ void LauncherApp::DrawHome() {
             else if (action == 4) StartConvertSelf(*selected);
             else StartInstall(*selected);
         }
+        HomeSpotHere(HomeRow::Main);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             if (!reason.empty()) ImGui::SetTooltip("%s", reason.c_str());
             else if (action == 4) ImGui::SetTooltip("%s", T("Needed before Install; the originals are zipped first."));
         }
         ImGui::SameLine(0, 12.0f * s);
-        if (RoundButton("##home-more", button)) ImGui::OpenPopup("home-actions");
+        // Triangle opens the actions from anywhere on the view; on a game in the row, its own do.
+        const bool actionsKey = tvOn_ && homeRow_ != HomeRow::Games && homeRow_ != HomeRow::None && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
+                                ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false);
+        if (RoundButton("##home-more", button) || actionsKey) ImGui::OpenPopup("home-actions");
+        HomeSpotHere(HomeRow::Main);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("All actions"));
         if (BeginGameMenu("home-actions")) {
             DrawActionItems(*selected);
@@ -2740,14 +2766,19 @@ void LauncherApp::DrawHome() {
                 trophyShare = static_cast<float>(set->Percent()) / 100.0f;
             }
             if (HomeCard(T("Trophies"), trophyLine.c_str(), DetailGlyph::Trophy, ImVec2(cardWidth, cardHeight), trophyShare)) OpenTrophies();
+            HomeSpotHere(HomeRow::Cards);
             ImGui::SameLine(0, cardGap);
             if (HomeCard(T("Screenshots"), T("Captured while playing"), DetailGlyph::Picture, ImVec2(cardWidth, cardHeight))) OpenScreenshots(*selected);
+            HomeSpotHere(HomeRow::Cards);
             ImGui::SameLine(0, cardGap);
             if (HomeCard(T("Controls"), T("Keys and pad"), DetailGlyph::Pad, ImVec2(cardWidth, cardHeight))) OpenControls(*selected);
+            HomeSpotHere(HomeRow::Cards);
             ImGui::SameLine(0, cardGap);
             if (HomeCard(T("Game settings"), T("How the game runs"), DetailGlyph::Sliders, ImVec2(cardWidth, cardHeight))) OpenGameSettings(*selected);
+            HomeSpotHere(HomeRow::Cards);
             ImGui::SameLine(0, cardGap);
             if (HomeCard(T("Saves"), T("Copy, export, back up"), DetailGlyph::Save, ImVec2(cardWidth, cardHeight))) OpenSaves(selected->metadata.titleId, selected->metadata.name);
+            HomeSpotHere(HomeRow::Cards);
         }
     }
     // Nothing (the pad moving to a card, a long name) scrolls it either.
@@ -2773,6 +2804,7 @@ bool LauncherApp::HeroButton(const char* label, ImVec2 size, bool disabled, bool
             draw->AddRectFilled(ImVec2(at.x - grow, at.y - grow), ImVec2(at.x + size.x + grow, at.y + size.y + grow), IM_COL32(255, 255, 255, 14), r + grow);
         }
     }
+    if (focused && !disabled) draw->AddRect(ImVec2(at.x - 4.0f * s, at.y - 4.0f * s), ImVec2(at.x + size.x + 4.0f * s, at.y + size.y + 4.0f * s), ImGui::GetColorU32(Accent), r + 4.0f * s, 0, 2.5f * s);
     draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(ImVec4(1, 1, 1, alpha)), r);
     const ImU32 ink = IM_COL32(18, 20, 26, 255);
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.1f);
@@ -2793,11 +2825,13 @@ bool LauncherApp::RoundButton(const char* id, float size) {
     const float s = scale_;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(size, size));
-    const bool hovered = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+    const bool focused = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+    const bool hovered = ImGui::IsItemHovered() || focused;
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 c(at.x + size * 0.5f, at.y + size * 0.5f);
     draw->AddCircleFilled(c, size * 0.5f, ImGui::GetColorU32(Fade(WindowColor, hovered ? 0.85f : 0.6f)));
     draw->AddCircle(c, size * 0.5f - 0.5f, ImGui::GetColorU32(ImVec4(1, 1, 1, hovered ? 0.6f : 0.25f)), 0, 1.2f * s);
+    if (focused) draw->AddCircle(c, size * 0.5f + 4.0f * s, ImGui::GetColorU32(Accent), 0, 2.5f * s);
     for (int i = -1; i <= 1; ++i) draw->AddCircleFilled(ImVec2(c.x + static_cast<float>(i) * 6.5f * s, c.y), 2.2f * s, ImGui::GetColorU32(ImGuiCol_Text));
     return pressed;
 }
@@ -2806,12 +2840,14 @@ bool LauncherApp::HomeCard(const char* title, const char* line, DetailGlyph glyp
     const float s = scale_;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const bool pressed = ImGui::InvisibleButton(title, size);
-    const bool hovered = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+    const bool focused = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+    const bool hovered = ImGui::IsItemHovered() || focused;
     auto* draw = ImGui::GetWindowDrawList();
     const float rounding = 14.0f * s;
     const ImVec2 end(at.x + size.x, at.y + size.y);
     draw->AddRectFilled(at, end, ImGui::GetColorU32(Fade(WindowColor, hovered ? 0.9f : 0.72f)), rounding);
     draw->AddRect(at, end, ImGui::GetColorU32(ImVec4(1, 1, 1, hovered ? 0.7f : 0.08f)), rounding, 0, (hovered ? 2.0f : 1.0f) * s);
+    if (focused) draw->AddRect(at, end, ImGui::GetColorU32(Accent), rounding, 0, 2.5f * s);
     const float pad = 16.0f * s;
     const float u = ImGui::GetFontSize() * 0.7f;
     // On a short card the icon moves to the top right, out of the text's way.
@@ -3773,7 +3809,7 @@ bool LauncherApp::ActionTile(const char* label, DetailGlyph glyph, ImVec2 size) 
     const auto& style = ImGui::GetStyle();
     const float s = scale_;
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton(label, size);
+    const bool pressed = ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     auto* draw = ImGui::GetWindowDrawList();
@@ -4047,6 +4083,26 @@ void LauncherApp::DrawMenuGlyph(ImDrawList* draw, MenuGlyph glyph, ImVec2 c, flo
         draw->AddLine(ImVec2(c.x + u * 0.42f, c.y - u * 0.78f), ImVec2(c.x + u * 0.82f, c.y - u * 0.4f), ink, line);
         draw->AddLine(ImVec2(c.x + u * 0.85f, c.y + u * 0.4f), ImVec2(c.x - u * 0.8f, c.y + u * 0.4f), ink, line);
         draw->AddLine(ImVec2(c.x - u * 0.42f, c.y + u * 0.78f), ImVec2(c.x - u * 0.82f, c.y + u * 0.4f), ink, line);
+        break;
+    case MenuGlyph::Search:
+        draw->AddCircle(ImVec2(c.x - u * 0.15f, c.y - u * 0.15f), u * 0.58f, ink, 0, line);
+        draw->AddLine(ImVec2(c.x + u * 0.28f, c.y + u * 0.28f), ImVec2(c.x + u * 0.82f, c.y + u * 0.82f), ink, line);
+        break;
+    case MenuGlyph::Person:
+        // A head over shoulders.
+        draw->AddCircle(ImVec2(c.x, c.y - u * 0.42f), u * 0.4f, ink, 0, line);
+        draw->PathArcTo(ImVec2(c.x, c.y + u * 0.85f), u * 0.72f, 3.14159f, 6.28318f, 16);
+        draw->PathStroke(ink, 0, line);
+        break;
+    case MenuGlyph::Tv:
+        draw->AddRect(ImVec2(c.x - u * 0.9f, c.y - u * 0.7f), ImVec2(c.x + u * 0.9f, c.y + u * 0.45f), ink, u * 0.15f, 0, line);
+        draw->AddLine(ImVec2(c.x - u * 0.4f, c.y + u * 0.8f), ImVec2(c.x + u * 0.4f, c.y + u * 0.8f), ink, line);
+        break;
+    case MenuGlyph::Power:
+        // An open ring with a stroke at the top.
+        draw->PathArcTo(c, u * 0.75f, -0.9f, 4.04f, 24);
+        draw->PathStroke(ink, 0, line);
+        draw->AddLine(ImVec2(c.x, c.y - u * 0.9f), ImVec2(c.x, c.y - u * 0.05f), ink, line);
         break;
     case MenuGlyph::None: break;
     case MenuGlyph::Check:
@@ -4369,6 +4425,7 @@ void LauncherApp::DrawJobRow() {
         ImGui::SetCursorScreenPos(b);
         ImGui::BeginDisabled(control.Cancelled());
         if (ImGui::InvisibleButton("##cancel-job", ImVec2(buttonWidth, buttonHeight))) control.Cancel();
+        HomeSpotHere(HomeRow::Footer);
         const bool hovered = ImGui::IsItemHovered();
         ImGui::EndDisabled();
         draw->AddRectFilled(b, ImVec2(b.x + buttonWidth, b.y + buttonHeight), ImGui::GetColorU32(hovered ? style.Colors[ImGuiCol_ButtonHovered] : style.Colors[ImGuiCol_Button]), buttonHeight * 0.5f);
@@ -4482,6 +4539,7 @@ void LauncherApp::DrawMessageRow() {
     const ImVec2 b(at.x + width - height * 0.2f - button, mid - button * 0.5f);
     ImGui::SetCursorScreenPos(b);
     const bool close = ImGui::InvisibleButton("##close-message", ImVec2(button, button));
+    HomeSpotHere(HomeRow::Footer);
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) ImGui::SetTooltip("%s", T("Close"));
     const ImVec2 bc(b.x + button * 0.5f, mid);

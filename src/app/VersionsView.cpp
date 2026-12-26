@@ -255,7 +255,7 @@ void LauncherApp::DrawReleaseList(float inner, bool busy) {
     const float s = scale_;
     const float row = ImGui::GetFrameHeight() + 12.0f * s;
     const float shown = std::min(ImGui::GetFontSize() * 16.0f, row * static_cast<float>(releases_->releases.size()));
-    ImGui::BeginChild("releases", ImVec2(inner, shown), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    BeginPadBody("releases", ImVec2(inner, shown), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     const auto newest = NewestRelease(releases_->releases);
     const float action = ImGui::CalcTextSize(T("Download  \xC2\xB7  999.9 MiB")).x + style.FramePadding.x * 2.0f + 8.0f * s;
     for (const auto& release : releases_->releases) {
@@ -304,7 +304,7 @@ void LauncherApp::DrawReleaseList(float inner, bool busy) {
         ImGui::PopID();
     }
     ImGui::Dummy(ImVec2(0, 0));
-    ImGui::EndChild();
+    EndPadBody();
 }
 
 void LauncherApp::DrawVersions() {
@@ -319,7 +319,7 @@ void LauncherApp::DrawVersions() {
     bool close = DialogHeader(T("AnyPS5 versions"), T("The selected version relinks games at Install. Games keep the version they were converted with until you reinstall them."));
     const float footer = ImGui::GetFrameHeight() * 1.3f + style.ItemSpacing.y * 3 + (job_.Busy() ? ImGui::GetTextLineHeightWithSpacing() : 0.0f) +
                          (versionsError_.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing());
-    ImGui::BeginChild("versions-body", ImVec2(0, -footer));
+    BeginPadBody("versions-body", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_None, true);
 
     std::string remove;
     GroupLabel(T("Installed"));
@@ -436,7 +436,7 @@ void LauncherApp::DrawVersions() {
                        ImGui::EndDisabled();
                    });
     }
-    ImGui::EndChild();
+    EndPadBody();
 
     if (job_.Busy()) ImGui::TextColored(Amber, "%s...", job_.Title().c_str());
     if (!versionsError_.empty()) ImGui::TextColored(Red, "%s", Elide(versionsError_, ImGui::GetContentRegionAvail().x).c_str());

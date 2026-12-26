@@ -61,7 +61,7 @@ void LauncherApp::DrawMiniWindow(ImDrawList* draw, ImVec2 at, ImVec2 end, const 
 
 void LauncherApp::DrawSetupSidebar(float width) {
     const auto& style = ImGui::GetStyle();
-    ImGui::BeginChild("setup-side", ImVec2(width, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+    ImGui::BeginChild("setup-side", ImVec2(width, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
     const ImVec2 size = ImGui::GetWindowSize();
@@ -118,7 +118,7 @@ void LauncherApp::DrawSetupSidebar(float width) {
         if (done) {
             ImGui::SetCursorScreenPos(ImVec2(origin.x + pad * 0.5f, c.y - rowHeight * 0.4f));
             ImGui::PushID(i);
-            if (ImGui::InvisibleButton("step", ImVec2(size.x - pad, rowHeight * 0.8f))) setupStep_ = i;
+            if (ImGui::InvisibleButton("step", ImVec2(size.x - pad, rowHeight * 0.8f), ImGuiButtonFlags_EnableNav)) setupStep_ = i;
             if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             ImGui::PopID();
         }
@@ -528,9 +528,9 @@ void LauncherApp::DrawSetup() {
     const float width = ImGui::GetContentRegionAvail().x;
     const float buttonHeight = ImGui::GetFrameHeight() * 1.35f;
     const float footer = buttonHeight + 10.0f * s + ImGui::GetTextLineHeight() + style.ItemSpacing.y * 4 + 2.0f;
-    ImGui::BeginChild("setup-body", ImVec2(width, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    BeginPadBody("setup-body", ImVec2(width, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     DrawSetupStep(ImGui::GetContentRegionAvail().x - style.ScrollbarSize * 0.5f);
-    ImGui::EndChild();
+    EndPadBody();
 
     // A thin progress bar over the buttons.
     {

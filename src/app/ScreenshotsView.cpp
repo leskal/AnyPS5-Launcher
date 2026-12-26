@@ -68,8 +68,8 @@ void LauncherApp::DrawScreenshots() {
         }
         ImGui::SameLine();
         if (ImGui::Button(T("All"))) shotViewed_ = -1;
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) shotViewed_ = std::max(0, shotViewed_ - 1);
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) shotViewed_ = std::min(static_cast<int>(shots_.size()) - 1, shotViewed_ + 1);
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickLeft)) shotViewed_ = std::max(0, shotViewed_ - 1);
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight)) shotViewed_ = std::min(static_cast<int>(shots_.size()) - 1, shotViewed_ + 1);
         if (ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight)) shotViewed_ = -1;
         if (shotViewed_ >= 0 && shotViewed_ < static_cast<int>(shots_.size())) {
             const ImVec2 room = ImGui::GetContentRegionAvail();
@@ -89,7 +89,7 @@ void LauncherApp::DrawScreenshots() {
     } else if (shots_.empty()) {
         ImGui::TextColored(Dim, "%s", T("No screenshots yet. Press F12 while the game plays."));
     } else {
-        ImGui::BeginChild("shots");
+        BeginPadBody("shots", ImVec2(0, 0));
         const float gap = 10.0f * scale_;
         const float avail = ImGui::GetContentRegionAvail().x;
         const int columns = std::max(1, static_cast<int>((avail + gap) / (240.0f * scale_ + gap)));
@@ -101,7 +101,7 @@ void LauncherApp::DrawScreenshots() {
             const ImVec2 at = ImGui::GetCursorScreenPos();
             // Only pictures on screen are read.
             const bool visible = ImGui::IsRectVisible(ImVec2(width, height));
-            if (ImGui::InvisibleButton("shot", ImVec2(width, height))) shotViewed_ = static_cast<int>(i);
+            if (ImGui::InvisibleButton("shot", ImVec2(width, height), ImGuiButtonFlags_EnableNav)) shotViewed_ = static_cast<int>(i);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ToUtf8(shots_[i].filename()).c_str());
             auto* draw = ImGui::GetWindowDrawList();
             SDL_Texture* texture = visible ? ShotTexture(shots_[i], budget) : nullptr;
@@ -114,7 +114,7 @@ void LauncherApp::DrawScreenshots() {
             if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) draw->AddRect(at, ImVec2(at.x + width, at.y + height), ImGui::GetColorU32(Accent), 8.0f * scale_, 0, 2.0f * scale_);
             ImGui::PopID();
         }
-        ImGui::EndChild();
+        EndPadBody();
     }
     if (close) {
         for (const auto& file : shotLoaded_) icons_->Forget(file);

@@ -5014,3 +5014,19 @@ msgstr "Κλείνει την κονσόλα"
 #: src/app/ConsoleView.cpp
 msgid "Show the running game's log, live"
 msgstr "Δείχνει ζωντανά το log του παιχνιδιού που τρέχει"
+
+#: src/app/TvModeView.cpp
+msgid "Profile: {0}"
+msgstr "Προφίλ: {0}"
+
+#: src/app/TvModeView.cpp
+msgid "Leave TV mode"
+msgstr "Έξοδος από τη λειτουργία TV"
+
+#: src/app/TvModeView.cpp
+msgid "Close the launcher"
+msgstr "Κλείσιμο του launcher"
+
+#: src/app/TvModeView.cpp
+msgid "Menu"
+msgstr "Μενού"

@@ -15,7 +15,7 @@ namespace app {
 // How the pad in hand names its buttons; Keyboard when no pad is plugged in.
 enum class PadStyle { Keyboard, PlayStation, Xbox, Nintendo };
 
-enum class PadButton { South, East, North, West, Shoulders };
+enum class PadButton { South, East, North, West, Shoulders, Triggers, Options };
 
 inline PadStyle StyleOf(SDL_GamepadType type) {
     switch (type) {
@@ -63,11 +63,24 @@ inline float DrawPadButton(ImDrawList* draw, PadStyle style, PadButton button, I
         ImGui::PopFont();
         return w;
     };
-    if (button == PadButton::Shoulders) {
-        const char* names[][2] = {{"", ""}, {"L1", "R1"}, {"LB", "RB"}, {"L", "R"}};
-        const auto& pair = names[static_cast<int>(style)];
+    if (button == PadButton::Shoulders || button == PadButton::Triggers) {
+        const char* shoulders[][2] = {{"", ""}, {"L1", "R1"}, {"LB", "RB"}, {"L", "R"}};
+        const char* triggers[][2] = {{"", ""}, {"L2", "R2"}, {"LT", "RT"}, {"ZL", "ZR"}};
+        const auto& pair = (button == PadButton::Shoulders ? shoulders : triggers)[static_cast<int>(style)];
         const float left = chip(pair[0], at.x);
         return left + 4.0f * scale + chip(pair[1], at.x + left + 4.0f * scale);
+    }
+    if (button == PadButton::Options) {
+        // Three lines on a small plate, as on the button; a plus on Nintendo's.
+        if (style == PadStyle::Nintendo) return chip("+", at.x);
+        if (draw != nullptr) {
+            draw->AddRectFilled(at, ImVec2(at.x + size, at.y + size), disc, size * 0.3f);
+            for (int i = -1; i <= 1; ++i) {
+                const float y = c.y + static_cast<float>(i) * r * 0.36f;
+                draw->AddLine(ImVec2(c.x - r * 0.42f, y), ImVec2(c.x + r * 0.42f, y), ink, std::max(1.5f, 1.5f * scale));
+            }
+        }
+        return size;
     }
     if (style == PadStyle::Keyboard) {
         const char* keys[] = {"Enter", "Esc", "Menu", "Ctrl+F"};
@@ -88,7 +101,9 @@ inline float DrawPadButton(ImDrawList* draw, PadStyle style, PadButton button, I
             draw->AddTriangle(ImVec2(c.x, c.y - u * 1.15f), ImVec2(c.x + u * 1.2f, c.y + u * 0.85f), ImVec2(c.x - u * 1.2f, c.y + u * 0.85f), ink, line);
             break;
         case PadButton::West: draw->AddRect(ImVec2(c.x - u * 0.95f, c.y - u * 0.95f), ImVec2(c.x + u * 0.95f, c.y + u * 0.95f), ink, 1.0f * scale, 0, line); break;
-        case PadButton::Shoulders: break;
+        case PadButton::Shoulders:
+        case PadButton::Triggers:
+        case PadButton::Options: break;
         }
         return size;
     }

@@ -77,7 +77,13 @@ bool LauncherApp::CaptureEvent(const SDL_Event& event) {
         else if (event.wheel.x > 0) source = "WHEEL:Right";
         else if (event.wheel.x < 0) source = "WHEEL:Left";
         else return true;
-    } else if (event.type == SDL_EVENT_KEY_UP || event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_TEXT_INPUT) {
+    } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
+        capture_.clear();     // back on a pad: never mind
+        padCaptured_ = true;  // even when the wait began in this frame: the press isn't also the dialog's
+        return true;
+    } else if (event.type == SDL_EVENT_KEY_UP) {
+        return false;  // ImGui saw Enter go down on the row that started this: it must see it let go too
+    } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_TEXT_INPUT) {
         return true;
     } else {
         return false;
@@ -209,7 +215,7 @@ bool LauncherApp::Keycap(const char* id, const std::string& text, bool clash, bo
     const float cross = removable ? ImGui::GetFontSize() * 0.9f : 0.0f;
     const ImVec2 size(textSize.x + pad.x * 2 + cross, textSize.y + pad.y * 2);
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton(id, size);
+    const bool pressed = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered();
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 end(at.x + size.x, at.y + size.y);
@@ -266,7 +272,7 @@ void LauncherApp::DrawControlRow(const InputActionInfo& action, const std::map<s
     if (waiting) draw->AddRect(at, end, ImGui::GetColorU32(Accent), 10.0f * scale, 0, 1.5f * scale);
 
     ImGui::SetCursorScreenPos(at);
-    if (ImGui::InvisibleButton("row", ImVec2(std::max(1.0f, width - right), height))) {
+    if (ImGui::InvisibleButton("row", ImVec2(std::max(1.0f, width - right), height), ImGuiButtonFlags_EnableNav)) {
         capture_ = action.name;
         captureReplace_ = true;
         captureNote_.clear();
@@ -354,7 +360,7 @@ void LauncherApp::DrawControls() {
     bool close = DialogHeader(title.c_str(), note.c_str());
 
     const float footer = ImGui::GetFrameHeight() * 1.3f + style.ItemSpacing.y * 3 + ImGui::GetTextLineHeightWithSpacing();
-    ImGui::BeginChild("controls-body", ImVec2(0, -footer));
+    BeginPadBody("controls-body", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_None, true);
     const InputFile none;
     const auto conflicts = InputConflicts(controlsProfile_, controlsScope_ == 0 ? controlsGame_ : none);
     auto& target = ControlsTarget();
@@ -424,7 +430,7 @@ void LauncherApp::DrawControls() {
         ImGui::Spacing();
         ImGui::TextColored(Dim, T("Other lines in the file are kept as they are (%d), such as controller button swaps."), static_cast<int>(target.other.size()));
     }
-    ImGui::EndChild();
+    EndPadBody();
 
     // Footer.
     if (!conflicts.empty()) {

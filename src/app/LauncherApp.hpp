@@ -532,7 +532,7 @@ private:
     template <typename Paint>
     bool ChoiceCard(const char* id, ImVec2 size, bool selected, Paint paint) {
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        const bool clicked = ImGui::InvisibleButton(id, size);
+        const bool clicked = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
         const bool hovered = ImGui::IsItemHovered();
         auto* draw = ImGui::GetWindowDrawList();
         const float rounding = 12.0f * scale_;
@@ -564,7 +564,7 @@ private:
     void DrawSetup();
 
     // ---- TV mode: full screen and larger, for a controller -----------------------------
-    // The Home row under a bar of tabs (Games, Trophies, Screenshots, Settings), with the
+    // The Home row under a bar of tabs (Games, Settings), with the
     // pad's buttons named along the bottom. Trophies, Screenshots and Settings are the
     // usual dialogs, made larger with everything else: TV mode lays the launcher out as
     // if the screen were 720 points tall. TvModeView.cpp.
@@ -575,18 +575,35 @@ private:
     // Before each frame: full screen and the size for TV mode, and whether back may close a dialog.
     void PrepareTvFrame();
 
+    // In TV mode, every pad's left stick moves as its d-pad does, and the right one scrolls.
+    void ReadTvPads();
+
     // The pads plugged in now: opened when they come, closed when they go.
     void RefreshPads();
 
-    // Which of the tabs is in front: 0 Games, 1 Trophies, 2 Screenshots, 3 Settings.
+    // Which of the tabs is in front: 0 Games, 1 Settings.
     int TvTab() const;
-
-    void OpenTvTab(int tab);
 
     // Puts the pad on the item just drawn, its highlight showing.
     static void FocusLastItem();
 
-    // L1 / R1, the square button and back on the Games tab; a tab waiting for the dialog before it to close.
+    // ---- the pad on the Home view: ImGui's own moves find nothing in a row that slides, so
+    // the view's rows are kept here, and up, down, left and right go from one to the next.
+    enum class HomeRow { None, Tabs, Games, Main, Cards, Footer };
+
+    struct HomeSpot {
+        HomeRow row;
+        ImGuiID id;
+        float x;  // its middle
+    };
+
+    // The item just drawn can have the pad, in this row (not when it is disabled).
+    void HomeSpotHere(HomeRow row);
+
+    // Moves the pad's focus between the spots of this frame.
+    void MoveHomeFocus();
+
+    // L1 / R1, L2 / R2, the square button and back on the Games tab.
     void TvInput();
 
     // The tabs on the left; the pad, the time and the profile on the right.
@@ -594,11 +611,24 @@ private:
 
     float TvHintHeight() const;
 
+    // Options on the pad: search, the profile, controllers, Settings, leaving TV mode and closing the launcher.
+    void DrawTvQuickMenu();
+
     // The buttons that do something now, named along the bottom, over any dialog.
     void DrawTvHints();
 
     // Search with the pad: a keyboard on screen, the games filtered as you type.
     void DrawTvKeyboard();
+
+    // The same keyboard for the text field being edited with the pad (a folder, a name).
+    void DrawTvFieldKeyboard();
+
+    float TvKeysHeight() const;
+
+    enum class TvKey { None, Text, Delete, Done };
+
+    // The keys, their highlight moved with the pad; text gets what a key types.
+    TvKey DrawTvKeys(ImDrawList* draw, ImVec2 at, float width, bool input, std::string& text);
 
     // The in-game overlay (GameOverlayView.cpp): a bar of cards over the running game.
     bool OverlayWanted();
@@ -879,7 +909,7 @@ private:
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f * s, 12.0f * s));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12.0f * s);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
-        ImGui::BeginChild(id, ImVec2(-FLT_MIN, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+        ImGui::BeginChild(id, ImVec2(-FLT_MIN, 0), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
         ImGui::PushTextWrapPos(0.0f);
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.92f);
         ImGui::TextColored(Dim, "%s", title);
@@ -1396,7 +1426,8 @@ private:
     // Controllers in Settings.
     std::map<SDL_JoystickID, SDL_Gamepad*> pads_;
     SDL_JoystickID padTest_ = 0;
-    bool padTestDrawn_ = false;  // the test was on screen in the last frame
+    bool padTestDrawn_ = false;  // the test is on screen in this frame
+    bool padTesting_ = false;    // it was in the last one: the pad only shows there, and back ends it
     Background<OnlineLookup> onlineLoader_;
     std::map<std::string, TitleOnlineInfo> online_;
     std::map<std::string, std::string> onlineErrors_;
@@ -1433,8 +1464,23 @@ private:
     bool tvOn_ = false;           // what the window shows now; settings_.tvMode is what is kept
     float baseScale_ = 1.0f;      // the screen's own scale; scale_ is this times the TV zoom
     bool focusTile_ = false;      // put the pad (or the keys) on the Home row's selected game in the next frame
-    int tvPendingTab_ = -1;       // a tab to open once the dialog in front has closed
     bool openTvKeyboard_ = false;
+    bool openTvMenu_ = false;     // open the quick menu
+    bool openProfileMenu_ = false;  // and the profile's, from there
+    bool tvFieldOpen_ = false;    // the keyboard types into a field, since the last frame
+    int tvKeyRow_ = 1;            // the key the pad is on
+    int tvKeyColumn_ = 0;         // its place on the row, in key widths
+    bool tvShift_ = false;
+    bool tvSymbols_ = false;
+    std::vector<HomeSpot> homeSpots_;  // drawn in this frame
+    ImGuiID homeTarget_ = 0;      // the spot that gets the pad when it is drawn next
+    HomeRow homeRow_ = HomeRow::None;  // the row the pad was on in the last frame
+    bool focusSettingsPage_ = false;   // put the pad on the list of Settings' pages, on the one shown
+    bool enterSettingsPage_ = false;   // and here, on the first setting of the page
+    bool settingsListHad_ = false;     // the list of pages had the focus in the last frame
+    bool settingsPageHad_ = false;     // the page beside it had the pad in the last frame
+    bool padCaptured_ = false;    // Controls was waiting for a key in the last frame
+    bool padTaken_ = false;       // the pad's buttons belong to Controls or the keyboard now
     bool tvKeyboardOpen_ = false; // the keyboard was on screen in the last frame
     ImVec2 menuAt_;               // under the status line's segment whose menu is open
 

@@ -2,7 +2,7 @@
 
 #include "app/LauncherApp.hpp"
 
-#include <imgui_internal.h>  // SetKeyOwner
+#include <imgui_internal.h>  // SetKeyOwner, NavInitWindow
 
 namespace app {
 
@@ -190,6 +190,7 @@ void LauncherApp::OpenSettings() {
     RefreshDevices();
     saveError_.clear();
     openSettings_ = true;
+    focusSettingsPage_ = tvOn_ || ImGui::GetIO().NavVisible;
 }
 
 void LauncherApp::FollowWindow(float widthShare, float heightShare) {
@@ -272,7 +273,7 @@ void LauncherApp::DrawPageGlyph(ImDrawList* draw, SettingsPage page, ImVec2 c, f
 bool LauncherApp::EyeButton(const char* id, bool shown) {
     const float size = ImGui::GetFrameHeight();
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton(id, ImVec2(size, size));
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(size, size), ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) ImGui::SetTooltip("%s", shown ? T("Hide the key") : T("Show the key"));
     auto* draw = ImGui::GetWindowDrawList();
@@ -301,7 +302,7 @@ bool LauncherApp::Toggle(const char* id, bool* value) {
     const float w = 40.0f * s;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float frame = ImGui::GetFrameHeight();
-    const bool pressed = ImGui::InvisibleButton(id, ImVec2(w, std::max(h, frame)));
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(w, std::max(h, frame)), ImGuiButtonFlags_EnableNav);
     if (pressed) *value = !*value;
     const bool hovered = ImGui::IsItemHovered();
     const bool disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
@@ -358,7 +359,7 @@ void LauncherApp::DrawSliderTrack(float left, float right, float middle, float f
 // Left and right change the slider that has the focus instead of moving on from it.
 static void KeepSideKeys() {
     if (!ImGui::IsItemFocused()) return;
-    for (const auto key : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight}) ImGui::SetKeyOwner(key, ImGui::GetItemID());
+    for (const auto key : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight}) ImGui::SetKeyOwner(key, ImGui::GetItemID());
 }
 
 bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
@@ -402,8 +403,8 @@ bool LauncherApp::VolumeSlider(const char* id, int* value, float width) {
         if (wheel != 0.0f) *value = std::clamp((*value / 5 + (wheel > 0 ? 1 : -1)) * 5, 0, 100);
     }
     if (ImGui::IsItemFocused()) {
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) *value = std::max(0, (*value + 4) / 5 * 5 - 5);
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) *value = std::min(100, *value / 5 * 5 + 5);
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickLeft)) *value = std::max(0, (*value + 4) / 5 * 5 - 5);
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight)) *value = std::min(100, *value / 5 * 5 + 5);
     }
     *value = std::clamp(*value, 0, 100);
 
@@ -473,8 +474,8 @@ bool LauncherApp::CoverSizeSlider(const char* id, int* value, float width) {
         if (wheel != 0.0f) step = wheel > 0 ? 1 : -1;
     }
     if (ImGui::IsItemFocused()) {
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) step = -1;
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) step = 1;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickLeft)) step = -1;
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight)) step = 1;
     }
     *value = std::clamp(*value + step * 10, MinCoverSize, MaxCoverSize);
 
@@ -505,7 +506,7 @@ void LauncherApp::GroupLabel(const char* text) {
 }
 
 void LauncherApp::DrawSettingsNav(float width) {
-    ImGui::BeginChild("settings-nav", ImVec2(width, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+    ImGui::BeginChild("settings-nav", ImVec2(width, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
     const ImVec2 size = ImGui::GetWindowSize();
@@ -525,10 +526,29 @@ void LauncherApp::DrawSettingsNav(float width) {
         const ImVec2 end(origin.x + size.x - pad * 0.6f, y + rowHeight);
         ImGui::SetCursorScreenPos(at);
         ImGui::PushID(static_cast<int>(page.page));
-        const bool clicked = ImGui::InvisibleButton("page", ImVec2(end.x - at.x, rowHeight));
+        const bool clicked = ImGui::InvisibleButton("page", ImVec2(end.x - at.x, rowHeight), ImGuiButtonFlags_EnableNav);
         const bool hovered = ImGui::IsItemHovered();
+        // The pad or the keys start on the page shown, and come back to it; moving onto another shows it.
+        if (page.page == settingsPage_ && focusSettingsPage_) {
+            focusSettingsPage_ = false;
+            FocusLastItem();
+        } else if (!focusSettingsPage_ && ImGui::IsItemFocused() && ImGui::GetIO().NavVisible && ImGui::GetCurrentContext()->NavJustMovedToId == ImGui::GetItemID()) {
+            // (Coming from the page itself, it goes to the row of that page, not to the nearest one.)
+            if (settingsListHad_) settingsPage_ = page.page;
+            else focusSettingsPage_ = true;
+        }
+        // Right goes into the page (as a press does), wherever its first setting is: ImGui
+        // moves sideways only to something at the same height.
+        if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
+            for (const auto key : {ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight}) {
+                if (ImGui::IsKeyPressed(key, false)) enterSettingsPage_ = true;
+                ImGui::SetKeyOwner(key, ImGui::GetItemID());
+            }
+            if (clicked) enterSettingsPage_ = true;
+        }
         ImGui::PopID();
-        if (clicked) settingsPage_ = page.page;
+        // (A quick press while the pad is still on its way to the shown page's row goes into that page.)
+        if (clicked && (settingsListHad_ || !ImGui::GetIO().NavVisible)) settingsPage_ = page.page;
         const bool current = settingsPage_ == page.page;
         if (current) {
             draw->AddRectFilled(at, end, ImGui::GetColorU32(Fade(Accent, 0.18f)), 9 * s);
@@ -542,6 +562,7 @@ void LauncherApp::DrawSettingsNav(float width) {
                       T(page.title));
         y += rowHeight + 2 * s;
     }
+    settingsListHad_ = ImGui::IsWindowFocused() && !focusSettingsPage_;
     ImGui::EndChild();
 }
 
@@ -832,9 +853,18 @@ void LauncherApp::DrawSettings() {
     const float width = ImGui::GetContentRegionAvail().x;
     const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
     const float footer = buttonHeight + style.ItemSpacing.y * 3 + 4.0f + (saveError_.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing());
-    ImGui::BeginChild("settings-page", ImVec2(width, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    BeginPadBody("settings-page", ImVec2(width, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    if (std::exchange(enterSettingsPage_, false)) StartPadBody();
+    // Back on the pad ends its test, whose Stop test it can't press meanwhile.
+    const bool endTest = padTesting_ && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && BackAllowed() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    if (endTest) padTest_ = 0;
+    // On a pad, back from a page's settings goes to the list of pages first: it doesn't drop the changes at once.
+    const bool backToPages = !endTest && tvOn_ && settingsPageHad_ && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && BackAllowed() &&
+                             ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    if (backToPages) focusSettingsPage_ = true;
     DrawSettingsPage(ImGui::GetContentRegionAvail().x - style.ScrollbarSize * 0.5f);
-    ImGui::EndChild();
+    settingsPageHad_ = ImGui::IsWindowFocused() && ImGui::GetIO().NavVisible;  // (back has let go of it by the next frame)
+    EndPadBody();
 
     if (!saveError_.empty()) ImGui::TextColored(Red, "%s", Elide(saveError_, width).c_str());
     ImGui::Spacing();
@@ -845,7 +875,7 @@ void LauncherApp::DrawSettings() {
     ImGui::SameLine();
     ImGui::SetCursorScreenPos(ImVec2(pageLeft + width - buttonWidth * 2 - style.ItemSpacing.x, ImGui::GetCursorScreenPos().y));
     ImGui::BeginDisabled(Picker().IsOpen());
-    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || BackPressed()) cancel = true;
+    if (ImGui::Button(T("Cancel"), FitLabel(T("Cancel"), ImVec2(buttonWidth, buttonHeight))) || (!endTest && !backToPages && BackPressed())) cancel = true;
     ImGui::SameLine();
     if (PrimaryButton(T("Save"), ImVec2(buttonWidth, buttonHeight))) {
         try {

@@ -297,8 +297,9 @@ void LauncherApp::DrawSaves() {
     }
     bool close = DialogHeader(title.c_str(), note.c_str());
 
-    const std::string savesLabel = ready ? Fmt(T("Saves ({0})"), {std::to_string(savesList_->slots.size())}) : std::string(T("Saves"));
-    const std::string backupsLabel = ready ? Fmt(T("Backups ({0})"), {std::to_string(savesList_->backups.size())}) : std::string(T("Backups"));
+    // "###": the same buttons once the counts are in, so the pad's place on them stays.
+    const std::string savesLabel = (ready ? Fmt(T("Saves ({0})"), {std::to_string(savesList_->slots.size())}) : std::string(T("Saves"))) + "###saves";
+    const std::string backupsLabel = (ready ? Fmt(T("Backups ({0})"), {std::to_string(savesList_->backups.size())}) : std::string(T("Backups"))) + "###backups";
     const char* tabs[] = {savesLabel.c_str(), backupsLabel.c_str()};
     Segmented("saves-tab", tabs, 2, savesTab_);
     ImGui::Spacing();
@@ -306,7 +307,7 @@ void LauncherApp::DrawSaves() {
     const bool blocked = session_ != nullptr || job_.Busy() || Picker().IsOpen();
     const float buttonHeight = ImGui::GetFrameHeight() * 1.3f;
     const float footer = buttonHeight + style.ItemSpacing.y * 3 + ImGui::GetTextLineHeightWithSpacing();
-    ImGui::BeginChild("saves-body", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    BeginPadBody("saves-body", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     const float width = ImGui::GetContentRegionAvail().x - style.ScrollbarSize * 0.5f;
     if (!ready) {
         ImGui::TextColored(Dim, "%s", T("Reading the saves..."));
@@ -357,7 +358,7 @@ void LauncherApp::DrawSaves() {
             ImGui::PopID();
         }
     }
-    ImGui::EndChild();
+    EndPadBody();
 
     // What stops the buttons, else where the saves are.
     if (session_ != nullptr) ImGui::TextColored(Amber, "%s", T("While a game runs its saves are with it: these wait until it closes."));
