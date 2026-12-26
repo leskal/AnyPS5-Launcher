@@ -29,7 +29,71 @@ void LauncherApp::FocusLastItem() {
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     ImGui::FocusWindow(window);
     ImGui::SetFocusID(ImGui::GetItemID(), window);
+    // A dialog that just opened was about to put it on its first item.
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    g.NavInitRequest = false;
+    g.NavInitResult.ID = 0;
     ImGui::SetNavCursorVisibleAfterMove();
+}
+
+void LauncherApp::HomeSpotHere(HomeRow row) {
+    if ((ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0) return;
+    const ImGuiID id = ImGui::GetItemID();
+    if (homeTarget_ == id) {
+        homeTarget_ = 0;
+        FocusLastItem();
+    }
+    homeSpots_.push_back({row, id, (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f});
+}
+
+void LauncherApp::MoveHomeFocus() {
+    std::vector<HomeSpot> spots;
+    std::swap(spots, homeSpots_);
+    homeTarget_ = 0;  // it wasn't drawn: gone
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    const auto here = std::find_if(spots.begin(), spots.end(), [&](const HomeSpot& spot) { return spot.id == g.NavId; });
+    homeRow_ = here == spots.end() || !ImGui::GetIO().NavVisible ? HomeRow::None : here->row;
+    if (homeRow_ == HomeRow::None || g.OpenPopupStack.Size > 0 || g.ActiveId != 0) return;
+
+    // Where each direction leads from here: along the row, or to the nearest spot of the next row.
+    const HomeSpot* left = nullptr;
+    const HomeSpot* right = nullptr;
+    HomeRow above = HomeRow::None;
+    HomeRow below = HomeRow::None;
+    for (const auto& spot : spots) {
+        if (spot.row == here->row) {
+            if (spot.x < here->x && (left == nullptr || spot.x > left->x)) left = &spot;
+            if (spot.x > here->x && (right == nullptr || spot.x < right->x)) right = &spot;
+        } else if (spot.row < here->row) {
+            above = std::max(above, spot.row);
+        } else if (below == HomeRow::None || spot.row < below) {
+            below = spot.row;
+        }
+    }
+    const auto nearest = [&](HomeRow row) {
+        const HomeSpot* best = nullptr;
+        // Coming up to the main button's row: the button itself, however far to the right the card was.
+        const bool first = row == HomeRow::Main && here->row > row;
+        for (const auto& spot : spots) {
+            if (spot.row == row && (best == nullptr || (first ? spot.x < best->x : std::abs(spot.x - here->x) < std::abs(best->x - here->x)))) best = &spot;
+        }
+        return best;
+    };
+    const HomeSpot* up = nearest(above);
+    const HomeSpot* down = nearest(below);
+    const auto direction = [&](const HomeSpot* spot, std::initializer_list<ImGuiKey> keys) {
+        // ImGui's own moves would go elsewhere with the same press; in TV mode not even at the edges.
+        if (spot == nullptr && !tvOn_) return;
+        for (const ImGuiKey key : keys) {
+            if (spot != nullptr && ImGui::IsKeyPressed(key)) homeTarget_ = spot->id;
+            ImGui::SetKeyOwner(key, here->id);
+        }
+    };
+    direction(up, {ImGuiKey_UpArrow, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp});
+    direction(down, {ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown});
+    if (homeRow_ == HomeRow::Games) return;  // the row of games moves along itself
+    direction(left, {ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft});
+    direction(right, {ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight});
 }
 
 void LauncherApp::SetTvMode(bool on) {
@@ -42,18 +106,20 @@ void LauncherApp::SetTvMode(bool on) {
 }
 
 void LauncherApp::PrepareTvFrame() {
+    // Square is Search here: holding it doesn't also pick between windows, as it does in ImGui.
+    ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;
     // Back closes the dialog in front, unless something is being typed or dragged or a
     // menu is open over it: ImGui closes that menu with the same press.
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     const bool menuOnTop = g.OpenPopupStack.Size > 0 &&
                            (g.OpenPopupStack.back().Window == nullptr || (g.OpenPopupStack.back().Window->Flags & ImGuiWindowFlags_Modal) == 0);
-    BackAllowed() = g.ActiveId == 0 && g.NavLayer == ImGuiNavLayer_Main && !menuOnTop;
+    BackAllowed() = g.ActiveId == 0 && !padTaken_ && g.NavLayer == ImGuiNavLayer_Main && !menuOnTop;
 
     if (settings_.tvMode != tvOn_) {
         tvOn_ = settings_.tvMode;
         SDL_SetWindowFullscreen(window_, tvOn_);
         focusTile_ = tvOn_;
-        tvPendingTab_ = -1;
+        tvFieldOpen_ = tvKeyboardOpen_ = false;  // the keyboards on screen aren't drawn outside it, so they would never let go
     }
     float zoom = 1.0f;
     if (tvOn_) {
@@ -68,43 +134,70 @@ void LauncherApp::PrepareTvFrame() {
     }
 }
 
+void LauncherApp::ReadTvPads() {
+    if (!tvOn_ || !launcherPads_) return;
+    auto& io = ImGui::GetIO();
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    // ImGui moves with the d-pad only, and scrolls with the left stick. What its backend just
+    // queued for these is dropped, and the d-pad's keys are sent from both.
+    const auto ours = [](ImGuiKey key) { return (key >= ImGuiKey_GamepadDpadLeft && key <= ImGuiKey_GamepadDpadDown) || (key >= ImGuiKey_GamepadLStickLeft && key <= ImGuiKey_GamepadRStickDown); };
+    for (int i = g.InputEventsQueue.Size - 1; i >= 0; --i) {
+        const auto& event = g.InputEventsQueue[i];
+        if (event.Type == ImGuiInputEventType_Key && ours(event.Key.Key)) g.InputEventsQueue.erase(&g.InputEventsQueue[i]);
+    }
+    bool left = false, right = false, up = false, down = false;
+    float scroll = 0.0f;
+    for (const auto& [id, pad] : pads_) {
+        const auto axis = [pad = pad](SDL_GamepadAxis which) { return static_cast<float>(SDL_GetGamepadAxis(pad, which)) / 32767.0f; };
+        const float x = axis(SDL_GAMEPAD_AXIS_LEFTX);
+        const float y = axis(SDL_GAMEPAD_AXIS_LEFTY);
+        // Half way over, and only the way it leans most: a stick pushed right isn't also down.
+        const bool sideways = std::abs(x) > std::abs(y);
+        left |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT) || (sideways && x < -0.5f);
+        right |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || (sideways && x > 0.5f);
+        up |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP) || (!sideways && y < -0.5f);
+        down |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || (!sideways && y > 0.5f);
+        const float turn = axis(SDL_GAMEPAD_AXIS_RIGHTY);
+        if (std::abs(turn) > 0.2f && std::abs(turn) > std::abs(scroll)) scroll = turn;
+    }
+    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, left);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, right);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, up);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, down);
+    for (int key = ImGuiKey_GamepadLStickLeft; key <= ImGuiKey_GamepadLStickDown; ++key) io.AddKeyAnalogEvent(static_cast<ImGuiKey>(key), false, 0.0f);
+    // Held, it keeps the launcher drawing (nothing else listens to these two).
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickUp, scroll < 0.0f, std::max(0.0f, -scroll));
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadRStickDown, scroll > 0.0f, std::max(0.0f, scroll));
+    // The list or page the pad is in, or the nearest around it that scrolls.
+    if (scroll != 0.0f && !padTaken_ && !padTesting_) {
+        ImGuiWindow* window = g.NavWindow;
+        while (window != nullptr && window->ScrollMax.y <= 0.0f && (window->Flags & ImGuiWindowFlags_ChildWindow) != 0) window = window->ParentWindow;
+        if (window != nullptr && window->ScrollMax.y > 0.0f && (window->Flags & ImGuiWindowFlags_NoScrollWithMouse) == 0) {
+            ImGui::SetScrollY(window, window->Scroll.y + scroll * std::abs(scroll) * ImGui::GetFontSize() * 70.0f * std::min(io.DeltaTime, 0.05f));
+        }
+    }
+}
+
 int LauncherApp::TvTab() const {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     if (g.OpenPopupStack.Size == 0) return 0;
-    // The dialogs are opened in the main window, so their ids are made there too.
-    const ImGuiID first = g.OpenPopupStack[0].PopupId;
-    if (first == ImGui::GetID("Trophies")) return 1;
-    if (first == ImGui::GetID("Screenshots")) return 2;
-    if (first == ImGui::GetID("Settings")) return 3;
-    return 0;
-}
-
-void LauncherApp::OpenTvTab(int tab) {
-    const auto* game = SelectedGame();
-    if (tab == 1 && game != nullptr) OpenTrophies();
-    if (tab == 2 && game != nullptr) OpenScreenshots(*game);
-    if (tab == 3 && !session_ && !job_.Busy()) OpenSettings();
+    // The dialog is opened in the main window, so its id is made there too.
+    return g.OpenPopupStack[0].PopupId == ImGui::GetID("Settings") ? 1 : 0;
 }
 
 void LauncherApp::TvInput() {
+    if (padTaken_ || padTesting_) return;
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     const int depth = g.OpenPopupStack.Size;
-    // The tab after the one just closed by L1 / R1. Still something open: it didn't close
-    // (a picture is being looked at, say), so nothing more happens.
-    if (tvPendingTab_ >= 0) {
-        const int pending = std::exchange(tvPendingTab_, -1);
-        if (depth == 0) {
-            OpenTvTab(pending);
-            return;
-        }
-    }
     if (depth == 0 && !ImGui::GetIO().WantTextInput) {
         // Nothing has the pad (a dialog that was open at the start has closed, Escape let go
-        // of everything): it goes back to the selected game.
-        if (g.NavWindow == nullptr || g.NavId == 0) focusTile_ = true;
+        // of everything), or back left the view for the window around it, which has nothing to
+        // move to: it goes back to the selected game.
+        const bool outside = std::any_of(g.Windows.begin(), g.Windows.end(), [&](const ImGuiWindow* window) { return window->ParentWindow == g.NavWindow && window->ChildId == g.NavId; });
+        if (g.NavWindow == nullptr || g.NavId == 0 || outside) focusTile_ = true;
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false) || (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))) openTvKeyboard_ = true;
-        // Back on the Games tab clears the search.
-        if (!search_.empty() && BackAllowed() && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
+        // Back on the row of games clears the search (elsewhere on the view it goes to the row).
+        if (!search_.empty() && homeRow_ == HomeRow::Games && BackAllowed() && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
             search_.clear();
             focusTile_ = true;
         }
@@ -113,26 +206,24 @@ void LauncherApp::TvInput() {
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) step = 1;
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) step = -1;
     const int tab = TvTab();
-    // Only from a tab itself, not with a menu or another dialog over it.
-    if (step == 0 || depth != (tab == 0 ? 0 : 1)) return;
-    if (tab == 3) {
-        // Settings has pages of its own: L1 / R1 go through them.
+    // L2 / R2 go through Settings' pages.
+    int page = 0;
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadR2, false)) page = 1;
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadL2, false)) page = -1;
+    if (page != 0 && tab == 1 && depth == 1) {
         const int count = static_cast<int>(std::size(SettingsPages));
         int at = 0;
         for (int i = 0; i < count; ++i) {
             if (SettingsPages[i].page == settingsPage_) at = i;
         }
-        settingsPage_ = SettingsPages[std::clamp(at + step, 0, count - 1)].page;
+        settingsPage_ = SettingsPages[std::clamp(at + page, 0, count - 1)].page;
+        focusSettingsPage_ = true;
         return;
     }
-    const int next = std::clamp(tab + step, 0, 3);
-    if (next == tab) return;
-    if (tab == 0) {
-        OpenTvTab(next);
-        return;
-    }
-    CloseFrontDialog() = true;  // the dialog closes as if back was pressed; the next tab opens after it
-    if (next != 0) tvPendingTab_ = next;
+    // Only from a tab itself, not with a menu or another dialog over it. Settings closes as if back was pressed.
+    if (depth != tab) return;
+    if (tab == 0 && step > 0 && !session_ && !job_.Busy()) OpenSettings();
+    if (tab == 1 && step < 0) CloseFrontDialog() = true;
 }
 
 void LauncherApp::DrawTvTopBar() {
@@ -145,15 +236,14 @@ void LauncherApp::DrawTvTopBar() {
     const float right = ImGui::GetContentRegionMax().x;
     auto* draw = ImGui::GetWindowDrawList();
     const int current = TvTab();
-    const bool noGame = SelectedGame() == nullptr;
 
     // Left: the tabs, the one in front underlined.
     ImGui::PushFont(nullptr, style.FontSizeBase * 1.3f);
-    const char* names[] = {T("Games"), T("Trophies"), T("Screenshots"), T("Settings")};
+    const char* names[] = {T("Games"), T("Settings")};
     float x = ImGui::GetCursorPosX() + 8.0f * s;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 2; ++i) {
         const ImVec2 text = ImGui::CalcTextSize(names[i]);
-        const bool off = (i == 1 || i == 2) ? noGame : i == 3 ? (session_ != nullptr || job_.Busy()) : false;
+        const bool off = i == 1 && (session_ != nullptr || job_.Busy());
         ImGui::SetCursorPos(ImVec2(x - 8.0f * s, top));
         ImGui::PushID(i);
         ImGui::BeginDisabled(off);
@@ -161,13 +251,14 @@ void LauncherApp::DrawTvTopBar() {
         ImGui::EndDisabled();
         const bool hovered = ImGui::IsItemHovered();
         const bool focused = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+        HomeSpotHere(HomeRow::Tabs);
         ImGui::PopID();
         const ImVec2 at(origin.x + (x - ImGui::GetCursorStartPos().x), origin.y + (height - text.y) * 0.5f);
         if (focused) draw->AddRect(ImVec2(at.x - 8.0f * s, origin.y + 2.0f * s), ImVec2(at.x + text.x + 8.0f * s, origin.y + height - 2.0f * s), ImGui::GetColorU32(Accent), 10.0f * s, 0, 2.0f * s);
         const ImVec4 ink = off ? style.Colors[ImGuiCol_TextDisabled] : (i == current || hovered || focused) ? style.Colors[ImGuiCol_Text] : Dim;
         draw->AddText(at, ImGui::GetColorU32(ink), names[i]);
         if (i == current) draw->AddRectFilled(ImVec2(at.x, at.y + text.y + 4.0f * s), ImVec2(at.x + text.x, at.y + text.y + 7.0f * s), ImGui::GetColorU32(Accent), 2.0f * s);
-        if (pressed && i != current && current == 0) OpenTvTab(i);
+        if (pressed && i == 1 && current == 0) OpenSettings();
         x += text.x + 30.0f * s;
     }
     ImGui::PopFont();
@@ -186,6 +277,12 @@ void LauncherApp::DrawTvTopBar() {
     float edge = right - icon;
     ImGui::SetCursorPos(ImVec2(edge, top + (height - icon) * 0.5f));
     if (IconButton("leave-tv", TopIcon::Tv, T("Leave TV mode (F11)"), false)) SetTvMode(false);
+    HomeSpotHere(HomeRow::Tabs);
+    if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
+        const ImVec2 low = ImGui::GetItemRectMin();
+        const ImVec2 high = ImGui::GetItemRectMax();
+        draw->AddCircle(ImVec2((low.x + high.x) * 0.5f, (low.y + high.y) * 0.5f), (high.x - low.x) * 0.5f + 2.0f * s, ImGui::GetColorU32(Accent), 0, 2.0f * s);
+    }
     edge -= ProfileSelectorWidth() + 14.0f * s;
     ImGui::SetCursorPos(ImVec2(edge, top + (height - icon) * 0.5f));
     DrawProfileSelector();
@@ -222,6 +319,35 @@ void LauncherApp::DrawTvTopBar() {
 
 float LauncherApp::TvHintHeight() const { return ImGui::GetFrameHeight() * 1.9f; }
 
+void LauncherApp::DrawTvQuickMenu() {
+    if (std::exchange(openTvMenu_, false)) ImGui::OpenPopup("tv-menu");
+    if (!ImGui::IsPopupOpen("tv-menu")) return;
+    const float s = scale_;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(360.0f * s, 0.0f), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * s, 12.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 18.0f * s);
+    const bool open = ImGui::BeginPopup("tv-menu", ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PopStyleVar(2);
+    if (!open) return;
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.2f);
+    const std::string busy = session_ || job_.Busy() ? T("Not while a game runs or a task is busy") : "";
+    if (MenuRow(T("Search games"), MenuGlyph::Search)) openTvKeyboard_ = true;
+    if (MenuRow(Fmt(T("Profile: {0}"), {layout_.profile}).c_str(), MenuGlyph::Person, session_ ? T("The profile can't change while a game runs") : "")) openProfileMenu_ = true;
+    if (MenuRow(T("Controllers"), MenuGlyph::Pad, busy)) {
+        settingsPage_ = SettingsPage::Controls;
+        OpenSettings();
+    }
+    if (MenuRow(T("Settings"), MenuGlyph::Sliders, busy)) OpenSettings();
+    MenuDivider();
+    if (MenuRow(T("Leave TV mode"), MenuGlyph::Tv)) SetTvMode(false);
+    if (MenuRow(T("Close the launcher"), MenuGlyph::Power) && CloseRequested()) quitRequested_ = true;
+    ImGui::PopFont();
+    // Options again closes it.
+    if (!ImGui::IsWindowAppearing() && ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void LauncherApp::DrawTvHints() {
     struct Hint {
         PadButton button;
@@ -233,31 +359,38 @@ void LauncherApp::DrawTvHints() {
     const int depth = g.OpenPopupStack.Size;
     const ImGuiWindow* front = depth > 0 ? g.OpenPopupStack.back().Window : nullptr;
     const bool dialog = front != nullptr && (front->Flags & ImGuiWindowFlags_Modal) != 0;
-    if (tvKeyboardOpen_) {
+    if (tvKeyboardOpen_ || tvFieldOpen_) {
         hints = {{PadButton::South, T("Type")}, {PadButton::West, T("Delete"), "Backspace"}, {PadButton::North, T("Space"), "Space"}, {PadButton::East, T("Done")}};
+    } else if (padTesting_) {
+        hints = {{PadButton::East, T("Stop test")}};
     } else if (depth == 0) {
-        if (const auto* game = SelectedGame(); game != nullptr && !IsRunning(*game)) {
+        const auto* game = SelectedGame();
+        if (homeRow_ != HomeRow::Games && homeRow_ != HomeRow::None) {
+            hints.push_back({PadButton::South, T("Select")});
+            hints.push_back({PadButton::East, T("Back")});
+        } else if (game != nullptr && !IsRunning(*game)) {
             if (PlayBlocker(*game).empty()) hints.push_back({PadButton::South, T("Play")});
             else if (InstallFor(*game) == nullptr && NeedsSelfConversion(*game) && !job_.Busy()) hints.push_back({PadButton::South, T("Convert to ELF")});
             else if (InstallFor(*game) == nullptr && InstallBlocker(*game).empty()) hints.push_back({PadButton::South, T("Install")});
-            hints.push_back({PadButton::North, T("Actions")});
         }
+        if (game != nullptr) hints.push_back({PadButton::North, T("Actions")});
         hints.push_back({PadButton::West, T("Search")});
-        if (!search_.empty()) hints.push_back({PadButton::East, T("Clear search")});
+        if (!search_.empty() && homeRow_ == HomeRow::Games) hints.push_back({PadButton::East, T("Clear search")});
         hints.push_back({PadButton::Shoulders, T("Tabs")});
+        hints.push_back({PadButton::Options, T("Menu")});
     } else if (!dialog) {
         hints = {{PadButton::South, T("Select")}, {PadButton::East, T("Close")}};
     } else {
         hints = {{PadButton::South, T("Select")}, {PadButton::East, T("Back")}};
         const int tab = TvTab();
-        if (depth == 1 && tab == 3) hints.push_back({PadButton::Shoulders, T("Pages")});
-        else if (depth == 1 && tab != 0) hints.push_back({PadButton::Shoulders, T("Tabs")});
+        if (depth == 1 && tab == 1) hints.push_back({PadButton::Triggers, T("Pages")});
+        if (depth == 1 && tab == 1) hints.push_back({PadButton::Shoulders, T("Tabs")});
     }
     PadStyle style = PadStyle::Keyboard;
     if (!pads_.empty()) style = StyleOf(SDL_GetGamepadType(pads_.begin()->second));
-    // A keyboard has no keys for the tabs (click them instead), and types on the on-screen keyboard itself.
+    // A keyboard has no keys for the tabs and the menu (click them instead), and types on the on-screen keyboard itself.
     if (style == PadStyle::Keyboard) {
-        std::erase_if(hints, [&](const Hint& hint) { return hint.button == PadButton::Shoulders || (tvKeyboardOpen_ && hint.button == PadButton::South); });
+        std::erase_if(hints, [&](const Hint& hint) { return hint.button == PadButton::Shoulders || hint.button == PadButton::Triggers || hint.button == PadButton::Options || (tvKeyboardOpen_ && hint.button == PadButton::South); });
     }
 
     // Over everything, dialogs included, along the bottom; laid out from the right.
@@ -287,6 +420,147 @@ void LauncherApp::DrawTvHints() {
         draw->AddText(ImVec2(x, y + (glyph - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), hints[i].label);
         x += ImGui::CalcTextSize(hints[i].label).x + 26.0f * s;
     }
+}
+
+float LauncherApp::TvKeysHeight() const { return ImGui::GetFrameHeight() * 1.25f * 5.0f + 6.0f * scale_ * 4.0f; }
+
+LauncherApp::TvKey LauncherApp::DrawTvKeys(ImDrawList* draw, ImVec2 at, float width, bool input, std::string& text) {
+    // Five rows, ten key widths each.
+    struct Key {
+        enum Kind { Character, Delete, Shift, Symbols, Space, Done } kind;
+        char character;
+        int span;
+    };
+    std::vector<std::vector<Key>> rows;
+    const char* letters[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm-."};
+    const char* symbols[] = {"1234567890", ":\\/_.,;'\"!", "@#$%&*()+", "?=[]{}|~^"};
+    for (int row = 0; row < 4; ++row) {
+        rows.emplace_back();
+        if (row == 3) rows.back().push_back({Key::Shift, 0, 1});
+        for (const char* c = (tvSymbols_ ? symbols : letters)[row]; *c != 0; ++c) {
+            rows.back().push_back({Key::Character, tvShift_ && !tvSymbols_ ? static_cast<char>(std::toupper(static_cast<unsigned char>(*c))) : *c, 1});
+        }
+        if (row == 2) rows.back().push_back({Key::Delete, 0, 1});
+    }
+    rows.push_back({{Key::Symbols, 0, 2}, {Key::Space, 0, 5}, {Key::Done, 0, 3}});
+
+    // The key at a place on a row, and where that key starts.
+    const auto keyAt = [&](int row, int column) {
+        int start = 0;
+        const auto& keys = rows[static_cast<std::size_t>(row)];
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            if (column < start + keys[i].span || i + 1 == keys.size()) return std::pair{i, start};
+            start += keys[i].span;
+        }
+        return std::pair{std::size_t{0}, 0};
+    };
+    bool press = false;
+    if (input) {
+        const auto pressed = [](ImGuiKey pad, ImGuiKey stick) { return ImGui::IsKeyPressed(pad) || ImGui::IsKeyPressed(stick); };
+        // Round the edges: from q left is p.
+        if (pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp)) tvKeyRow_ = (tvKeyRow_ + 4) % 5;
+        if (pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown)) tvKeyRow_ = (tvKeyRow_ + 1) % 5;
+        const auto [index, start] = keyAt(tvKeyRow_, tvKeyColumn_);
+        if (pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft)) tvKeyColumn_ = (start + 9) % 10;
+        if (pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight)) tvKeyColumn_ = (start + rows[static_cast<std::size_t>(tvKeyRow_)][index].span) % 10;
+        press = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown);
+    }
+
+    const float s = scale_;
+    const float gap = 6.0f * s;
+    const float keyWidth = (width - gap * 9.0f) / 10.0f;
+    const float keyHeight = ImGui::GetFrameHeight() * 1.25f;
+    const ImVec4 ink = ImGui::GetStyle().Colors[ImGuiCol_Text];
+    const std::size_t focused = keyAt(tvKeyRow_, tvKeyColumn_).first;
+    std::optional<Key> chosen;
+    for (int row = 0; row < 5; ++row) {
+        float x = at.x;
+        const float y = at.y + static_cast<float>(row) * (keyHeight + gap);
+        const auto& keys = rows[static_cast<std::size_t>(row)];
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            const auto& key = keys[i];
+            const ImVec2 start(x, y);
+            const ImVec2 end(x + keyWidth * static_cast<float>(key.span) + gap * static_cast<float>(key.span - 1), y + keyHeight);
+            x = end.x + gap;
+            const bool hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(start, end);
+            const bool lit = hovered || (row == tvKeyRow_ && i == focused && !pads_.empty());
+            if (input && ((press && row == tvKeyRow_ && i == focused) || (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)))) chosen = key;
+            const bool on = key.kind == Key::Shift && tvShift_;
+            draw->AddRectFilled(start, end, ImGui::GetColorU32(lit ? Accent : Fade(ink, on ? 0.25f : 0.08f)), 8.0f * s);
+            const ImU32 color = lit ? IM_COL32_WHITE : ImGui::GetColorU32(ink);
+            const ImVec2 c((start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f);
+            const float u = ImGui::GetFontSize() * 0.4f;
+            if (key.kind == Key::Shift) {
+                const ImVec2 arrow[] = {{c.x, c.y - u}, {c.x + u, c.y}, {c.x + u * 0.45f, c.y}, {c.x + u * 0.45f, c.y + u}, {c.x - u * 0.45f, c.y + u}, {c.x - u * 0.45f, c.y}, {c.x - u, c.y}};
+                draw->AddPolyline(arrow, 7, color, ImDrawFlags_Closed, 1.6f * s);
+                continue;
+            }
+            const char character[2] = {key.character, 0};
+            const char* label = key.kind == Key::Character ? character
+                                : key.kind == Key::Delete  ? "<-"
+                                : key.kind == Key::Symbols ? (tvSymbols_ ? "abc" : "#+=")
+                                : key.kind == Key::Space   ? T("space")
+                                                           : T("Done");
+            const ImVec2 size = ImGui::CalcTextSize(label);
+            draw->AddText(ImVec2(c.x - size.x * 0.5f, c.y - size.y * 0.5f), color, label);
+        }
+    }
+
+    // The pad's other buttons: square deletes, triangle is a space, Options is Done.
+    if (input && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft)) return TvKey::Delete;
+    if (input && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp)) chosen = Key{Key::Space, 0, 1};
+    if (input && ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false)) return TvKey::Done;
+    if (!chosen) return TvKey::None;
+    switch (chosen->kind) {
+    case Key::Character:
+        text = std::string(1, chosen->character);
+        tvShift_ = false;  // for one letter, as on a phone
+        return TvKey::Text;
+    case Key::Space: text = " "; return TvKey::Text;
+    case Key::Delete: return TvKey::Delete;
+    case Key::Done: return TvKey::Done;
+    case Key::Shift: tvShift_ = !tvShift_; break;
+    case Key::Symbols: tvSymbols_ = !tvSymbols_; break;
+    }
+    return TvKey::None;
+}
+
+void LauncherApp::DrawTvFieldKeyboard() {
+    // A text field opened with the pad (cross on it). The field keeps the focus and edits its
+    // text itself: the keyboard is only drawn, and its keys sent to the field as typed ones.
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    const bool wasOpen = tvFieldOpen_;
+    tvFieldOpen_ = !tvKeyboardOpen_ && g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID && (wasOpen || g.ActiveIdSource == ImGuiInputSource_Gamepad);
+    if (!tvFieldOpen_) return;
+    if (!wasOpen) {
+        // ImGui selects the whole text; a folder is more often corrected than typed again.
+        if (auto* field = ImGui::GetInputTextState(g.ActiveId)) field->ClearSelection();
+        tvKeyRow_ = 1;
+        tvKeyColumn_ = 0;
+        tvShift_ = tvSymbols_ = false;
+    }
+    const float s = scale_;
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float pad = 18.0f * s;
+    const ImVec2 size(std::min(viewport->WorkSize.x * 0.72f, 900.0f * s), TvKeysHeight() + pad * 2.0f);
+    // Along the bottom, or at the top when the field is down there.
+    ImVec2 at(viewport->GetCenter().x - size.x * 0.5f, tvBottom_ - 12.0f * s - size.y);
+    if (g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight > at.y) at.y = tvTop_;
+    auto* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(ImGuiCol_PopupBg, 1.0f), 16.0f * s);
+    draw->AddRect(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(ImGuiCol_Border), 16.0f * s, 0, 1.0f * s);
+    std::string typed;
+    // (Not in its first frame: the press that opened the field isn't a key's.)
+    const auto pressed = DrawTvKeys(draw, ImVec2(at.x + pad, at.y + pad), size.x - pad * 2.0f, wasOpen, typed);
+    auto& io = ImGui::GetIO();
+    const auto tap = [&](ImGuiKey key) {
+        io.AddKeyEvent(key, true);
+        io.AddKeyEvent(key, false);
+    };
+    if (pressed == TvKey::Text) io.AddInputCharactersUTF8(typed.c_str());
+    else if (pressed == TvKey::Delete) tap(ImGuiKey_Backspace);
+    else if (pressed == TvKey::Done) tap(ImGuiKey_Enter);
+    if (wasOpen && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) ImGui::ClearActiveID();  // back: what is typed stays
 }
 
 void LauncherApp::DrawTvKeyboard() {
@@ -349,47 +623,23 @@ void LauncherApp::DrawTvKeyboard() {
     }
     ImGui::Dummy(ImVec2(0, 4.0f * s));
 
-    // The keys: ten to a row.
-    const float gap = 6.0f * s;
-    const float keyWidth = (ImGui::GetContentRegionAvail().x - gap * 9.0f) / 10.0f;
-    const float keyHeight = ImGui::GetFrameHeight() * 1.25f;
-    const auto key = [&](const char* id, const char* label, int span) {
-        const float w = keyWidth * static_cast<float>(span) + gap * static_cast<float>(span - 1);
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const bool pressed = ImGui::InvisibleButton(id, ImVec2(w, keyHeight));
-        const bool lit = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
-        draw->AddRectFilled(at, ImVec2(at.x + w, at.y + keyHeight), ImGui::GetColorU32(lit ? Accent : Fade(style.Colors[ImGuiCol_Text], 0.08f)), 8.0f * s);
-        const ImVec2 t = ImGui::CalcTextSize(label);
-        draw->AddText(ImVec2(at.x + (w - t.x) * 0.5f, at.y + (keyHeight - t.y) * 0.5f), lit ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_Text), label);
-        return pressed;
-    };
-    const char* rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-    for (int row = 0; row < 4; ++row) {
-        const std::string letters = rows[row];
-        for (std::size_t i = 0; i < letters.size(); ++i) {
-            if (i > 0) ImGui::SameLine();
-            const char label[2] = {letters[i], 0};
-            if (key(label, label, 1)) search_ += letters[i];
-            if (row == 1 && i == 0 && ImGui::IsWindowAppearing()) FocusLastItem();  // the pad starts on q
-        }
-        if (row == 2) {
-            ImGui::SameLine();
-            if (key("##delete", "<-", 1)) PopCharacter(search_);
-        }
-        if (row == 3) {
-            ImGui::SameLine();
-            if (key("##space", T("space"), 2)) search_ += ' ';
-            ImGui::SameLine();
-            if (key("##done", T("Done"), 1)) done = true;
-        }
+    std::string typed;
+    const float keysWidth = ImGui::GetContentRegionAvail().x;
+    const ImVec2 keysAt = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(keysWidth, TvKeysHeight()));
+    if (ImGui::IsWindowAppearing()) {
+        tvKeyRow_ = 1;  // the pad starts on q
+        tvKeyColumn_ = 0;
+        tvShift_ = tvSymbols_ = false;
     }
-    ImGui::PopStyleVar();
+    const auto pressed = DrawTvKeys(draw, keysAt, keysWidth, !ImGui::IsWindowAppearing(), typed);
+    if (pressed == TvKey::Text) search_ += typed;
+    else if (pressed == TvKey::Delete) PopCharacter(search_);
+    else if (pressed == TvKey::Done) done = true;
 
-    // The pad's other buttons, and a real keyboard (it types; it doesn't move between keys).
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) PopCharacter(search_);
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp)) search_ += ' ';
-    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) || BackPressed()) done = true;
+    // A real keyboard types too (it doesn't move between keys).
+    if (ImGui::IsKeyPressed(ImGuiKey_Backspace)) PopCharacter(search_);
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || BackPressed()) done = true;
     auto& io = ImGui::GetIO();
     for (const ImWchar c : io.InputQueueCharacters) {
         if (c < 0x20 || c == 0x7F) continue;

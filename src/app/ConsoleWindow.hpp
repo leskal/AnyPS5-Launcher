@@ -130,7 +130,6 @@ public:
 private:
     void Style(bool dark) {
         auto& style = ImGui::GetStyle();
-        style = ImGuiStyle();
         ApplyTheme(style, dark);
         style.ScaleAllSizes(scale_);
         style.FontScaleDpi = scale_;

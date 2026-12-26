@@ -30,6 +30,7 @@
 #include <imgui_stdlib.h>
 
 #include "app/FolderPicker.hpp"
+#include "app/PadBody.hpp"
 #include "core/FileOps.hpp"
 #include "core/I18n.hpp"
 #include "core/Profiles.hpp"
@@ -87,6 +88,14 @@ inline void ApplyTheme(ImGuiStyle& style, bool dark) {
     Placeholder = Rgb(p.placeholder);
     WindowColor = Rgb(p.background);
 
+    // From ImGui's own sizes each time, but for the font's: every use scales all sizes afterwards, and
+    // the ones not set below (a window's smallest size, the focus ring's thickness) would grow with each.
+    const ImGuiStyle before = style;
+    style = ImGuiStyle();
+    style.FontSizeBase = before.FontSizeBase;
+    style.FontScaleMain = before.FontScaleMain;
+    style.FontScaleDpi = before.FontScaleDpi;
+    style._NextFrameFontSizeBase = before._NextFrameFontSizeBase;
     if (dark) ImGui::StyleColorsDark(&style);
     else ImGui::StyleColorsLight(&style);
     auto* c = style.Colors;
@@ -188,12 +197,22 @@ inline bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0, 0)) 
 template <typename Body>
 void Section(const char* id, const char* title, const char* note, Body body) {
     const float scale = ImGui::GetStyle().FontScaleDpi;
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, CardHover);
-    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::GetStyle().Colors[ImGuiCol_Border]);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f * scale, 14.0f * scale));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
-    ImGui::BeginChild(id, ImVec2(-FLT_MIN, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders);
+    // A table of one cell, for its padding, the card drawn behind it. Not a child window: a pad
+    // moving down a page doesn't find what is out of sight in another window.
+    auto* draw = ImGui::GetWindowDrawList();
+    ImDrawListSplitter layers;
+    layers.Split(draw, 2);
+    layers.SetCurrentChannel(draw, 1);
+    const ImVec2 cell = ImGui::GetStyle().CellPadding;
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(16.0f * scale, 14.0f * scale));
+    const bool open = ImGui::BeginTable(id, 1, ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings);
+    ImGui::PopStyleVar();
+    if (!open) {
+        layers.Merge(draw);
+        return;
+    }
+    ImGui::TableNextColumn();
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, cell);
     // Fields and buttons stand out from the card: the window's colour inside, a thin border around.
     ImGui::PushStyleColor(ImGuiCol_FrameBg, WindowColor);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
@@ -205,11 +224,15 @@ void Section(const char* id, const char* title, const char* note, Body body) {
     ImGui::Spacing();
     body();
     ImGui::PopTextWrapPos();
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
-    ImGui::EndChild();
-    ImGui::PopStyleVar(3);
-    ImGui::PopStyleColor(2);
+    ImGui::EndTable();
+    const ImVec2 at = ImGui::GetItemRectMin();
+    const ImVec2 end = ImGui::GetItemRectMax();
+    layers.SetCurrentChannel(draw, 0);
+    draw->AddRectFilled(at, end, ImGui::GetColorU32(CardHover), 10.0f * scale);
+    draw->AddRect(at, end, ImGui::GetColorU32(ImGuiCol_Border), 10.0f * scale, 0, 1.0f);
+    layers.Merge(draw);
     ImGui::Spacing();
 }
 
@@ -218,7 +241,7 @@ inline bool Segmented(const char* id, const char* const* labels, int count, int&
     ImGui::PushID(id);
     bool changed = false;
     float widest = ImGui::GetFontSize() * 9.0f;  // every part as wide as the longest label needs
-    for (int index = 0; index < count; ++index) widest = std::max(widest, ImGui::CalcTextSize(labels[index]).x + ImGui::GetStyle().FramePadding.x * 4);
+    for (int index = 0; index < count; ++index) widest = std::max(widest, ImGui::CalcTextSize(labels[index], nullptr, true).x + ImGui::GetStyle().FramePadding.x * 4);
     const float width = std::min(ImGui::GetContentRegionAvail().x, widest * static_cast<float>(count));
     const float each = (width - ImGui::GetStyle().ItemSpacing.x * 0.25f * static_cast<float>(count - 1)) / static_cast<float>(count);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x * 0.25f, ImGui::GetStyle().ItemSpacing.y));
@@ -254,7 +277,7 @@ inline bool ChipButton(const char* label, ChipIcon icon, ImVec4 tint) {
     const ImVec2 text = ImGui::CalcTextSize(label, nullptr, true);
     const float width = padX + glyph + ImGui::GetFontSize() * 0.45f + text.x + padX;
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton(label, ImVec2(width, height));
+    const bool pressed = ImGui::InvisibleButton(label, ImVec2(width, height), ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered();
     const bool held = ImGui::IsItemActive();
     auto* draw = ImGui::GetWindowDrawList();
@@ -330,7 +353,7 @@ enum class TopIcon { Rescan, Settings, Grid, Home, Package, Tv };
 enum class DetailGlyph { Trophy, Picture, Pad, Sliders, Save };
 
 // The icons of the game menu's rows.
-enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Shortcut, Picture, Save, Log, Report, Clear, Install, Tray, Folder, Remove, Convert, Restore, Check, None };
+enum class MenuGlyph { More, Less, Play, Stop, Trophy, Pad, Sliders, Link, Shortcut, Picture, Save, Log, Report, Clear, Install, Tray, Folder, Remove, Convert, Restore, Check, Search, Person, Tv, Power, None };
 
 // A round icon button for the top bar, the icon drawn in code. Returns true when pressed.
 // surface: the colour under the button when it sits in a group (no circle of its own until hovered).
@@ -472,8 +495,8 @@ inline bool& BackAllowed() {
     return allowed;
 }
 
-// Set to close the dialog in front as if back was pressed (TV mode's L1 / R1 move to
-// the next tab that way). The dialog that takes it clears it.
+// Set to close the dialog in front as if back was pressed (TV mode's L1 leaves
+// Settings that way). The dialog that takes it clears it.
 inline bool& CloseFrontDialog() {
     static bool close = false;
     return close;

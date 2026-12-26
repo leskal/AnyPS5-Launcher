@@ -120,7 +120,7 @@ void LauncherApp::DrawTrophies() {
         DrawTrophyGames(*game, *set);
         only = set->games[trophyGame_].label;
         ImGui::SameLine(0, ImGui::GetFontSize());
-        ImGui::BeginChild("trophy-game", ImVec2(0, 0), ImGuiChildFlags_None);  // no name above: the chosen card shows it
+        ImGui::BeginChild("trophy-game", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);  // no name above: the chosen card shows it
     }
     ProgressBar(static_cast<float>(set->Percent(only)) / 100.0f, ImGui::GetContentRegionAvail().x, Accent);
     ImGui::Spacing();
@@ -135,7 +135,7 @@ void LauncherApp::DrawTrophies() {
     ImGui::Checkbox(T("Show hidden trophies"), &showHidden_);
     ImGui::Spacing();
 
-    ImGui::BeginChild("trophy-list", ImVec2(0, 0), ImGuiChildFlags_None);
+    BeginPadBody("trophy-list", ImVec2(0, 0));
     const float icon = ImGui::GetFontSize() * 3.2f;
     if (ImGui::BeginTable("trophies", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupColumn("icon", ImGuiTableColumnFlags_WidthFixed, icon);
@@ -162,7 +162,11 @@ void LauncherApp::DrawTrophies() {
                     draw->AddText(ImVec2(at.x + (icon - size.x) * 0.5f, at.y + (icon - size.y) * 0.5f), ImGui::GetColorU32(Dim), "?");
                 }
             }
-            ImGui::Dummy(ImVec2(icon, icon));
+            // The row can have the pad's or the keys' focus: moving down the list scrolls it.
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+            ImGui::Selectable("##trophy", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(0, icon));
+            ImGui::PopStyleColor(2);
             ImGui::TableNextColumn();
             ImGui::PushTextWrapPos(0.0f);
             const ImVec4 text = earned ? ImGui::GetStyle().Colors[ImGuiCol_Text] : Fade(ImGui::GetStyle().Colors[ImGuiCol_Text], 0.6f);
@@ -182,7 +186,7 @@ void LauncherApp::DrawTrophies() {
         }
         ImGui::EndTable();
     }
-    ImGui::EndChild();
+    EndPadBody();
     if (only) ImGui::EndChild();
     ImGui::EndPopup();
 }
@@ -194,7 +198,7 @@ void LauncherApp::DrawTrophyGames(const GameEntry& game, const TrophySet& set) {
     // The box a game's icon fits in: a PS4 set icon is 320x176, a PS5 one square.
     const ImVec2 box(font * 5.2f, font * 3.0f);
     const float height = font * 4.2f;
-    ImGui::BeginChild("trophy-games", ImVec2(width, 0), ImGuiChildFlags_None);
+    ImGui::BeginChild("trophy-games", ImVec2(width, 0), ImGuiChildFlags_NavFlattened);
     auto* draw = ImGui::GetWindowDrawList();
     for (std::size_t index = 0; index < set.games.size(); ++index) {
         const auto& entry = set.games[index];

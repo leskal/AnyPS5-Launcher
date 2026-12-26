@@ -268,7 +268,7 @@ msgstr ""
 msgid "Asks first"
 msgstr ""
 
-#: src/app/GameOverlayView.cpp src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SettingsView.cpp src/app/SetupView.cpp src/app/TrophiesView.cpp src/app/TvModeView.cpp
+#: src/app/GameOverlayView.cpp src/app/LauncherApp.cpp src/app/LauncherApp.hpp src/app/SettingsView.cpp src/app/SetupView.cpp src/app/TrophiesView.cpp
 msgid "Trophies"
 msgstr ""
 
@@ -276,7 +276,7 @@ msgstr ""
 msgid "Screenshot"
 msgstr ""
 
-#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp
+#: src/app/GameOverlayView.cpp src/app/SettingsView.cpp src/app/TvModeView.cpp
 msgid "Controllers"
 msgstr ""
 
@@ -1533,7 +1533,7 @@ msgstr ""
 msgid "Search games by name or serial"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
 msgid "The profile can't change while a game runs"
 msgstr ""
 
@@ -1743,7 +1743,7 @@ msgstr ""
 msgid "Change folders in Settings..."
 msgstr ""
 
-#: src/app/LauncherApp.cpp
+#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
 msgid "Not while a game runs or a task is busy"
 msgstr ""
 
@@ -1957,7 +1957,7 @@ msgstr ""
 msgid " of "
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/TvModeView.cpp
+#: src/app/LauncherApp.cpp
 msgid "Screenshots"
 msgstr ""
 
@@ -3198,7 +3198,7 @@ msgstr ""
 msgid "USB: use a cable that carries data, not only charge. Bluetooth: pair it in Windows first (DualSense and DualShock 4: hold Create/Share and PS until the light flashes)."
 msgstr ""
 
-#: src/app/SettingsView.cpp
+#: src/app/SettingsView.cpp src/app/TvModeView.cpp
 msgid "Stop test"
 msgstr ""
 
@@ -4255,6 +4255,23 @@ msgid "Leave TV mode (F11)"
 msgstr ""
 
 #: src/app/TvModeView.cpp
+msgid "Search games"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/TvModeView.cpp
+msgid "Profile: {0}"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Leave TV mode"
+msgstr ""
+
+#: src/app/TvModeView.cpp
+msgid "Close the launcher"
+msgstr ""
+
+#: src/app/TvModeView.cpp
 msgid "Type"
 msgstr ""
 
@@ -4283,11 +4300,15 @@ msgid "Tabs"
 msgstr ""
 
 #: src/app/TvModeView.cpp
+msgid "Menu"
+msgstr ""
+
+#: src/app/TvModeView.cpp
 msgid "Pages"
 msgstr ""
 
 #: src/app/TvModeView.cpp
-msgid "Search games"
+msgid "space"
 msgstr ""
 
 #: src/app/TvModeView.cpp
@@ -4305,10 +4326,6 @@ msgstr ""
 #. {0}, {1}... are filled in by the launcher; keep them, in any order.
 #: src/app/TvModeView.cpp
 msgid "{0} games match"
-msgstr ""
-
-#: src/app/TvModeView.cpp
-msgid "space"
 msgstr ""
 
 #: src/app/Ui.hpp
