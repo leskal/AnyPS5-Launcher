@@ -69,6 +69,8 @@ struct GameEntry {
     // The dump was repacked for ampr_emu: app0 has ampr_assets.index, and files are in
     // its packs instead of app0. Install puts them back (AmprPack.hpp).
     std::optional<AmprPackSummary> amprPack;
+    // How many add-ons are installed for it (Dlc.hpp). Read at every scan, not cached.
+    int dlc = 0;
 
     bool operator==(const GameEntry&) const = default;
 };

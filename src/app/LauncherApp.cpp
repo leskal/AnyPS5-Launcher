@@ -206,6 +206,7 @@ void LauncherApp::Update() {
     }
     StartGameFacts();
     TakeSavesLoads();
+    TakeDlcLoad();
     if (auto load = artLoader_.Take()) KeepArtwork(*load);
     UpdateLastRuns();
     StartGameLoads();
@@ -261,6 +262,7 @@ void LauncherApp::Update() {
         }
         // A task may have changed the saves that the saves window or Settings shows.
         if (!savesSerial_.empty()) RefreshSaves();
+        if (dlcOpen_) RefreshDlc();
         savedGames_.reset();
         if (storageFreeing_) {
             storageFreeing_ = false;
@@ -346,7 +348,7 @@ void LauncherApp::Frame() {
     DrawNewProfile();
     DrawEditProfile();
     DrawLauncherUpdate();
-    DrawPackageDialog();
+    if (!dlcOpen_) DrawPackageDialog();  // from the DLC window, it is drawn over that
     DrawFilesCheck();
     DrawRestoreDialog();
     DrawPlayWithOptions();
@@ -360,6 +362,7 @@ void LauncherApp::Frame() {
     DrawGameSettings();
     DrawScreenshots();
     if (!savesInSettings_) DrawSaves();  // opened from Settings, it is drawn over Settings
+    DrawDlc();
     DrawLogViewer();
     DrawLaunchScreen();
     DrawMissingRelinker();
@@ -793,6 +796,7 @@ void LauncherApp::StartRemoveInstall(const GameEntry& game) {
         PutAwayRunFolders(game.home, layout, game.metadata.titleId);
         const auto result = RemoveInstall(game);
         std::string text = T("Restored ") + ToUtf8(result.restored);
+        if (result.dlc > 0) text += Fmt(T(". Its add-ons (DLC) stay in {0} for the next install"), {ToUtf8(game.home)});
         if (!result.leftovers.empty()) {
             std::string names;
             for (const auto& name : result.leftovers) names += (names.empty() ? "" : ", ") + name;
@@ -1320,6 +1324,26 @@ void LauncherApp::StartPackageInstall(const PackageCheck& check, bool asZar) {
     });
 }
 
+const GameEntry* LauncherApp::DlcGame(const PackageInfo& info) const {
+    const auto fits = [&](const GameEntry& game) { return !game.home.empty() && game.metadata.titleId == info.titleId; };
+    if (const auto* window = DlcWindowGame(); window != nullptr && fits(*window)) return window;
+    if (const auto* selected = SelectedGame(); selected != nullptr && fits(*selected)) return selected;
+    for (const auto& game : result_.games) {
+        if (fits(game)) return &game;
+    }
+    return nullptr;
+}
+
+void LauncherApp::StartDlcInstall(const PackageCheck& check, const GameEntry& game) {
+    jobSerial_ = game.metadata.titleId;
+    jobLocation_ = ToUtf8(game.location);
+    const auto name = check.info.title.empty() ? DlcLabel(check.info.contentId) : check.info.title;
+    job_.Start(T("Install ") + name, true, [path = check.path, home = game.home, name, gameName = game.metadata.name](JobControl& control) {
+        InstallDlc(path, home, control);
+        return Fmt(T("{0} is installed for {1}"), {name, gameName});
+    });
+}
+
 void LauncherApp::DrawPackageDialog() {
     if (openPackageDialog_) {
         ImGui::OpenPopup("###install-package");
@@ -1343,7 +1367,9 @@ void LauncherApp::DrawPackageDialog() {
     const auto& info = check.info;
     bool close = DialogHeader(T("Install a package"), ToUtf8(check.path.filename()).c_str());
     std::string problem = check.error.empty() ? std::string(info.problem.empty() ? "" : T(info.problem.c_str())) : check.error;
-    if (problem.empty() && PackageFolder(info).empty()) problem = T("set a games folder in Settings first");
+    const auto* dlcGame = info.IsDlc() ? DlcGame(info) : nullptr;
+    if (problem.empty() && info.IsDlc() && dlcGame == nullptr) problem = Fmt(T("its game ({0}) isn't installed; install the game first"), {info.titleId});
+    if (problem.empty() && !info.IsDlc() && PackageFolder(info).empty()) problem = T("set a games folder in Settings first");
 
     if (check.error.empty()) {
         // The game: its icon, name and facts.
@@ -1365,6 +1391,7 @@ void LauncherApp::DrawPackageDialog() {
         std::string facts = info.platform == PackagePlatform::Ps4 ? "PS4" : info.platform == PackagePlatform::Ps5 ? "PS5" : T("Unknown");
         if (!info.titleId.empty()) facts += "  \xC2\xB7  " + info.titleId;
         if (!info.version.empty()) facts += "  \xC2\xB7  v" + info.version;
+        if (info.IsDlc()) facts += std::string("  \xC2\xB7  ") + T("Add-on (DLC)");
         ImGui::TextColored(Dim, "%s", facts.c_str());
         if (info.installSize > 0) ImGui::TextColored(Dim, "%s", Fmt(T("{0} in {1} files"), {FormatBytes(info.installSize), std::to_string(info.fileCount)}).c_str());
         if (info.platform != PackagePlatform::Unknown) {
@@ -1378,6 +1405,23 @@ void LauncherApp::DrawPackageDialog() {
     bool canInstall = problem.empty();
     if (!problem.empty()) {
         ImGui::TextColored(Red, "%s", (T("Can't install: ") + problem).c_str());
+    } else if (dlcGame != nullptr) {
+        // An add-on goes beside its game's files; there is nothing to choose.
+        ImGui::TextUnformatted(Fmt(T("For {0}"), {dlcGame->metadata.name}).c_str());
+        ImGui::TextColored(Dim, "%s", (T("Installs to ") + ToUtf8(dlcGame->home)).c_str());
+        if (check.dlcHome != dlcGame->home) {
+            packageCheck_->dlcHome = dlcGame->home;
+            packageCheck_->replaces = false;
+            try {
+                for (const auto& dlc : ReadDlc(dlcGame->home)) packageCheck_->replaces |= dlc.label == DlcLabel(info.contentId);
+            } catch (const std::exception&) {  // Install says what is wrong with the list
+            }
+        }
+        if (check.replaces) ImGui::TextColored(Amber, "%s", T("This add-on is installed already: it is replaced."));
+        if (job_.Busy() || session_ != nullptr) {
+            ImGui::TextColored(Amber, "%s", job_.Busy() ? T("Another task is running; install when it ends.") : T("Stop the game first"));
+            canInstall = false;
+        }
     } else {
         // How to install it.
         ImGui::TextUnformatted(T("Install as"));
@@ -1438,7 +1482,8 @@ void LauncherApp::DrawPackageDialog() {
     ImGui::SameLine();
     ImGui::BeginDisabled(!canInstall);
     if (PrimaryButton(T("Install"), ImVec2(buttonWidth, buttonHeight))) {
-        StartPackageInstall(check, packageAsZar_);
+        if (dlcGame != nullptr) StartDlcInstall(check, *dlcGame);
+        else StartPackageInstall(check, packageAsZar_);
         close = true;
     }
     ImGui::EndDisabled();
@@ -1797,7 +1842,7 @@ void LauncherApp::DrawTopBar() {
         // The library: add a game, look for games again, how they're shown, TV mode.
         place();
         const bool packageBusy = session_ != nullptr || job_.Busy() || packageReader_.Running() || Picker().IsOpen();
-        if (IconButton("package", TopIcon::Package, packageReader_.Running() ? T("Reading the package...") : T("Install a game from a package (.pkg)"), packageBusy,
+        if (IconButton("package", TopIcon::Package, packageReader_.Running() ? T("Reading the package...") : T("Install a game or an add-on (DLC) from a package (.pkg)"), packageBusy,
                        packageReader_.Running(), &surface)) {
             Picker().OpenFile(window_, &packagePick_, T("PS4 or PS5 package"), "pkg");
         }
@@ -2743,12 +2788,12 @@ void LauncherApp::DrawHome() {
         // Activity cards along the bottom, like the console's.
         // As tall as fits below the status. Where even the smallest doesn't fit (a short
         // window, a long status), they are left out rather than scrolled to: the "..."
-        // menu has the same five.
+        // menu has the same six.
         const float roomBelow = size.y - ImGui::GetCursorPosY() - 16.0f * s - 20.0f * s;
         const float cardHeight = std::clamp(std::min(size.y * 0.2f, roomBelow), 80.0f * s, 140.0f * s);
         const float cardGap = 14.0f * s;
-        // Five side by side: narrower in a narrow window.
-        const float cardWidth = std::min(std::max(cardHeight * 1.75f, 220.0f * s), (size.x - left - 16.0f * s - cardGap * 4.0f) / 5.0f);
+        // Six side by side: narrower in a narrow window.
+        const float cardWidth = std::min(std::max(cardHeight * 1.75f, 220.0f * s), (size.x - left - 16.0f * s - cardGap * 5.0f) / 6.0f);
         const float bottom = size.y - cardHeight - 20.0f * s;
         const bool cardsFit = roomBelow >= 80.0f * s;
         if (cardsFit) {
@@ -2778,6 +2823,10 @@ void LauncherApp::DrawHome() {
             HomeSpotHere(HomeRow::Cards);
             ImGui::SameLine(0, cardGap);
             if (HomeCard(T("Saves"), T("Copy, export, back up"), DetailGlyph::Save, ImVec2(cardWidth, cardHeight))) OpenSaves(selected->metadata.titleId, selected->metadata.name);
+            HomeSpotHere(HomeRow::Cards);
+            ImGui::SameLine(0, cardGap);
+            const auto dlcLine = selected->dlc > 0 ? Fmt(T("{0} installed"), {std::to_string(selected->dlc)}) : std::string(T("None installed"));
+            if (HomeCard(T("DLC"), dlcLine.c_str(), DetailGlyph::Dlc, ImVec2(cardWidth, cardHeight))) OpenDlc(*selected);
             HomeSpotHere(HomeRow::Cards);
         }
     }
@@ -3723,7 +3772,7 @@ void LauncherApp::DrawDetailsBody(const GameEntry& game) {
         ImGui::PopTextWrapPos();
     }
 
-    // Five tiles, each with its icon: two rows of two, and Saves across.
+    // Six tiles, each with its icon, in three rows of two.
     const float half = (full - style.ItemSpacing.x) * 0.5f;
     const float tile = ImGui::GetFrameHeight() * 1.25f;
     if (ActionTile(T("Trophies"), DetailGlyph::Trophy, ImVec2(half, tile))) OpenTrophies();
@@ -3732,7 +3781,9 @@ void LauncherApp::DrawDetailsBody(const GameEntry& game) {
     if (ActionTile(T("Controls"), DetailGlyph::Pad, ImVec2(half, tile))) OpenControls(game);
     ImGui::SameLine();
     if (ActionTile(T("Game settings"), DetailGlyph::Sliders, ImVec2(half, tile))) OpenGameSettings(game);
-    if (ActionTile(T("Saves"), DetailGlyph::Save, ImVec2(full, tile))) OpenSaves(game.metadata.titleId, game.metadata.name);
+    if (ActionTile(T("Saves"), DetailGlyph::Save, ImVec2(half, tile))) OpenSaves(game.metadata.titleId, game.metadata.name);
+    ImGui::SameLine();
+    if (ActionTile(T("DLC"), DetailGlyph::Dlc, ImVec2(half, tile))) OpenDlc(game);
     ImGui::Dummy(ImVec2(0, 6.0f * scale_));
 
     // The facts, each group in its own card.
@@ -3782,6 +3833,21 @@ void LauncherApp::DrawDetailGlyph(ImDrawList* draw, DetailGlyph glyph, ImVec2 c,
         draw->AddLine(ImVec2(c.x - u * 0.42f, c.y - u * 0.2f), ImVec2(c.x - u * 0.42f, c.y + u * 0.2f), ink, line);
         draw->AddCircleFilled(ImVec2(c.x + u * 0.35f, c.y + u * 0.08f), u * 0.1f, ink);
         draw->AddCircleFilled(ImVec2(c.x + u * 0.58f, c.y - u * 0.12f), u * 0.1f, ink);
+        break;
+    case DetailGlyph::Dlc:
+        // A puzzle piece.
+        {
+            const float a = u * 0.8f, k = u * 0.3f;
+            draw->PathLineTo(ImVec2(c.x - a, c.y - a + k));
+            draw->PathLineTo(ImVec2(c.x - k * 1.2f, c.y - a + k));
+            draw->PathArcTo(ImVec2(c.x - k * 0.2f, c.y - a + k * 0.5f), k, 2.6f, 6.8f);
+            draw->PathLineTo(ImVec2(c.x + a - k, c.y - a + k));
+            draw->PathLineTo(ImVec2(c.x + a - k, c.y - k * 0.6f));
+            draw->PathArcTo(ImVec2(c.x + a - k * 0.5f, c.y + k * 0.4f), k, -2.1f, 2.1f);
+            draw->PathLineTo(ImVec2(c.x + a - k, c.y + a));
+            draw->PathLineTo(ImVec2(c.x - a, c.y + a));
+            draw->PathStroke(ink, ImDrawFlags_Closed, line);
+        }
         break;
     case DetailGlyph::Save:
         // A floppy disk: its body with a cut corner, the shutter at the top, the label below.
@@ -4028,6 +4094,7 @@ void LauncherApp::DrawMenuGlyph(ImDrawList* draw, MenuGlyph glyph, ImVec2 c, flo
             draw->AddPolyline(pts, 4, ink, ImDrawFlags_Closed, line);
         }
         break;
+    case MenuGlyph::Dlc: DrawDetailGlyph(draw, DetailGlyph::Dlc, c, u, ink); break;
     case MenuGlyph::Save: DrawDetailGlyph(draw, DetailGlyph::Save, c, u, ink); break;
     case MenuGlyph::Tray:
         // An arrow down into a tray.
@@ -4254,6 +4321,7 @@ void LauncherApp::DrawActionItems(const GameEntry& game) {
     if (MenuRow(T("Controls..."), MenuGlyph::Pad)) OpenControls(game);
     if (MenuRow(T("Game settings..."), MenuGlyph::Sliders)) OpenGameSettings(game);
     if (MenuRow(T("Saves..."), MenuGlyph::Save, "", T("The saves of profile ") + layout_.profile + T(" one by one, and their backups"))) OpenSaves(serial, game.metadata.name);
+    if (MenuRow(T("DLC..."), MenuGlyph::Dlc, "", T("The add-ons installed for the game: remove one, or install one from its package"))) OpenDlc(game);
     MenuDivider();
     {
         const auto home = HomeFor(game);

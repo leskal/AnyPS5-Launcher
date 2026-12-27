@@ -16,6 +16,7 @@
 #endif
 
 #include "AmprFixture.hpp"
+#include "DlcFixture.hpp"
 #include "Fixtures.hpp"
 #include "Framework.hpp"
 #include "UnwrapGolden.hpp"
@@ -26,6 +27,7 @@
 #include "core/Launch.hpp"
 #include "core/Encryption.hpp"
 #include "core/Links.hpp"
+#include "core/Dlc.hpp"
 #include "core/FileOps.hpp"
 #include "core/Session.hpp"
 #include "core/Modules.hpp"
@@ -969,6 +971,53 @@ TEST(DevlogAndTemp0AreNotLeftBesideTheGame) {
     CHECK_THROWS(PrepareRun(fixture.Scan(), layout, {}, nullptr));
     CHECK(!HasSession(parent));
     CHECK_EQ(ReadText(devlog / "app" / "other.log"), std::string("x"));
+}
+
+TEST(InstalledDlcIsGivenToTheRunAndOutlivesRemoveInstall) {
+    InstallFixture fixture;
+    const auto folder = fixture.WriteConvertedGame("PPSA00138");
+    FakeRelinker relinker;
+    fixture.Install(fixture.Scan(), relinker);
+    const auto entitlements = [&]() -> std::string {
+        const auto plan = PrepareRun(fixture.Scan(), fixture.layout, {}, nullptr);
+        MoveOutSession(folder);
+        for (const auto& [name, value] : plan.environment) {
+            if (name == "ANYPS5_ENTITLEMENTS") return value;
+        }
+        return {};
+    };
+    CHECK_EQ(entitlements(), std::string());
+    const auto data = fixture.layout.GameData("PPSA00138");
+    fixture::WriteFolder(data, {{"anyps5-entitlements.ini", fixture::Bytes("MINE")}});
+    CHECK_EQ(entitlements(), ToUtf8(data / "anyps5-entitlements.ini"));
+
+    const auto package = fixture.temp.Path() / "dlc.pkg";
+    fixture::WriteDlcPackage(package);
+    JobControl control;
+    InstallDlc(package, folder, control);
+    CHECK_EQ(fixture.Scan().dlc, 1);
+    launcher::ScanResult known;
+    known.games.push_back(fixture.Scan());
+    CHECK(launcher::AffectsScan(folder / DlcListName, known, {}));
+    CHECK(launcher::AffectsScan(folder / "addcont0", known, {}));
+    CHECK(!launcher::AffectsScan(folder / "addcont0" / "data", known, {}));
+    known.games.front().home.clear();  // not set up: its folder is the home to be
+    CHECK(launcher::AffectsScan(known.games.front().location / DlcListName, known, {}));
+    CHECK(launcher::AffectsScan(known.games.front().location / "addcont0", known, {}));
+    CHECK_EQ(entitlements(), ToUtf8(data / RunEntitlementsName));
+    const auto list = ReadText(data / RunEntitlementsName);
+    CHECK(list.find("\nMINE=/nofiles0\nTESTGAME00000001=/addcont0\n") != std::string::npos);
+    CHECK_EQ(ReadText(data / "anyps5-entitlements.ini"), std::string("MINE"));
+
+    // Remove install keeps it beside the game's files, and the next install doesn't take it for one.
+    const auto removed = RemoveInstall(fixture.Scan());
+    CHECK_EQ(removed.dlc, 1);
+    CHECK(removed.leftovers.empty());
+    CHECK(std::filesystem::is_directory(folder / "addcont0"));
+    fixture.Install(fixture.Scan(), relinker);
+    CHECK(!std::filesystem::exists(folder / "app0" / "addcont0"));
+    CHECK(!std::filesystem::exists(folder / "app0" / DlcListName));
+    CHECK_EQ(ReadDlc(folder).size(), std::size_t{1});
 }
 
 TEST(TheGamesOwnCardWinsOverTheTitleList) {

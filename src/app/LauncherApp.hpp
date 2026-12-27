@@ -49,6 +49,7 @@
 #include "core/AnyPS5.hpp"
 #include "core/Archive.hpp"
 #include "core/Diagnosis.hpp"
+#include "core/Dlc.hpp"
 #include "core/FileOps.hpp"
 #include "core/FolderWatch.hpp"
 #include "core/LogView.hpp"
@@ -145,6 +146,14 @@ struct SavesLoad {
     std::string profile;
     std::vector<SaveSlot> slots;
     std::vector<SaveBackup> backups;
+    std::map<std::filesystem::path, std::vector<std::uint8_t>> icons;
+    std::string error;
+};
+
+// One game's installed add-ons for the DLC window, read in the background.
+struct DlcLoad {
+    std::string location;  // the game's
+    std::vector<DlcDetails> dlc;
     std::map<std::filesystem::path, std::vector<std::uint8_t>> icons;
     std::string error;
 };
@@ -408,6 +417,8 @@ private:
         std::filesystem::path path;
         PackageInfo info;
         std::string error;
+        std::filesystem::path dlcHome;  // an add-on: the set-up folder replaces was read from
+        bool replaces = false;          // it is installed there already
     };
 
     // Where a package's game goes: the PS4 games folder for PS4 games (the main one when
@@ -418,6 +429,12 @@ private:
     std::filesystem::path PackageOutput(const PackageInfo& info, bool asZar) const;
 
     void StartPackageInstall(const PackageCheck& check, bool asZar);
+
+    // The installed game an add-on package is for: the DLC window's game or the selected one
+    // when it has that title ID, else the first. Null when there is none.
+    const GameEntry* DlcGame(const PackageInfo& info) const;
+
+    void StartDlcInstall(const PackageCheck& check, const GameEntry& game);
 
     // The package's game, and how to install it: as a .zar or a folder.
     void DrawPackageDialog();
@@ -806,6 +823,29 @@ private:
     void DrawSaveRow(const SaveSlot& slot, float width, bool blocked);
 
     void DrawSaves();
+
+    // ---- DLC (DlcView.cpp) ---------------------------------------------------------
+
+    void OpenDlc(const GameEntry& game);
+
+    // The game the open DLC window is for; null when it's closed or the game went away.
+    const GameEntry* DlcWindowGame() const;
+
+    // Reads the open window's add-ons again, off the window's thread.
+    void RefreshDlc();
+
+    void StartDlcLoad();
+
+    void TakeDlcLoad();
+
+    void ForgetDlcList();
+
+    void StartRemoveDlc(const GameEntry& game, const InstalledDlc& dlc);
+
+    // One add-on: its picture, name and facts, and Remove.
+    void DrawDlcRow(const GameEntry& game, const DlcDetails& item, float width, bool blocked);
+
+    void DrawDlc();
 
     // Settings > Saves: every game the profile has saves of, each opening its window.
     void DrawSavedGamesCard();
@@ -1342,6 +1382,13 @@ private:
     std::optional<SaveSlot> saveExporting_;  // the save Export writes
     std::string saveExportPick_;             // where it goes
     std::string saveImportPick_;             // the zip Import reads
+    // DLC window.
+    bool dlcOpen_ = false;
+    bool openDlc_ = false;
+    std::string dlcLocation_;
+    bool dlcWanted_ = false;
+    Background<DlcLoad> dlcLoader_;
+    std::optional<DlcLoad> dlcList_;
     Background<SavedGamesLoad> savedGamesLoader_;
     int devicesAsked_ = 0;  // counts RefreshDevices; a list looked up before the last one is dropped
     Background<std::pair<int, std::vector<std::string>>> cardsLoader_;

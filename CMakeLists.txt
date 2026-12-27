@@ -48,6 +48,7 @@ add_library(launcher_core STATIC
     src/core/Inflate.cpp
     src/core/PkgCrypto.cpp
     src/core/PkgInstall.cpp
+    src/core/Dlc.cpp
     src/core/GameCheck.cpp
     src/core/Profiles.cpp
     src/core/SaveBackup.cpp
@@ -99,6 +100,7 @@ if(LAUNCHER_BUILD_APP)
         src/app/ControlsView.cpp
         src/app/GameSettingsView.cpp
         src/app/SavesView.cpp
+        src/app/DlcView.cpp
         src/app/ScreenshotsView.cpp
         src/app/LogViewerView.cpp
         src/app/LogPane.cpp
@@ -179,6 +181,7 @@ if(LAUNCHER_BUILD_TESTS)
         tests/I18nTests.cpp
         tests/LogViewTests.cpp
         tests/PkgTests.cpp
+        tests/DlcTests.cpp
         tests/GameCheckTests.cpp
         tests/HttpTests.cpp
         tests/SaveSlotsTests.cpp

@@ -3754,8 +3754,8 @@ msgid "Reading the package..."
 msgstr "Ανάγνωση του πακέτου..."
 
 #: src/app/Main.cpp
-msgid "Install a game from a package (.pkg)"
-msgstr "Εγκατάσταση παιχνιδιού από πακέτο (.pkg)"
+msgid "Install a game or an add-on (DLC) from a package (.pkg)"
+msgstr "Εγκατάσταση παιχνιδιού ή πρόσθετου (DLC) από πακέτο (.pkg)"
 
 #: src/app/Main.cpp
 msgid "PS4 or PS5 package"
@@ -3778,8 +3778,8 @@ msgid "an update (patch): installing updates isn't supported yet, only games"
 msgstr "ενημέρωση (patch): η εγκατάσταση ενημερώσεων δεν υποστηρίζεται ακόμα, μόνο παιχνίδια"
 
 #: src/core/PkgInstall.cpp
-msgid "add-on content (DLC): installing it isn't supported yet, only games"
-msgstr "πρόσθετο περιεχόμενο (DLC): η εγκατάστασή του δεν υποστηρίζεται ακόμα, μόνο παιχνίδια"
+msgid "its content ID can't be read"
+msgstr "το content ID του δεν διαβάζεται"
 
 #: src/core/PkgInstall.cpp
 msgid "its title ID can't be read"
@@ -5030,3 +5030,95 @@ msgstr "Κλείσιμο του launcher"
 #: src/app/TvModeView.cpp
 msgid "Menu"
 msgstr "Μενού"
+
+#: src/app/LauncherApp.cpp
+msgid ". Its add-ons (DLC) stay in {0} for the next install"
+msgstr ". Τα πρόσθετά του (DLC) μένουν στο {0} για την επόμενη εγκατάσταση"
+
+#: src/app/LauncherApp.cpp
+msgid "{0} is installed for {1}"
+msgstr "Το {0} εγκαταστάθηκε για το {1}"
+
+#: src/app/LauncherApp.cpp
+msgid "its game ({0}) isn't installed; install the game first"
+msgstr "το παιχνίδι του ({0}) δεν είναι εγκατεστημένο· εγκαταστήστε πρώτα το παιχνίδι"
+
+#: src/app/LauncherApp.cpp
+msgid "Add-on (DLC)"
+msgstr "Πρόσθετο (DLC)"
+
+#: src/app/LauncherApp.cpp
+msgid "For {0}"
+msgstr "Για το {0}"
+
+#: src/app/LauncherApp.cpp
+msgid "This add-on is installed already: it is replaced."
+msgstr "Αυτό το πρόσθετο είναι ήδη εγκατεστημένο: θα αντικατασταθεί."
+
+#: src/app/DlcView.cpp
+msgid "Remove DLC: "
+msgstr "Αφαίρεση DLC: "
+
+#: src/app/DlcView.cpp
+msgid "{0} is removed from {1}"
+msgstr "Το {0} αφαιρέθηκε από το {1}"
+
+#: src/app/DlcView.cpp
+msgid "only unlocks, no files"
+msgstr "μόνο ξεκλείδωμα, χωρίς αρχεία"
+
+#: src/app/DlcView.cpp
+msgid "Folder {0}"
+msgstr "Φάκελος {0}"
+
+#: src/app/DlcView.cpp
+msgid "Remove {0}?"
+msgstr "Αφαίρεση του {0};"
+
+#: src/app/DlcView.cpp
+msgid "Its files are deleted. To have it back, install its package again. The game and its saves stay as they are."
+msgstr "Τα αρχεία του διαγράφονται. Για να το ξαναέχετε, εγκαταστήστε πάλι το πακέτο του. Το παιχνίδι και οι αποθηκεύσεις του μένουν όπως είναι."
+
+#: src/app/DlcView.cpp
+msgid "Reading the DLC..."
+msgstr "Ανάγνωση των DLC..."
+
+#: src/app/DlcView.cpp
+msgid "{0} installed"
+msgstr "{0} εγκατεστημένα"
+
+#: src/app/DlcView.cpp
+msgid "DLC: "
+msgstr "DLC: "
+
+#: src/app/DlcView.cpp
+msgid "No DLC installed for this game. Install one from its package (.pkg)."
+msgstr "Δεν υπάρχει εγκατεστημένο DLC για αυτό το παιχνίδι. Εγκαταστήστε ένα από το πακέτο του (.pkg)."
+
+#: src/app/DlcView.cpp
+msgid "A game is running: these wait until it closes."
+msgstr "Εκτελείται ένα παιχνίδι: αυτά περιμένουν μέχρι να κλείσει."
+
+#: src/app/DlcView.cpp
+msgid "Install the game with AnyPS5 first, then its DLC."
+msgstr "Εγκαταστήστε πρώτα το παιχνίδι με το AnyPS5 και μετά τα DLC του."
+
+#: src/app/DlcView.cpp
+msgid "Install DLC..."
+msgstr "Εγκατάσταση DLC..."
+
+#: src/app/LauncherApp.cpp
+msgid "None installed"
+msgstr "Κανένα εγκατεστημένο"
+
+#: src/app/LauncherApp.cpp
+msgid "DLC"
+msgstr "DLC"
+
+#: src/app/LauncherApp.cpp
+msgid "DLC..."
+msgstr "DLC..."
+
+#: src/app/LauncherApp.cpp
+msgid "The add-ons installed for the game: remove one, or install one from its package"
+msgstr "Τα πρόσθετα που είναι εγκατεστημένα για το παιχνίδι: αφαιρέστε ένα ή εγκαταστήστε ένα από το πακέτο του"

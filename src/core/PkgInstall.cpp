@@ -12,6 +12,7 @@
 #include <system_error>
 
 #include "core/Archive.hpp"
+#include "core/Dlc.hpp"
 #include "core/FileOps.hpp"
 #include "core/I18n.hpp"
 #include "core/Inflate.hpp"
@@ -654,6 +655,19 @@ std::vector<std::pair<const Entry*, std::string>> SceSysEntries(const Ps4Package
     return list;
 }
 
+// param.sfo's CATEGORY; empty when it can't be read.
+std::string CategoryOf(Source& source, const Ps4Package& package, const PackageKeys& keys) {
+    const auto* sfo = package.Find(ParamSfoId);
+    if (sfo == nullptr) return {};
+    const auto bytes = ReadEntry(source, package, keys, *sfo);
+    if (!bytes) return {};
+    try {
+        return ParseParamSfo(*bytes).category;
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
 // ---- where the files go ----
 
 class Sink {
@@ -836,16 +850,17 @@ PackageInfo InspectPackage(const std::filesystem::path& path) {
             info.problem = N("an update (patch): installing updates isn't supported yet, only games");
             return info;
         }
-        if (info.category.rfind("ac", 0) == 0) {
-            info.problem = N("add-on content (DLC): installing it isn't supported yet, only games");
+        if (info.IsDlc() && DlcLabel(info.contentId).empty()) {
+            info.problem = N("its content ID can't be read");
             return info;
         }
         if (!IsTitleId(info.titleId)) {
             info.problem = N("its title ID can't be read");
             return info;
         }
-        auto image = OpenImage(source, package, keys);
-        const auto& files = image->Files().Files();
+        // An add-on that only unlocks what the game already has can come without an image.
+        const auto image = info.IsDlc() && package.pfsSize == 0 ? nullptr : OpenImage(source, package, keys);
+        const auto files = image ? image->Files().Files() : std::vector<PfsFile>{};
         std::set<std::string> paths;
         for (const auto& file : files) {
             info.installSize += file.size;
@@ -869,14 +884,16 @@ void InstallPackage(const std::filesystem::path& path, const std::filesystem::pa
     const auto package = ReadPs4Header(source);
     const auto keys = FindKeys(source, package);
     if (keys.ekpfs.empty()) throw std::runtime_error("a retail package: only fake (homebrew) packages can be installed");
-    auto image = OpenImage(source, package, keys);
-    auto& pfs = image->Files();
+    // Only an add-on can come without an image (see InspectPackage).
+    const auto image = package.pfsSize == 0 && CategoryOf(source, package, keys).starts_with("ac") ? nullptr : OpenImage(source, package, keys);
+    const auto files = image ? image->Files().Files() : std::vector<PfsFile>{};
+    const auto directories = image ? image->Files().Directories() : std::vector<std::string>{};
 
     std::error_code error;
     if (std::filesystem::exists(std::filesystem::symlink_status(output, error))) throw std::runtime_error(ToUtf8(output) + " already exists");
     std::set<std::string> paths;
     std::uint64_t total = 0;
-    for (const auto& file : pfs.Files()) {
+    for (const auto& file : files) {
         total += file.size;
         paths.insert(Lower(file.path));
     }
@@ -905,10 +922,11 @@ void InstallPackage(const std::filesystem::path& path, const std::filesystem::pa
         throw;
     }
     try {
-        for (const auto& directory : pfs.Directories()) sink->Directory(directory);
+        for (const auto& directory : directories) sink->Directory(directory);
         std::vector<std::uint8_t> buffer(4u << 20);
-        for (const auto& file : pfs.Files()) {
+        for (const auto& file : files) {
             ThrowIfCancelled(control);
+            auto& pfs = image->Files();
             FileImage view(pfs.Data(), file, pfs.Header().blockSize);
             sink->BeginFile(file.path);
             std::uint64_t at = 0;

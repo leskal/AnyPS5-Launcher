@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/Dlc.hpp"
 #include "core/FileOps.hpp"
 #include "core/Install.hpp"
 #include "core/Session.hpp"
@@ -75,6 +76,15 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     // there, and the game's devlog and temp0. They are moved in for the run and moved
     // back by FinishRun; devlog starts empty and its files are added to the logs' one
     // afterwards.
+    // AnyPS5 gives the game its add-ons from a list: the player's own, or, with add-ons
+    // installed by the launcher, one made from both for this run.
+    auto entitlements = data / "anyps5-entitlements.ini";
+    if (const auto dlc = ReadDlc(install); !dlc.empty()) {
+        if (!std::filesystem::is_regular_file(entitlements, error)) entitlements = install / "anyps5-entitlements.ini";
+        const auto list = EntitlementsFor(dlc, install, entitlements);
+        entitlements = data / RunEntitlementsName;
+        WriteFileAtomically(entitlements, list);
+    }
     PutAwayRunFolders(install, layout, serial);
     MoveInSession(install, RunFolders(layout, serial));
 
@@ -93,7 +103,7 @@ RunPlan PrepareRun(const GameEntry& game, const Layout& layout, const ProfileSet
     env.emplace_back("ANYPS5_SHADER_CACHE_DIR", ToUtf8(layout.ShaderCache(serial)));
     // "launcher" is resolved by the launcher before this; left as is, AnyPS5 wouldn't know it.
     if (!profile.language.empty() && profile.language != "launcher") env.emplace_back("ANYPS5_LANGUAGE", profile.language);
-    if (const auto entitlements = data / "anyps5-entitlements.ini"; std::filesystem::is_regular_file(entitlements, error)) {
+    if (std::filesystem::is_regular_file(entitlements, error)) {
         env.emplace_back("ANYPS5_ENTITLEMENTS", ToUtf8(entitlements));
     }
     if (title != nullptr) {

@@ -91,6 +91,7 @@ InstallManifest InstallGame(const InstallRequest& request, const ProcessRunner& 
 struct RemovedInstall {
     std::filesystem::path restored;     // the game folder or .zar as it was before set-up
     std::vector<std::string> leftovers; // files left in the set-up folder because the launcher didn't make them
+    int dlc = 0;                        // installed add-ons (Dlc.hpp), left there for the next install
 };
 
 // Undoes InstallGame: the exe and the relinker's outputs are deleted, the game's

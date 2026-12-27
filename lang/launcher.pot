@@ -206,7 +206,7 @@ msgstr ""
 msgid "Every game uses AnyPS5's built-in keys again (games with their own controls keep them)"
 msgstr ""
 
-#: src/app/ControlsView.cpp src/app/GameOverlayView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/SettingsView.cpp src/app/StorageView.cpp src/app/VersionsView.cpp
+#: src/app/ControlsView.cpp src/app/DlcView.cpp src/app/GameOverlayView.cpp src/app/GameSettingsView.cpp src/app/LauncherApp.cpp src/app/SavesView.cpp src/app/SettingsView.cpp src/app/StorageView.cpp src/app/VersionsView.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -228,6 +228,74 @@ msgstr ""
 
 #: src/app/ControlsView.cpp src/app/GameSettingsView.cpp
 msgid " uses them from its next start."
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "Remove DLC: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/DlcView.cpp
+msgid "{0} is removed from {1}"
+msgstr ""
+
+#: src/app/DlcView.cpp src/app/GameSettingsView.cpp
+msgid "Remove"
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "only unlocks, no files"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/DlcView.cpp
+msgid "Folder {0}"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/DlcView.cpp
+msgid "Remove {0}?"
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "Its files are deleted. To have it back, install its package again. The game and its saves stay as they are."
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "Reading the DLC..."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/DlcView.cpp src/app/LauncherApp.cpp
+msgid "{0} installed"
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "DLC: "
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "No DLC installed for this game. Install one from its package (.pkg)."
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "A game is running: these wait until it closes."
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "Install the game with AnyPS5 first, then its DLC."
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "Install DLC..."
+msgstr ""
+
+#: src/app/DlcView.cpp src/app/LauncherApp.cpp
+msgid "PS4 or PS5 package"
+msgstr ""
+
+#: src/app/DlcView.cpp src/app/LauncherApp.cpp src/app/ScreenshotsView.cpp src/app/VersionsView.cpp
+msgid "Open folder"
 msgstr ""
 
 #: src/app/GameOverlayView.cpp
@@ -798,10 +866,6 @@ msgid "value"
 msgstr ""
 
 #: src/app/GameSettingsView.cpp
-msgid "Remove"
-msgstr ""
-
-#: src/app/GameSettingsView.cpp
 msgid "ANYPS5_LOG_FILE and the other folders the launcher sets can't be changed here."
 msgstr ""
 
@@ -966,6 +1030,11 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Restored "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid ". Its add-ons (DLC) stay in {0} for the next install"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1304,8 +1373,18 @@ msgstr ""
 msgid "Installed to "
 msgstr ""
 
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "{0} is installed for {1}"
+msgstr ""
+
 #: src/app/LauncherApp.cpp
 msgid "Install a package"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "its game ({0}) isn't installed; install the game first"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1318,6 +1397,10 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Unknown"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Add-on (DLC)"
 msgstr ""
 
 #. {0}, {1}... are filled in by the launcher; keep them, in any order.
@@ -1335,6 +1418,23 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "Can't install: "
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "For {0}"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Installs to "
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "This add-on is installed already: it is replaced."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Another task is running; install when it ends."
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1357,10 +1457,6 @@ msgstr ""
 msgid "The game's files as they are"
 msgstr ""
 
-#: src/app/LauncherApp.cpp
-msgid "Installs to "
-msgstr ""
-
 #. {0}, {1}... are filled in by the launcher; keep them, in any order.
 #: src/app/LauncherApp.cpp
 msgid "{0} exists already: move or rename it first."
@@ -1369,10 +1465,6 @@ msgstr ""
 #. {0}, {1}... are filled in by the launcher; keep them, in any order.
 #: src/app/LauncherApp.cpp
 msgid "{0} is in your library already ({1})."
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Another task is running; install when it ends."
 msgstr ""
 
 #: src/app/LauncherApp.cpp src/app/LogViewerView.cpp src/app/TvModeView.cpp
@@ -1562,11 +1654,7 @@ msgid "Reading the package..."
 msgstr ""
 
 #: src/app/LauncherApp.cpp
-msgid "Install a game from a package (.pkg)"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "PS4 or PS5 package"
+msgid "Install a game or an add-on (DLC) from a package (.pkg)"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -1990,6 +2078,14 @@ msgid "Copy, export, back up"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid "None installed"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "DLC"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Launcher updated"
 msgstr ""
 
@@ -2238,10 +2334,6 @@ msgstr ""
 msgid "The game is inside a folder of the archive"
 msgstr ""
 
-#: src/app/LauncherApp.cpp src/app/ScreenshotsView.cpp src/app/VersionsView.cpp
-msgid "Open folder"
-msgstr ""
-
 #, c-format
 #: src/app/LauncherApp.cpp
 msgid "eboot.bin: %s"
@@ -2379,6 +2471,14 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid " one by one, and their backups"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "DLC..."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "The add-ons installed for the game: remove one, or install one from its package"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -4906,7 +5006,7 @@ msgid "an update (patch): installing updates isn't supported yet, only games"
 msgstr ""
 
 #: src/core/PkgInstall.cpp
-msgid "add-on content (DLC): installing it isn't supported yet, only games"
+msgid "its content ID can't be read"
 msgstr ""
 
 #: src/core/PkgInstall.cpp

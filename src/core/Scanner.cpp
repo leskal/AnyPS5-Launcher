@@ -13,8 +13,10 @@
 #include <nlohmann/json.hpp>
 
 #include "core/AnyPS5.hpp"
+#include "core/Dlc.hpp"
 #include "core/Encryption.hpp"
 #include "core/FileOps.hpp"
+#include "core/Install.hpp"
 #include "core/Modules.hpp"
 #include "core/Package.hpp"
 #include "core/Utf8.hpp"
@@ -584,7 +586,9 @@ private:
 }
 
 ScanResult Scan(const ScanOptions& options) {
-    return Scanner(options).Run();
+    auto result = Scanner(options).Run();
+    for (auto& game : result.games) game.dlc = DlcCount(HomeFor(game));
+    return result;
 }
 
 bool SameScan(const ScanResult& left, const ScanResult& right) {
@@ -628,12 +632,16 @@ bool StartsWithFolder(const std::vector<std::string>& rest, std::string_view fol
     return true;
 }
 
+// The add-ons' list or one of their folders, whose number GameEntry::dlc holds.
+bool IsDlcName(std::string_view name) { return name == DlcListName || name.starts_with("addcont"); }
+
 // A change at rest inside the game's own files.
 bool InsideGameMatters(const GameEntry& game, const std::vector<std::string>& rest) {
     if (game.format == PackageFormat::Zar || rest.empty()) return true;
     const auto first = Lower(rest.front());
     if (first == Eboot || first == UnwrappedEboot || first == "sce_sys" || first == UnfinishedExtractMarker || first == AmprIndexName) return true;
     if (rest.size() == 1 && IsModuleName(first)) return true;  // a module beside eboot.bin
+    if (rest.size() == 1 && IsDlcName(first)) return true;     // a game folder that isn't set up keeps its add-ons here
     for (const auto& folder : ModuleFolders(game.moduleDirs)) {
         if (StartsWithFolder(rest, folder)) return true;
     }
@@ -661,7 +669,7 @@ bool AffectsScan(const std::filesystem::path& changed, const ScanResult& known, 
         if (rest->size() > 1) return false;
         if (rest->empty()) return true;
         const auto name = Lower(rest->front());
-        return name == Lower(GameHomeMarker) || name == "app0" || name == "app0.zar" || name == UnfinishedExtractMarker;
+        return name == Lower(GameHomeMarker) || name == "app0" || name == "app0.zar" || name == UnfinishedExtractMarker || IsDlcName(name);
     }
     // Anything else can be a new game, a game going away, or a folder an app0 game
     // shares (which stops it being that game's set-up folder).

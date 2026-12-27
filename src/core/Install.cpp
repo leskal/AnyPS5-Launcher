@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/AmprPack.hpp"
+#include "core/Dlc.hpp"
 #include "core/Encryption.hpp"
 #include "core/FileOps.hpp"
 #include "core/I18n.hpp"
@@ -565,7 +566,10 @@ InstallManifest SetUpAndRelink(const InstallRequest& request, const ProcessRunne
             WriteManifest(home / InstallManifestName, manifest);
         } else if (game.home.empty()) {
             DropRunFiles(home);  // from a run before an earlier removal; not the game's
-            const auto names = TopLevelNames(home);
+            auto names = TopLevelNames(home);
+            // Add-ons that an earlier removal left stay beside app0.
+            const auto dlc = DlcNames(home);
+            std::erase_if(names, [&](const auto& name) { return std::find(dlc.begin(), dlc.end(), name) != dlc.end(); });
             if (std::find(names.begin(), names.end(), App0) != names.end()) throw std::runtime_error("the game folder already has an app0 entry of its own");
             std::filesystem::create_directory(app0, error);
             if (error) throw std::system_error(error, "cannot create " + ToUtf8(app0));
@@ -710,8 +714,10 @@ RemovedInstall RemoveInstall(const GameEntry& game) {
     for (const auto& output : manifest->outputs) ours.insert(output);
     if (!manifest->titleId.empty()) ours.insert(ToUtf8(ExecutableIn(home, manifest->titleId).filename()));
     RemovedInstall result;
+    const auto dlc = DlcNames(home);  // kept for the next install
+    result.dlc = static_cast<int>(dlc.size()) - 1;  // without the list itself
     for (const auto& name : TopLevelNames(home)) {
-        if (!ours.count(name) && !IsApp0ZarName(FromUtf8(name))) result.leftovers.push_back(name);
+        if (!ours.count(name) && std::find(dlc.begin(), dlc.end(), name) == dlc.end() && !IsApp0ZarName(FromUtf8(name))) result.leftovers.push_back(name);
     }
 
     if (game.format == PackageFormat::Zar && manifest->keptApp0) {

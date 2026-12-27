@@ -14,6 +14,7 @@
 // zero passcode or sealed with the well-known fake keys. Retail packages are sealed with
 // the console's own keys and can't be opened. PS5 packages ("\x7FFIH") are recognised but
 // not installed yet: their game image is compressed with Oodle, which isn't supported.
+// Games are installed, and add-ons (DLC) of PS4 games (Dlc.hpp); updates aren't.
 
 namespace launcher {
 
@@ -31,12 +32,14 @@ struct PackageInfo {
     std::uint64_t fileCount = 0;
     std::vector<std::uint8_t> icon;  // icon0.png, if it has one
     std::string problem;             // why it can't be installed; empty when it can
+
+    bool IsDlc() const { return category.starts_with("ac"); }
 };
 
 // Reads a package's header, metadata and file list. Throws only when the file can't be read.
 PackageInfo InspectPackage(const std::filesystem::path& package);
 
-// Writes the game in a PS4 package to output: a new folder (its files, with sce_sys
+// Writes the game (or add-on) in a PS4 package to output: a new folder (its files, with sce_sys
 // from the package's metadata), or a new .zar holding the same. Neither may exist yet.
 // A folder being written holds UnfinishedExtractMarker until it is complete, and a
 // failed or cancelled install deletes what it wrote.
