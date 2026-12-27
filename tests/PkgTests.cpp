@@ -200,7 +200,7 @@ TEST(AnExistingTargetOrACancelLeavesNothingBehind) {
     }
 }
 
-TEST(RetailAndPs5PackagesAreRefused) {
+TEST(RetailAndUnknownPackagesAreRefused) {
     fixture::TempDir temp;
     // A retail package: its key digests and sealed keys don't open with the fake keys.
     auto bytes = ReadAll(Fixture("fake-ps4-keys.pkg"));
@@ -222,18 +222,6 @@ TEST(RetailAndPs5PackagesAreRefused) {
     launcher::JobControl control;
     CHECK_THROWS(launcher::InstallPackage(temp.Path() / "retail.pkg", temp.Path() / "out", false, control));
 
-    std::vector<std::uint8_t> ps5(8192, 0);
-    ps5[0] = 0x7f;
-    ps5[1] = 'F';
-    ps5[2] = 'I';
-    ps5[3] = 'H';
-    {
-        std::ofstream(temp.Path() / "ps5.pkg", std::ios::binary).write(reinterpret_cast<const char*>(ps5.data()), static_cast<std::streamsize>(ps5.size()));
-        std::ofstream(temp.Path() / "other.pkg", std::ios::binary) << "not a package at all";
-    }
-    const auto five = launcher::InspectPackage(temp.Path() / "ps5.pkg");
-    CHECK(five.platform == launcher::PackagePlatform::Ps5);
-    CHECK(five.fake);
-    CHECK(!five.problem.empty());
+    std::ofstream(temp.Path() / "other.pkg", std::ios::binary) << "not a package at all";
     CHECK(launcher::InspectPackage(temp.Path() / "other.pkg").platform == launcher::PackagePlatform::Unknown);
 }

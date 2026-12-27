@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <system_error>
 
+#include <nlohmann/json.hpp>
+
 #include "core/Archive.hpp"
 #include "core/Dlc.hpp"
 #include "core/FileOps.hpp"
@@ -18,6 +20,7 @@
 #include "core/Inflate.hpp"
 #include "core/Metadata.hpp"
 #include "core/PkgCrypto.hpp"
+#include "core/Ps5Pkg.hpp"
 #include "core/Scanner.hpp"
 #include "core/Utf8.hpp"
 #include "core/ZarWriter.hpp"
@@ -785,16 +788,9 @@ private:
     std::unique_ptr<ZarWriter> writer_;
 };
 
-std::string PlatformProblem(PackagePlatform platform) {
-    switch (platform) {
-    case PackagePlatform::Ps5:
-        return N("PS5 packages can't be installed yet: their game image is compressed in a way the launcher can't read");
-    case PackagePlatform::Unknown:
-        return N("this isn't a PS4 or PS5 package");
-    default:
-        return {};
-    }
-}
+std::string PlatformProblem(PackagePlatform platform) { return platform == PackagePlatform::Unknown ? N("this isn't a PS4 or PS5 package") : ""; }
+
+constexpr const char* RetailProblem = N("a retail package: only fake (homebrew) packages can be installed, retail ones are sealed with the console's own keys");
 
 PackagePlatform PlatformOfFile(Source& source) {
     std::array<std::uint8_t, 4> magic{};
@@ -805,23 +801,173 @@ PackagePlatform PlatformOfFile(Source& source) {
     return PackagePlatform::Unknown;
 }
 
+// ---- PS5 packages ----
+
+// The package's metadata the game image doesn't have itself.
+std::vector<const std::pair<std::string, std::vector<std::uint8_t>>*> Ps5SceSys(Ps5Package& package) {
+    std::set<std::string> paths;
+    for (const auto& file : package.Files()) paths.insert(Lower(file.path));
+    std::vector<const std::pair<std::string, std::vector<std::uint8_t>>*> list;
+    for (const auto& item : package.Metadata()) {
+        if (paths.count(Lower("sce_sys/" + item.first)) == 0) list.push_back(&item);
+    }
+    return list;
+}
+
+std::vector<std::uint8_t> Ps5Metadata(const Ps5Package& package, const std::string& name) {
+    for (const auto& [known, bytes] : package.Metadata()) {
+        if (known == name) return bytes;
+    }
+    return {};
+}
+
+void InspectPs5(const std::filesystem::path& path, PackageInfo& info) {
+    Ps5Package package(path);
+    info.contentId = package.ContentId();
+    if (package.Retail()) {
+        info.problem = RetailProblem;
+        return;
+    }
+    info.fake = true;
+    auto param = Ps5Metadata(package, "param.json");
+    info.icon = Ps5Metadata(package, "icon0.png");
+    const auto describe = [&] {
+        const auto metadata = ParseParamJson(param);
+        info.titleId = metadata.titleId;
+        info.title = metadata.name;
+        info.version = metadata.contentVersion;
+        if (info.contentId.empty()) info.contentId = metadata.contentId;
+        // Only an application has this; add-ons go without it.
+        const auto json = nlohmann::json::parse(param.begin(), param.end(), nullptr, false);
+        if (json.is_object() && !json.contains("applicationCategoryType")) {
+            info.category = "ac";
+            info.problem = N("an add-on (DLC) of a PS5 game: only those of PS4 games can be installed so far");
+        }
+    };
+    try {
+        // The game image's own copies are the ones that get installed.
+        for (const auto& file : package.Files()) {
+            const auto name = Lower(file.path);
+            if (name != "sce_sys/param.json" && name != "sce_sys/icon0.png") continue;
+            if (file.size > (64u << 20)) throw DamagedPackage(file.path + " is too large");
+            std::vector<std::uint8_t> bytes(static_cast<std::size_t>(file.size));
+            package.Read(file, 0, bytes.data(), bytes.size());
+            (name.ends_with(".json") ? param : info.icon) = std::move(bytes);
+        }
+    } catch (...) {
+        describe();  // for the dialog, which shows the game beside the problem
+        throw;
+    }
+    describe();
+    if (info.IsDlc()) return;
+    bool program = false;
+    for (const auto& file : package.Files()) {
+        info.installSize += file.size;
+        program = program || Lower(file.path) == "eboot.bin";
+    }
+    info.fileCount = package.Files().size();
+    for (const auto* item : Ps5SceSys(package)) {
+        info.installSize += item->second.size();
+        ++info.fileCount;
+    }
+    if (!program) info.problem = N("it has no eboot.bin, so it isn't a whole game");
+}
+
+// ---- writing a package's files out ----
+
+struct InstallFile {
+    std::string path;
+    std::uint64_t size = 0;
+    std::function<void(std::uint64_t, std::uint8_t*, std::size_t)> read;  // a part of it
+};
+
+struct InstallMetadata {
+    std::string name;  // under sce_sys
+    std::uint64_t size = 0;
+    std::function<std::optional<std::vector<std::uint8_t>>()> read;  // nothing when it can't be opened
+};
+
+struct InstallContents {
+    std::vector<std::string> directories;
+    std::vector<InstallFile> files;
+    std::vector<InstallMetadata> metadata;
+};
+
+void WriteOut(const InstallContents& contents, const std::filesystem::path& output, bool asZar, JobControl& control) {
+    std::error_code error;
+    if (std::filesystem::exists(std::filesystem::symlink_status(output, error))) throw std::runtime_error(ToUtf8(output) + " already exists");
+    std::uint64_t total = 0;
+    for (const auto& file : contents.files) total += file.size;
+    for (const auto& item : contents.metadata) total += item.size;
+    control.SetTotal(total);
+    // The folder the game goes in (<serial> for <serial>\app0): made here when missing,
+    // and taken away again when the install doesn't finish.
+    const auto parent = output.parent_path();
+    const bool madeParent = !std::filesystem::exists(parent, error);
+    if (madeParent) {
+        std::filesystem::create_directories(parent, error);
+        if (error) throw std::system_error(error, "cannot create " + ToUtf8(parent));
+    }
+    std::unique_ptr<Sink> sink;
+    try {
+        RequireFreeSpace(parent, total);
+        if (asZar) sink = std::make_unique<ZarSink>(output);
+        else sink = std::make_unique<FolderSink>(output);
+    } catch (...) {
+        if (madeParent) std::filesystem::remove(parent, error);
+        throw;
+    }
+    try {
+        for (const auto& directory : contents.directories) sink->Directory(directory);
+        std::vector<std::uint8_t> buffer(4u << 20);
+        for (const auto& file : contents.files) {
+            ThrowIfCancelled(control);
+            sink->BeginFile(file.path);
+            std::uint64_t at = 0;
+            while (at < file.size) {
+                const auto amount = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), file.size - at));
+                file.read(at, buffer.data(), amount);
+                sink->Write(buffer.data(), amount);
+                at += amount;
+                control.Advance(amount);
+                ThrowIfCancelled(control);
+            }
+            sink->EndFile();
+        }
+        // The game's sce_sys from the package's metadata: param.sfo or param.json, the icons,
+        // trophies... Sealed entries whose key isn't known (some licence files) are left out.
+        for (const auto& item : contents.metadata) {
+            ThrowIfCancelled(control);
+            const auto bytes = item.read();
+            control.Advance(item.size);
+            if (!bytes) continue;
+            sink->BeginFile("sce_sys/" + item.name);
+            if (!bytes->empty()) sink->Write(bytes->data(), bytes->size());
+            sink->EndFile();
+        }
+        sink->Finish();
+    } catch (...) {
+        sink->Abort();
+        if (madeParent) std::filesystem::remove(parent, error);
+        throw;
+    }
+}
+
 }
 
 PackageInfo InspectPackage(const std::filesystem::path& path) {
     Source source(path);
     PackageInfo info;
     info.platform = PlatformOfFile(source);
-    if (info.platform == PackagePlatform::Ps5) {
-        // The debug ("fake") ones have a zero signed byte; retail ones don't.
-        std::array<std::uint8_t, 8> header{};
-        source.ReadAt(0, header.data(), header.size());
-        info.fake = header[5] == 0;
-    }
-    if (info.platform != PackagePlatform::Ps4) {
+    if (info.platform == PackagePlatform::Unknown) {
         info.problem = PlatformProblem(info.platform);
         return info;
     }
     try {
+        if (info.platform == PackagePlatform::Ps5) {
+            InspectPs5(path, info);
+            return info;
+        }
         const auto package = ReadPs4Header(source);
         info.contentId = package.contentId;
         const auto keys = FindKeys(source, package);
@@ -842,7 +988,7 @@ PackageInfo InspectPackage(const std::filesystem::path& path) {
             if (auto bytes = ReadEntry(source, package, keys, *icon)) info.icon = std::move(*bytes);
         }
         if (keys.ekpfs.empty()) {
-            info.problem = N("a retail package: only fake (homebrew) packages can be installed, retail ones are sealed with the console's own keys");
+            info.problem = RetailProblem;
             return info;
         }
         info.fake = true;
@@ -880,83 +1026,39 @@ PackageInfo InspectPackage(const std::filesystem::path& path) {
 
 void InstallPackage(const std::filesystem::path& path, const std::filesystem::path& output, bool asZar, JobControl& control) {
     Source source(path);
-    if (const auto platform = PlatformOfFile(source); platform != PackagePlatform::Ps4) throw std::runtime_error(PlatformProblem(platform));
+    const auto platform = PlatformOfFile(source);
+    InstallContents contents;
+    if (platform == PackagePlatform::Unknown) throw std::runtime_error(PlatformProblem(platform));
+    if (platform == PackagePlatform::Ps5) {
+        Ps5Package package(path);
+        if (package.Retail()) throw std::runtime_error(RetailProblem);
+        for (const auto& file : package.Files()) {
+            contents.files.push_back({file.path, file.size, [&](std::uint64_t at, std::uint8_t* out, std::size_t count) { package.Read(file, at, out, count); }});
+        }
+        for (const auto* item : Ps5SceSys(package)) contents.metadata.push_back({item->first, item->second.size(), [item] { return std::optional(item->second); }});
+        WriteOut(contents, output, asZar, control);
+        return;
+    }
     const auto package = ReadPs4Header(source);
     const auto keys = FindKeys(source, package);
-    if (keys.ekpfs.empty()) throw std::runtime_error("a retail package: only fake (homebrew) packages can be installed");
+    if (keys.ekpfs.empty()) throw std::runtime_error(RetailProblem);
     // Only an add-on can come without an image (see InspectPackage).
     const auto image = package.pfsSize == 0 && CategoryOf(source, package, keys).starts_with("ac") ? nullptr : OpenImage(source, package, keys);
-    const auto files = image ? image->Files().Files() : std::vector<PfsFile>{};
-    const auto directories = image ? image->Files().Directories() : std::vector<std::string>{};
-
-    std::error_code error;
-    if (std::filesystem::exists(std::filesystem::symlink_status(output, error))) throw std::runtime_error(ToUtf8(output) + " already exists");
     std::set<std::string> paths;
-    std::uint64_t total = 0;
-    for (const auto& file : files) {
-        total += file.size;
-        paths.insert(Lower(file.path));
-    }
-    std::vector<std::pair<const Entry*, std::string>> metadata;
-    for (const auto& item : SceSysEntries(package)) {
-        if (paths.count(Lower("sce_sys/" + item.second)) != 0) continue;
-        metadata.push_back(item);
-        total += item.first->size;
-    }
-    control.SetTotal(total);
-    // The folder the game goes in (<serial> for <serial>\app0): made here when missing,
-    // and taken away again when the install doesn't finish.
-    const auto parent = output.parent_path();
-    const bool madeParent = !std::filesystem::exists(parent, error);
-    if (madeParent) {
-        std::filesystem::create_directories(parent, error);
-        if (error) throw std::system_error(error, "cannot create " + ToUtf8(parent));
-    }
-    std::unique_ptr<Sink> sink;
-    try {
-        RequireFreeSpace(parent, total);
-        if (asZar) sink = std::make_unique<ZarSink>(output);
-        else sink = std::make_unique<FolderSink>(output);
-    } catch (...) {
-        if (madeParent) std::filesystem::remove(parent, error);
-        throw;
-    }
-    try {
-        for (const auto& directory : directories) sink->Directory(directory);
-        std::vector<std::uint8_t> buffer(4u << 20);
-        for (const auto& file : files) {
-            ThrowIfCancelled(control);
-            auto& pfs = image->Files();
-            FileImage view(pfs.Data(), file, pfs.Header().blockSize);
-            sink->BeginFile(file.path);
-            std::uint64_t at = 0;
-            while (at < file.size) {
-                const auto amount = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), file.size - at));
-                view.Read(at, buffer.data(), amount);
-                sink->Write(buffer.data(), amount);
-                at += amount;
-                control.Advance(amount);
-                ThrowIfCancelled(control);
-            }
-            sink->EndFile();
+    if (image) {
+        auto& pfs = image->Files();
+        contents.directories = pfs.Directories();
+        for (const auto& file : pfs.Files()) {
+            paths.insert(Lower(file.path));
+            const auto view = std::make_shared<FileImage>(pfs.Data(), file, pfs.Header().blockSize);
+            contents.files.push_back({file.path, file.size, [view](std::uint64_t at, std::uint8_t* out, std::size_t count) { view->Read(at, out, count); }});
         }
-        // The game's sce_sys from the package's metadata: param.sfo, the icons, trophies...
-        // Sealed entries whose key isn't known (some licence files) are left out.
-        for (const auto& [entry, name] : metadata) {
-            ThrowIfCancelled(control);
-            const auto bytes = ReadEntry(source, package, keys, *entry);
-            control.Advance(entry->size);
-            if (!bytes) continue;
-            sink->BeginFile("sce_sys/" + name);
-            if (!bytes->empty()) sink->Write(bytes->data(), bytes->size());
-            sink->EndFile();
-        }
-        sink->Finish();
-    } catch (...) {
-        sink->Abort();
-        if (madeParent) std::filesystem::remove(parent, error);
-        throw;
     }
+    for (const auto& [entry, name] : SceSysEntries(package)) {
+        if (paths.count(Lower("sce_sys/" + name)) != 0) continue;
+        contents.metadata.push_back({name, entry->size, [&, entry = entry] { return ReadEntry(source, package, keys, *entry); }});
+    }
+    WriteOut(contents, output, asZar, control);
 }
 
 }

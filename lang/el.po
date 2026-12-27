@@ -3762,10 +3762,6 @@ msgid "PS4 or PS5 package"
 msgstr "Πακέτο PS4 ή PS5"
 
 #: src/core/PkgInstall.cpp
-msgid "PS5 packages can't be installed yet: their game image is compressed in a way the launcher can't read"
-msgstr "Τα πακέτα PS5 δεν μπορούν να εγκατασταθούν ακόμα: η εικόνα του παιχνιδιού είναι συμπιεσμένη με τρόπο που ο launcher δεν μπορεί να διαβάσει"
-
-#: src/core/PkgInstall.cpp
 msgid "this isn't a PS4 or PS5 package"
 msgstr "δεν είναι πακέτο PS4 ή PS5"
 
@@ -5122,3 +5118,11 @@ msgstr "DLC..."
 #: src/app/LauncherApp.cpp
 msgid "The add-ons installed for the game: remove one, or install one from its package"
 msgstr "Τα πρόσθετα που είναι εγκατεστημένα για το παιχνίδι: αφαιρέστε ένα ή εγκαταστήστε ένα από το πακέτο του"
+
+#: src/core/PkgInstall.cpp
+msgid "an add-on (DLC) of a PS5 game: only those of PS4 games can be installed so far"
+msgstr "πρόσθετο (DLC) παιχνιδιού PS5: προς το παρόν εγκαθίστανται μόνο όσα είναι για παιχνίδια PS4"
+
+#: src/core/PkgInstall.cpp
+msgid "it has no eboot.bin, so it isn't a whole game"
+msgstr "δεν έχει eboot.bin, άρα δεν είναι ολόκληρο παιχνίδι"

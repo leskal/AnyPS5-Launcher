@@ -47,7 +47,9 @@ add_library(launcher_core STATIC
     src/core/I18n.cpp
     src/core/Inflate.cpp
     src/core/PkgCrypto.cpp
+    src/core/Kraken.cpp
     src/core/PkgInstall.cpp
+    src/core/Ps5Pkg.cpp
     src/core/Dlc.cpp
     src/core/GameCheck.cpp
     src/core/Profiles.cpp
@@ -181,6 +183,8 @@ if(LAUNCHER_BUILD_TESTS)
         tests/I18nTests.cpp
         tests/LogViewTests.cpp
         tests/PkgTests.cpp
+        tests/KrakenTests.cpp
+        tests/Ps5PkgTests.cpp
         tests/DlcTests.cpp
         tests/GameCheckTests.cpp
         tests/HttpTests.cpp

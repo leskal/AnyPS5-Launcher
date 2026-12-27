@@ -4990,15 +4990,19 @@ msgid "Internal"
 msgstr ""
 
 #: src/core/PkgInstall.cpp
-msgid "PS5 packages can't be installed yet: their game image is compressed in a way the launcher can't read"
-msgstr ""
-
-#: src/core/PkgInstall.cpp
 msgid "this isn't a PS4 or PS5 package"
 msgstr ""
 
 #: src/core/PkgInstall.cpp
 msgid "a retail package: only fake (homebrew) packages can be installed, retail ones are sealed with the console's own keys"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "an add-on (DLC) of a PS5 game: only those of PS4 games can be installed so far"
+msgstr ""
+
+#: src/core/PkgInstall.cpp
+msgid "it has no eboot.bin, so it isn't a whole game"
 msgstr ""
 
 #: src/core/PkgInstall.cpp
