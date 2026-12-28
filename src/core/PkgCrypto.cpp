@@ -1,7 +1,9 @@
 #include "core/PkgCrypto.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
+#include <utility>
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 #define LAUNCHER_AESNI 1
@@ -207,6 +209,75 @@ void AesCbcDecrypt(std::span<std::uint8_t> data, std::span<const std::uint8_t, 1
         for (std::size_t i = 0; i < 16; ++i) data[at + i] = static_cast<std::uint8_t>(plain[i] ^ previous[i]);
         previous = cipher;
     }
+}
+
+// ---- package keys ----
+
+Digest Sha3_256(std::span<const std::uint8_t> data) {
+    constexpr std::size_t Rate = 136;
+    constexpr int Turns[24] = {1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44};
+    constexpr int Places[24] = {10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1};
+    std::array<std::uint64_t, 25> state{};
+    const auto permute = [&] {
+        std::uint8_t feedback = 1;  // makes the round constants
+        for (int round = 0; round < 24; ++round) {
+            std::uint64_t columns[5];
+            for (int x = 0; x < 5; ++x) columns[x] = state[x] ^ state[x + 5] ^ state[x + 10] ^ state[x + 15] ^ state[x + 20];
+            for (int i = 0; i < 25; ++i) state[i] ^= columns[(i + 4) % 5] ^ std::rotl(columns[(i % 5 + 1) % 5], 1);
+            auto moved = state[1];
+            for (int i = 0; i < 24; ++i) moved = std::exchange(state[Places[i]], std::rotl(moved, Turns[i]));
+            for (int y = 0; y < 25; y += 5) {
+                std::uint64_t row[5];
+                std::copy_n(state.begin() + y, 5, row);
+                for (int x = 0; x < 5; ++x) state[y + x] = row[x] ^ (~row[(x + 1) % 5] & row[(x + 2) % 5]);
+            }
+            for (int bit = 0; bit < 7; ++bit) {
+                if ((feedback & 1) != 0) state[0] ^= std::uint64_t{1} << ((1 << bit) - 1);
+                feedback = static_cast<std::uint8_t>((feedback << 1) ^ ((feedback >> 7) * 0x71));
+            }
+        }
+    };
+    const auto mix = [&](std::size_t at, std::uint8_t byte) { state[at / 8] ^= std::uint64_t{byte} << (8 * (at % 8)); };
+    std::size_t at = 0;
+    for (const auto byte : data) {
+        mix(at++, byte);
+        if (at == Rate) {
+            permute();
+            at = 0;
+        }
+    }
+    mix(at, 0x06);
+    mix(Rate - 1, 0x80);
+    permute();
+    Digest digest{};
+    for (std::size_t i = 0; i < digest.size(); ++i) digest[i] = static_cast<std::uint8_t>(state[i / 8] >> (8 * (i % 8)));
+    return digest;
+}
+
+Digest ZeroPasscodeKey(Digest (*hash)(std::span<const std::uint8_t>), std::string_view contentId, std::uint32_t index) {
+    std::array<std::uint8_t, 96> data{};
+    std::array<std::uint8_t, 4> indexBytes{};
+    for (int i = 0; i < 4; ++i) indexBytes[i] = static_cast<std::uint8_t>(index >> (24 - 8 * i));
+    const auto first = hash(indexBytes);
+    std::array<std::uint8_t, 48> id{};
+    std::copy_n(contentId.begin(), std::min(contentId.size(), id.size()), id.begin());
+    const auto second = hash(id);
+    std::copy(first.begin(), first.end(), data.begin());
+    std::copy(second.begin(), second.end(), data.begin() + 32);
+    std::fill(data.begin() + 64, data.end(), std::uint8_t{'0'});
+    return hash(data);
+}
+
+Digest ListedKey(Digest (*hash)(std::span<const std::uint8_t>), const Digest& key) {
+    auto listed = hash(key);
+    for (std::size_t i = 0; i < listed.size(); ++i) listed[i] ^= key[i];
+    return listed;
+}
+
+Digest PfsXtsKeys(const Digest& imageKey, std::span<const std::uint8_t, 16> seed, bool newer) {
+    std::array<std::uint8_t, 20> data{1, 0, 0, 0};
+    std::copy(seed.begin(), seed.end(), data.begin() + 4);
+    return HmacSha256(newer ? HmacSha256(imageKey, seed) : imageKey, data);
 }
 
 // ---- XTS ----

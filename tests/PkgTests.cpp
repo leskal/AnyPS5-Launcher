@@ -79,6 +79,16 @@ TEST(Sha256AndHmacMatchTheStandardVectors) {
              std::string("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
 }
 
+TEST(Sha3MatchesTheStandardVectors) {
+    const auto hashOf = [](const std::string& text) { return HexOf(launcher::Sha3_256(std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()))); };
+    CHECK_EQ(hashOf(""), std::string("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"));
+    CHECK_EQ(hashOf("abc"), std::string("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"));
+    // A block less a byte, a whole block, and more than one.
+    CHECK_EQ(hashOf(std::string(135, 'a')), std::string("8094bb53c44cfb1e67b7c30447f9a1c33696d2463ecc1d9c92538913392843c9"));
+    CHECK_EQ(hashOf(std::string(136, 'a')), std::string("3fc5559f14db8e453a0a3091edbd2bc25e11528d81c66fa570a4efdcc2695ee1"));
+    CHECK_EQ(hashOf(std::string(300, 'a')), std::string("8a5720b2ca0cae7b89ad399c5daab22c29f5c72bcf30ab81e807d9bda95b4580"));
+}
+
 TEST(Sha256InPiecesMatchesTheStandardVectors) {
     const auto hashOf = [](std::span<const std::uint8_t> data, std::size_t piece) {
         launcher::Sha256Stream stream;

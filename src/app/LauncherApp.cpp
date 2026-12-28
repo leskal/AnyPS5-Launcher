@@ -1334,13 +1334,30 @@ const GameEntry* LauncherApp::DlcGame(const PackageInfo& info) const {
     return nullptr;
 }
 
+bool LauncherApp::IsKeptPackage(const PackageCheck& check) const {
+    std::error_code error;
+    return std::filesystem::equivalent(check.path.parent_path(), KeptDlcFolder(layout_.userdata, check.info.titleId), error) && !error;
+}
+
 void LauncherApp::StartDlcInstall(const PackageCheck& check, const GameEntry& game) {
     jobSerial_ = game.metadata.titleId;
     jobLocation_ = ToUtf8(game.location);
     const auto name = check.info.title.empty() ? DlcLabel(check.info.contentId) : check.info.title;
-    job_.Start(T("Install ") + name, true, [path = check.path, home = game.home, name, gameName = game.metadata.name](JobControl& control) {
+    job_.Start(T("Install ") + name, true, [path = check.path, home = game.home, name, gameName = game.metadata.name, userdata = layout_.userdata,
+                                           keep = settings_.keepDlcPackages && !IsKeptPackage(check)](JobControl& control) {
         InstallDlc(path, home, control);
-        return Fmt(T("{0} is installed for {1}"), {name, gameName});
+        auto text = Fmt(T("{0} is installed for {1}"), {name, gameName});
+        if (!keep) return text;
+        // The add-on is in place by now: a copy that fails or is cancelled doesn't undo it.
+        try {
+            KeepDlcPackage(path, userdata, control);
+            text += T(", and its package is kept");
+        } catch (const Cancelled&) {
+            text += T("; its package wasn't kept");
+        } catch (const std::exception& failure) {
+            text += T("; its package wasn't kept") + (": " + ReadableText(failure.what()));
+        }
+        return text;
     });
 }
 
@@ -1386,7 +1403,8 @@ void LauncherApp::DrawPackageDialog() {
         ImGui::SameLine(0, 16.0f * s);
         ImGui::BeginGroup();
         ImGui::PushFont(nullptr, style.FontSizeBase * 1.2f);
-        ImGui::TextUnformatted(info.title.empty() ? T("Unknown game") : info.title.c_str());
+        const auto label = info.IsDlc() ? DlcLabel(info.contentId) : std::string();
+        ImGui::TextUnformatted(!info.title.empty() ? info.title.c_str() : !label.empty() ? label.c_str() : T("Unknown game"));
         ImGui::PopFont();
         std::string facts = info.platform == PackagePlatform::Ps4 ? "PS4" : info.platform == PackagePlatform::Ps5 ? "PS5" : T("Unknown");
         if (!info.titleId.empty()) facts += "  \xC2\xB7  " + info.titleId;
@@ -1418,6 +1436,18 @@ void LauncherApp::DrawPackageDialog() {
             }
         }
         if (check.replaces) ImGui::TextColored(Amber, "%s", T("This add-on is installed already: it is replaced."));
+        if (!IsKeptPackage(check)) {
+            std::error_code error;
+            const auto size = std::filesystem::file_size(check.path, error);
+            const auto label = error ? std::string(T("Keep a copy of the package")) : Fmt(T("Keep a copy of the package ({0})"), {FormatBytes(size)});
+            if (ImGui::Checkbox((label + "###keep-package").c_str(), &settings_.keepDlcPackages)) {
+                try {
+                    SaveSettings(settingsFile_, settings_);
+                } catch (const std::exception&) {  // it still counts for this install
+                }
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Fmt(T("In {0}. You can then install it again from the DLC window, after removing it or losing the game's folder."), {ToUtf8(KeptDlcFolder(layout_.userdata, info.titleId))}).c_str());
+        }
         if (job_.Busy() || session_ != nullptr) {
             ImGui::TextColored(Amber, "%s", job_.Busy() ? T("Another task is running; install when it ends.") : T("Stop the game first"));
             canInstall = false;

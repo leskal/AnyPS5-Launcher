@@ -13,8 +13,8 @@
 // PS4 packages (magic "\x7FCNT") open when they are fake (homebrew) packages: made with the
 // zero passcode or sealed with the well-known fake keys. PS5 packages ("\x7FFIH", Ps5Pkg.hpp)
 // open when they are fake or debug ones. Retail packages of both are sealed with the console's
-// own keys and can't be opened. Games are installed, and add-ons (DLC) of PS4 games (Dlc.hpp);
-// updates and PS5 add-ons aren't.
+// own keys and can't be opened. Games and add-ons (DLC, Dlc.hpp) are installed; updates
+// aren't.
 
 namespace launcher {
 
@@ -39,7 +39,7 @@ struct PackageInfo {
 // Reads a package's header, metadata and file list. Throws only when the file can't be read.
 PackageInfo InspectPackage(const std::filesystem::path& package);
 
-// Writes the game (or PS4 add-on) in a package to output: a new folder (its files, with sce_sys
+// Writes the game (or add-on) in a package to output: a new folder (its files, with sce_sys
 // from the package's metadata), or a new .zar holding the same. Neither may exist yet.
 // A folder being written holds UnfinishedExtractMarker until it is complete, and a
 // failed or cancelled install deletes what it wrote.

@@ -19,6 +19,7 @@ inline constexpr const char* DefaultProfileName = "Player";
 //   <userdata>/profiles/<profile>/input/anyps5-input.ini (+ anyps5-input.<serial>.ini)
 //   <userdata>/profiles/<profile>/screenshots/<serial>
 //   <userdata>/profiles/<profile>/playtime.json
+//   <userdata>/dlc-packages/<serial>/<content ID>.pkg, copies of installed add-ons' packages
 //   <userdata>/games/<serial>/data, download0, temp0, anyps5-entitlements.ini,
 //                                            anyps5-entitlements.run.ini (made at each start with add-ons)
 //   <library>/<serial>/                      <serial>.exe and folder links only:

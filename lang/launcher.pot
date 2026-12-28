@@ -258,7 +258,20 @@ msgid "Remove {0}?"
 msgstr ""
 
 #: src/app/DlcView.cpp
+msgid "Its files are deleted. The launcher has kept its package, so you can install it again from this window. The game and its saves stay as they are."
+msgstr ""
+
+#: src/app/DlcView.cpp
 msgid "Its files are deleted. To have it back, install its package again. The game and its saves stay as they are."
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/DlcView.cpp
+msgid "package kept, {0}"
+msgstr ""
+
+#: src/app/DlcView.cpp
+msgid "Install..."
 msgstr ""
 
 #: src/app/DlcView.cpp
@@ -276,6 +289,10 @@ msgstr ""
 
 #: src/app/DlcView.cpp
 msgid "No DLC installed for this game. Install one from its package (.pkg)."
+msgstr ""
+
+#: src/app/DlcView.cpp src/app/LauncherApp.cpp
+msgid "Not installed"
 msgstr ""
 
 #: src/app/DlcView.cpp
@@ -1379,6 +1396,14 @@ msgid "{0} is installed for {1}"
 msgstr ""
 
 #: src/app/LauncherApp.cpp
+msgid ", and its package is kept"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "; its package wasn't kept"
+msgstr ""
+
+#: src/app/LauncherApp.cpp
 msgid "Install a package"
 msgstr ""
 
@@ -1431,6 +1456,20 @@ msgstr ""
 
 #: src/app/LauncherApp.cpp
 msgid "This add-on is installed already: it is replaced."
+msgstr ""
+
+#: src/app/LauncherApp.cpp
+msgid "Keep a copy of the package"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "Keep a copy of the package ({0})"
+msgstr ""
+
+#. {0}, {1}... are filled in by the launcher; keep them, in any order.
+#: src/app/LauncherApp.cpp
+msgid "In {0}. You can then install it again from the DLC window, after removing it or losing the game's folder."
 msgstr ""
 
 #: src/app/LauncherApp.cpp
@@ -2366,10 +2405,6 @@ msgstr ""
 #, c-format
 #: src/app/LauncherApp.cpp
 msgid "Reinstall: %s"
-msgstr ""
-
-#: src/app/LauncherApp.cpp
-msgid "Not installed"
 msgstr ""
 
 #. {0}, {1}... are filled in by the launcher; keep them, in any order.
@@ -4184,6 +4219,10 @@ msgid "Originals"
 msgstr ""
 
 #: src/app/StorageView.cpp
+msgid "DLC packages"
+msgstr ""
+
+#: src/app/StorageView.cpp
 msgid "Logs"
 msgstr ""
 
@@ -4220,6 +4259,10 @@ msgstr ""
 
 #: src/app/StorageView.cpp
 msgid "Free up..."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Kept"
 msgstr ""
 
 #: src/app/StorageView.cpp
@@ -4266,6 +4309,10 @@ msgstr ""
 
 #: src/app/StorageView.cpp
 msgid "There is no other copy of these in the launcher."
+msgstr ""
+
+#: src/app/StorageView.cpp
+msgid "Copies of the packages its DLC was installed from. Installed DLC stays; one you removed can only come back from a copy of your own."
 msgstr ""
 
 #: src/app/StorageView.cpp
@@ -4733,6 +4780,10 @@ msgstr ""
 msgid "Closed"
 msgstr ""
 
+#: src/core/Dlc.cpp
+msgid "Keeping a copy of the package"
+msgstr ""
+
 #: src/core/InputMapping.cpp
 msgid "Buttons"
 msgstr ""
@@ -4998,7 +5049,7 @@ msgid "a retail package: only fake (homebrew) packages can be installed, retail 
 msgstr ""
 
 #: src/core/PkgInstall.cpp
-msgid "an add-on (DLC) of a PS5 game: only those of PS4 games can be installed so far"
+msgid "its content ID can't be read"
 msgstr ""
 
 #: src/core/PkgInstall.cpp
@@ -5007,10 +5058,6 @@ msgstr ""
 
 #: src/core/PkgInstall.cpp
 msgid "an update (patch): installing updates isn't supported yet, only games"
-msgstr ""
-
-#: src/core/PkgInstall.cpp
-msgid "its content ID can't be read"
 msgstr ""
 
 #: src/core/PkgInstall.cpp

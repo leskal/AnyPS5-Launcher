@@ -10,6 +10,7 @@
 
 #include "core/FileOps.hpp"
 #include "core/Kraken.hpp"
+#include "core/PkgCrypto.hpp"
 #include "core/Utf8.hpp"
 
 namespace launcher {
@@ -233,6 +234,10 @@ struct Ps5Package::Image {
     std::vector<std::uint8_t> inodes;
     std::uint64_t inodeCount = 0;
 
+    std::optional<XtsDecryptor> decryptor;  // for an encrypted outer PFS: each block is a sector
+    mutable std::vector<std::uint8_t> opened;  // the last block decrypted
+    mutable std::optional<std::pair<std::uint64_t, bool>> openedBlock;  // which it is, and whether as the game image's
+
     std::vector<std::uint64_t> imageBlocks;  // of pfs_image.dat, in the outer PFS
     std::uint64_t storedSize = 0;
     std::vector<Block> blocks;
@@ -283,7 +288,13 @@ struct Ps5Package::Image {
         if (Le64(raw.data() + 8) != PfsMagic || (version != 1 && version != 2)) throw DamagedPackage("no PFS superblock");
         const auto mode = Le16(raw.data() + 0x1C);
         if ((mode & 4) != 0 && std::memcmp(raw.data() + 0x370, "PPRPLAIN-NOAUTH!", 16) != 0) {
-            throw std::runtime_error("the package's game image is encrypted: only fake (homebrew) packages can be installed");
+            // The seed is mixed into the key, and the package lists its keys, so this one can be checked.
+            const auto listed = ListedKey(Sha3_256, ZeroPasscodeKey(Sha3_256, package.contentId_, 1));
+            if (package.keys_.size() < 0x60 || !std::equal(listed.begin(), listed.end(), package.keys_.begin() + 0x40)) {
+                throw std::runtime_error("the package's files are sealed with a passcode of its own, so they can't be opened");
+            }
+            const auto keys = PfsXtsKeys(ZeroPasscodeKey(Sha3_256, package.contentId_, 1), std::span<const std::uint8_t, 16>(raw.data() + 0x370, 16), true);
+            decryptor.emplace(std::span<const std::uint8_t, 16>(keys.data() + 16, 16), std::span<const std::uint8_t, 16>(keys.data(), 16));
         }
         blockSize = Le32(raw.data() + 0x20);
         inodeCount = Le64(raw.data() + 0x30);
@@ -299,7 +310,7 @@ struct Ps5Package::Image {
         stride = (isSigned ? 32 : 0) + (wide ? 8 : 4);
         if ((inodeCount + blockSize / inodeSize - 1) / (blockSize / inodeSize) > tableBlocks) throw DamagedPackage("bad PFS inode table");
         inodes.resize(static_cast<std::size_t>(tableBlocks * blockSize));
-        package.ReadAt(from + tableAt * blockSize, inodes.data(), inodes.size());
+        for (std::uint64_t i = 0; i < tableBlocks; ++i) ReadBlock(tableAt + i, 0, inodes.data() + i * blockSize, static_cast<std::size_t>(blockSize));
     }
 
     const std::uint8_t* Inode(std::uint64_t index) const {
@@ -319,9 +330,27 @@ struct Ps5Package::Image {
         return wide ? Le64(at) : Le32(at);
     }
 
-    void ReadBlock(std::uint64_t block, std::uint64_t skip, std::uint8_t* out, std::size_t count) const {
+    // Bytes from a block on; into the ones after it too. An encrypted PFS numbers the sectors of
+    // the game image apart from those of everything else (its inodes, folders, block lists and layout).
+    void ReadBlock(std::uint64_t block, std::uint64_t skip, std::uint8_t* out, std::size_t count, bool ofImage = false) const {
         if (block >= package.pfsSize_ / blockSize + 1) throw DamagedPackage("a block number is out of range");
-        package.ReadAt(package.pfsOffset_ + block * blockSize + skip, out, count);
+        if (!decryptor) {
+            package.ReadAt(package.pfsOffset_ + block * blockSize + skip, out, count);
+            return;
+        }
+        for (; count > 0; ++block, skip = 0) {
+            if (const std::pair wanted{block, ofImage}; openedBlock != wanted) {
+                openedBlock.reset();
+                opened.resize(static_cast<std::size_t>(blockSize));
+                package.ReadAt(package.pfsOffset_ + block * blockSize, opened.data(), opened.size());
+                decryptor->DecryptSector(opened, ofImage ? block : block + package.metadataSectors_);
+                openedBlock = wanted;
+            }
+            const auto take = std::min<std::size_t>(count, static_cast<std::size_t>(blockSize - skip));
+            std::memcpy(out, opened.data() + skip, take);
+            out += take;
+            count -= take;
+        }
     }
 
     // A file's blocks: 12 in its inode, then lists of them one, two and three levels deep.
@@ -344,7 +373,7 @@ struct Ps5Package::Image {
         return list;
     }
 
-    void ReadBlocks(const std::vector<std::uint64_t>& list, std::uint64_t position, std::uint8_t* out, std::size_t count) const {
+    void ReadBlocks(const std::vector<std::uint64_t>& list, std::uint64_t position, std::uint8_t* out, std::size_t count, bool ofImage = false) const {
         while (count > 0) {
             const auto index = static_cast<std::size_t>(position / blockSize);
             const auto skip = position % blockSize;
@@ -353,7 +382,7 @@ struct Ps5Package::Image {
             std::size_t run = 1;
             while (run * blockSize - skip < count && index + run < list.size() && list[index + run] == list[index] + run) ++run;
             const auto take = static_cast<std::size_t>(std::min<std::uint64_t>(count, run * blockSize - skip));
-            ReadBlock(list[index], skip, out, take);
+            ReadBlock(list[index], skip, out, take, ofImage);
             out += take;
             position += take;
             count -= take;
@@ -392,10 +421,10 @@ struct Ps5Package::Image {
         if (block.storedSize == 0) {
             std::fill(decoded.begin(), decoded.end(), std::uint8_t{0});
         } else if (block.storedSize == block.size) {
-            ReadBlocks(imageBlocks, block.stored, decoded.data(), decoded.size());
+            ReadBlocks(imageBlocks, block.stored, decoded.data(), decoded.size(), true);
         } else {
             stored.resize(block.storedSize);
-            ReadBlocks(imageBlocks, block.stored, stored.data(), stored.size());
+            ReadBlocks(imageBlocks, block.stored, stored.data(), stored.size(), true);
             DecodeKrakenBlock(stored, block.flags, block.firstChunk, decoded);
         }
         loaded = index;
@@ -459,6 +488,7 @@ struct Ps5Package::Image {
             return found;
         };
 
+        bool root = false;
         std::set<std::uint64_t> seen;
         const std::function<void(std::uint64_t, const std::string&, int)> walk = [&](std::uint64_t index, const std::string& prefix, int depth) {
             if (depth > 64 || !seen.insert(index).second) throw DamagedPackage("a folder loop");
@@ -469,7 +499,10 @@ struct Ps5Package::Image {
             else Read(folder.offset, bytes.data(), bytes.size());
             for (const auto& entry : ReadFolder(bytes, innerBlock)) {
                 if (depth == 0) {  // the game's files are in the root's "uroot"
-                    if (entry.type == FolderType && entry.name == "uroot") walk(entry.inode, "", 1);
+                    if (entry.type == FolderType && entry.name == "uroot") {
+                        root = true;
+                        walk(entry.inode, "", 1);
+                    }
                     continue;
                 }
                 CheckName(entry.name);
@@ -483,7 +516,7 @@ struct Ps5Package::Image {
             }
         };
         walk(0, "", 0);
-        if (files.empty()) throw DamagedPackage("the game image has no files");
+        if (!root) throw DamagedPackage("the game image has no folder of files");
     }
 };
 
@@ -501,7 +534,8 @@ Ps5Package::Ps5Package(const std::filesystem::path& package) : stream_(package, 
     pfsOffset_ = Le64(header.data() + 0x10);
     pfsSize_ = Le64(header.data() + 0x18);
     superblock_ = Le64(header.data() + 0x20);
-    if (pfsOffset_ == 0 || pfsOffset_ > size_ || pfsSize_ > size_ - pfsOffset_) throw DamagedPackage("it ends early");
+    if ((pfsOffset_ == 0 && pfsSize_ != 0) || pfsOffset_ > size_ || pfsSize_ > size_ - pfsOffset_) throw DamagedPackage("it ends early");
+    metadataSectors_ = Le64(header.data() + 0x68);
     ReadMetadata(Le64(header.data() + 0x58));
 }
 
@@ -536,10 +570,13 @@ void Ps5Package::ReadMetadata(std::uint64_t at) {
         return bytes;
     };
     const auto encrypted = [](const std::uint8_t* row) { return (Be32(row + 8) & 0x80000000u) != 0; };
-    constexpr std::uint32_t NamesId = 0x200;
+    constexpr std::uint32_t KeysId = 0x10, NamesId = 0x200;
     std::vector<std::uint8_t> names;
     for (std::size_t i = 0; i < count; ++i) {
-        if (const auto* row = table.data() + i * 32; Be32(row) == NamesId && !encrypted(row)) names = bytesOf(row);
+        const auto* row = table.data() + i * 32;
+        if (encrypted(row)) continue;
+        if (Be32(row) == NamesId) names = bytesOf(row);
+        else if (Be32(row) == KeysId) keys_ = bytesOf(row);
     }
     for (std::size_t i = 0; i < count; ++i) {
         const auto* row = table.data() + i * 32;
@@ -567,12 +604,14 @@ void Ps5Package::ReadMetadata(std::uint64_t at) {
 }
 
 const std::vector<Ps5PackageFile>& Ps5Package::Files() {
+    static const std::vector<Ps5PackageFile> None;
+    if (pfsSize_ == 0) return None;
     if (!image_) image_ = std::make_unique<Image>(*this);
     return image_->files;
 }
 
 void Ps5Package::Read(const Ps5PackageFile& file, std::uint64_t position, std::uint8_t* out, std::size_t count) {
-    Files();
+    if (Files().empty()) throw DamagedPackage("it has no files");
     if (position > file.size || count > file.size - position) throw DamagedPackage("a read past the end of " + file.path);
     image_->Read(file.offset + position, out, count);
 }

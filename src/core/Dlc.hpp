@@ -72,6 +72,24 @@ std::string DlcName(const InstalledDlc& dlc);
 // no add-on with that label.
 void RemoveDlc(const std::filesystem::path& home, std::string_view label);
 
+// Where the launcher keeps copies of a game's add-on packages: <userdata>/dlc-packages/<serial>,
+// which is what the player backs up (the library can be deleted).
+std::filesystem::path KeptDlcFolder(const std::filesystem::path& userdata, std::string_view serial);
+
+// Copies an add-on's package there, as <content ID>.pkg, in place of an older copy, and reads the
+// copy back to check it. A package that is there already is left as it is. Returns the copy.
+std::filesystem::path KeepDlcPackage(const std::filesystem::path& package, const std::filesystem::path& userdata, JobControl& control);
+
+struct KeptDlc {
+    std::filesystem::path package;
+    InstalledDlc dlc;  // without a folder
+    std::uint64_t size = 0;
+    std::vector<std::uint8_t> icon;
+};
+
+// The kept packages of a game that can be installed. Opens each, so not for the window's thread.
+std::vector<KeptDlc> ListKeptDlc(const std::filesystem::path& userdata, std::string_view serial);
+
 // The entitlements file for a run: the player's own lines (from own, when it's there)
 // followed by the add-ons installed in home. A label the player gave a folder keeps it,
 // except an installed add-on's when that folder isn't there or is another add-on's or

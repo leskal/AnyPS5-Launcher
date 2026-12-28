@@ -7,6 +7,7 @@
 #include "Framework.hpp"
 
 #include "core/Dlc.hpp"
+#include "core/FileOps.hpp"
 #include "core/PkgInstall.hpp"
 
 using launcher::InstalledDlc;
@@ -133,6 +134,49 @@ TEST(ADlcPackageWithoutFilesIsInstalledToo) {
     launcher::JobControl refused;
     CHECK_THROWS(launcher::InstallPackage(game, temp.Path() / "out", false, refused));
     CHECK(!std::filesystem::exists(temp.Path() / "out"));
+}
+
+TEST(ADlcPackageIsKeptInUserdata) {
+    fixture::TempDir temp;
+    const auto package = temp.Path() / "dlc.pkg", userdata = temp.Path() / "userdata", folder = launcher::KeptDlcFolder(userdata, "CUSA99901");
+    CHECK(launcher::ListKeptDlc(userdata, "CUSA99901").empty());
+    fixture::WriteDlcPackage(package);
+    launcher::JobControl control;
+    const auto kept = launcher::KeepDlcPackage(package, userdata, control);
+    CHECK(kept.parent_path() == folder);
+    CHECK(launcher::HoldsCopyOf(kept, package));
+    CHECK_EQ(control.Done(), control.Total());
+    const auto list = launcher::ListKeptDlc(userdata, "CUSA99901");
+    CHECK_EQ(list.size(), std::size_t{1});
+    CHECK(list.front().package == kept);
+    CHECK_EQ(list.front().dlc.label, std::string("TESTGAME00000001"));
+    CHECK_EQ(list.front().size, std::uint64_t{std::filesystem::file_size(package)});
+    CHECK(launcher::ListKeptDlc(userdata, "CUSA00001").empty());
+    CHECK(launcher::ListKeptDlc(userdata, "..").empty());
+
+    // It installs like the package it was made from, and isn't copied onto itself.
+    std::filesystem::create_directory(temp.Path() / "game");
+    CHECK_EQ(launcher::InstallDlc(kept, temp.Path() / "game", control).label, std::string("TESTGAME00000001"));
+    CHECK(launcher::KeepDlcPackage(kept, userdata, control) == kept);
+    CHECK(launcher::HoldsCopyOf(kept, package));
+
+    // A newer package of the same add-on takes its place; a cancelled copy doesn't.
+    const auto first = temp.Path() / "first.pkg";
+    std::filesystem::copy_file(kept, first);
+    fixture::WriteDlcPackage(package, false);
+    launcher::JobControl cancelled;
+    cancelled.Cancel();
+    CHECK_THROWS(launcher::KeepDlcPackage(package, userdata, cancelled));
+    CHECK(launcher::HoldsCopyOf(kept, first));
+    launcher::KeepDlcPackage(package, userdata, control);
+    CHECK(launcher::HoldsCopyOf(kept, package));
+    CHECK_EQ(std::distance(std::filesystem::directory_iterator(folder), std::filesystem::directory_iterator()), std::ptrdiff_t{1});
+
+    // A game's package isn't kept, and a damaged file isn't offered.
+    fixture::WriteDlcPackage(package, true, "gd");
+    CHECK_THROWS(launcher::KeepDlcPackage(package, userdata, control));
+    std::ofstream(folder / "broken.pkg") << "not a package";
+    CHECK_EQ(launcher::ListKeptDlc(userdata, "CUSA99901").size(), std::size_t{1});
 }
 
 TEST(AnUnsafeOrDamagedDlcListIsNotUsed) {

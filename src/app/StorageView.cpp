@@ -13,6 +13,7 @@ using namespace launcher;
 namespace {
 
 const ImVec4 OriginalsColor(0.65f, 0.55f, 0.98f, 1.0f);
+const ImVec4 DlcPackagesColor(0.93f, 0.47f, 0.75f, 1.0f);
 
 struct StoragePart {
     const char* label;
@@ -23,6 +24,7 @@ struct StoragePart {
 std::vector<StoragePart> StorageParts() {
     return {{T("Game files"), &GameStorage::files, Accent},
             {T("Originals"), &GameStorage::originals, OriginalsColor},
+            {T("DLC packages"), &GameStorage::dlcPackages, DlcPackagesColor},
             {T("Shader cache"), &GameStorage::shaderCache, Green},
             {T("Logs"), &GameStorage::logs, Red},
             {T("Saves and data"), &GameStorage::saves, Amber}};
@@ -127,13 +129,14 @@ void LauncherApp::DrawStorage() {
         const auto& style = ImGui::GetStyle();
         const char* freeLabel = T("Free up...");
         const float button = ImGui::CalcTextSize(freeLabel).x + style.FramePadding.x * 2;
-        // Logs and saves share a column, so the names keep some room; the legend has them apart.
+        // Logs and saves share a column, and so do originals and DLC packages, so the names keep
+        // some room; the legend has them apart.
         struct Column {
             const char* label;
             std::uint64_t (*size)(const GameStorage&);
         };
         const Column columns[] = {{T("Files"), [](const GameStorage& game) { return game.files; }},
-                                  {T("Originals"), [](const GameStorage& game) { return game.originals; }},
+                                  {T("Kept"), [](const GameStorage& game) { return game.originals + game.dlcPackages; }},
                                   {T("Shaders"), [](const GameStorage& game) { return game.shaderCache; }},
                                   {T("Logs, saves"), [](const GameStorage& game) { return game.logs + game.saves; }},
                                   {T("Total"), [](const GameStorage& game) { return game.Total(); }}};
@@ -177,7 +180,7 @@ void LauncherApp::DrawStorage() {
                 ImGui::TextColored(&column == &columns[last - 1] ? style.Colors[ImGuiCol_Text] : Dim, "%s", size == 0 ? "\xE2\x80\x93" : FormatBytes(size).c_str());
             }
             ImGui::TableNextColumn();
-            const bool something = game.originals + game.shaderCache + game.logs > 0 && IsTitleId(game.serial);
+            const bool something = game.originals + game.dlcPackages + game.shaderCache + game.logs > 0 && IsTitleId(game.serial);
             ImGui::BeginDisabled(!something || job_.Busy() || session_ != nullptr);
             if (ImGui::Button(freeLabel)) {
                 storageChoice_ = {};
@@ -211,9 +214,10 @@ void LauncherApp::DrawFreeUp(const GameStorage& game) {
     choice(T("Logs"), T("The log viewer and Make a report have nothing to show until the next run."), game.logs, storageChoice_.logs);
     choice(T("Originals"), T("The SELF files from before Convert SELF to ELF. Without them Restore original SELF files can't work."), game.originals, storageChoice_.originals);
     if (storageChoice_.originals) ImGui::TextColored(Amber, "%s", T("There is no other copy of these in the launcher."));
+    choice(T("DLC packages"), T("Copies of the packages its DLC was installed from. Installed DLC stays; one you removed can only come back from a copy of your own."), game.dlcPackages, storageChoice_.dlcPackages);
     ImGui::Spacing();
     const auto chosen = storageChoice_;
-    ImGui::BeginDisabled((!chosen.shaderCache && !chosen.logs && !chosen.originals) || job_.Busy() || session_ != nullptr);
+    ImGui::BeginDisabled((!chosen.shaderCache && !chosen.logs && !chosen.originals && !chosen.dlcPackages) || job_.Busy() || session_ != nullptr);
     if (PrimaryButton(T("Delete"))) {
         storageFreeing_ = true;
         storageError_.clear();

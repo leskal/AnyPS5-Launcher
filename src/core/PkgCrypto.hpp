@@ -4,11 +4,12 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
-// The cryptography PS4 packages need: SHA-256 and HMAC-SHA256 (key derivation), AES-128
+// The cryptography packages need: SHA-256, SHA3-256 and HMAC-SHA256 (key derivation), AES-128
 // CBC (sealed entries) and XTS (the PFS image), and RSA-2048 decryption with a private
-// key (the fake packages' keys). Written for reading the user's own files: not
+// key (the fake PS4 packages' keys). Written for reading the user's own files: not
 // constant-time.
 
 namespace launcher {
@@ -32,6 +33,20 @@ private:
     std::uint64_t total_ = 0;
 };
 Digest HmacSha256(std::span<const std::uint8_t> key, std::span<const std::uint8_t> data);
+
+Digest Sha3_256(std::span<const std::uint8_t> data);
+
+// Key number index of a package made with the zero passcode ("000...", the publishing tools'
+// default): hash(hash(index, big-endian), hash(content ID padded to 48 bytes), passcode), with
+// SHA-256 in PS4 packages and SHA3-256 in PS5 ones.
+Digest ZeroPasscodeKey(Digest (*hash)(std::span<const std::uint8_t>), std::string_view contentId, std::uint32_t index);
+
+// How a package lists one of its keys, so that a key can be checked: hash(key) XOR key.
+Digest ListedKey(Digest (*hash)(std::span<const std::uint8_t>), const Digest& key);
+
+// The XTS keys of a PFS image from its image key and the superblock's seed: the tweak key, then
+// the data key. Newer packages mix the seed in once more.
+Digest PfsXtsKeys(const Digest& imageKey, std::span<const std::uint8_t, 16> seed, bool newer);
 
 // AES-128-CBC decryption in place; data's size is a multiple of 16.
 void AesCbcDecrypt(std::span<std::uint8_t> data, std::span<const std::uint8_t, 16> key, std::span<const std::uint8_t, 16> iv);

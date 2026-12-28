@@ -1,4 +1,5 @@
-// The DLC window: a game's installed add-ons, with Remove for each, and Install from a package.
+// The DLC window: a game's installed add-ons, with Remove for each, the kept packages of others,
+// and Install from a package.
 
 #include "app/LauncherApp.hpp"
 
@@ -39,7 +40,7 @@ void LauncherApp::StartDlcLoad() {
     dlcWanted_ = false;
     const auto* game = DlcWindowGame();
     if (game == nullptr) return;
-    dlcLoader_.Start([location = dlcLocation_, home = HomeFor(*game)] {
+    dlcLoader_.Start([location = dlcLocation_, home = HomeFor(*game), userdata = layout_.userdata, serial = game->metadata.titleId] {
         DlcLoad load;
         load.location = location;
         try {
@@ -48,6 +49,14 @@ void LauncherApp::StartDlcLoad() {
                 if (item.icon.empty()) continue;
                 std::ifstream stream(item.icon, std::ios::binary);
                 load.icons[item.icon] = {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+            }
+            for (auto& kept : ListKeptDlc(userdata, serial)) {
+                if (std::any_of(load.dlc.begin(), load.dlc.end(), [&](const DlcDetails& item) { return item.dlc.label == kept.dlc.label; })) {
+                    load.copies.insert(kept.dlc.label);
+                    continue;
+                }
+                if (!kept.icon.empty()) load.icons[kept.package] = std::move(kept.icon);
+                load.kept.push_back(std::move(kept));
             }
         } catch (const std::exception& failure) {
             load.error = ReadableText(failure.what());
@@ -79,13 +88,18 @@ void LauncherApp::StartRemoveDlc(const GameEntry& game, const InstalledDlc& dlc)
     });
 }
 
-void LauncherApp::DrawDlcRow(const GameEntry& game, const DlcDetails& item, float width, bool blocked) {
+namespace {
+
+float DlcRowHeight(float scale) { return ImGui::GetTextLineHeight() * 3.0f + 24.0f * scale; }
+
+}  // namespace
+
+void LauncherApp::DrawDlcCard(const InstalledDlc& dlc, const std::filesystem::path& picture, const std::string& facts, const std::string& tooltip, const char* buttonLabel, float width) {
     const auto& style = ImGui::GetStyle();
     const float s = scale_;
-    ImGui::PushID(item.dlc.label.c_str());
     const float pad = 12.0f * s;
     const float icon = ImGui::GetTextLineHeight() * 3.0f;
-    const float rowHeight = icon + pad * 2;
+    const float rowHeight = DlcRowHeight(s);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(at, ImVec2(at.x + width, at.y + rowHeight), ImGui::GetColorU32(CardHover), 10.0f * s);
@@ -94,8 +108,8 @@ void LauncherApp::DrawDlcRow(const GameEntry& game, const DlcDetails& item, floa
     const ImVec2 iconAt(at.x + pad, at.y + pad);
     const ImVec2 iconEnd(iconAt.x + icon, iconAt.y + icon);
     SDL_Texture* texture = nullptr;
-    if (const auto found = dlcList_->icons.find(item.icon); found != dlcList_->icons.end() && !found->second.empty()) {
-        texture = icons_->GetSmall(item.icon, found->second.data(), found->second.size(), static_cast<int>(icon));
+    if (const auto found = dlcList_->icons.find(picture); found != dlcList_->icons.end() && !found->second.empty()) {
+        texture = icons_->GetSmall(picture, found->second.data(), found->second.size(), static_cast<int>(icon));
     }
     if (texture != nullptr) {
         draw->AddImageRounded(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), iconAt, iconEnd, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 6.0f * s);
@@ -105,22 +119,28 @@ void LauncherApp::DrawDlcRow(const GameEntry& game, const DlcDetails& item, floa
     }
 
     // The button on the right, the text in what is left.
-    const char* removeLabel = T("Remove");
-    const float button = ImGui::CalcTextSize(removeLabel).x + style.FramePadding.x * 2;
+    const float button = ImGui::CalcTextSize(buttonLabel).x + style.FramePadding.x * 2;
     const float textLeft = iconEnd.x + pad;
     const float textWidth = std::max(40.0f * s, at.x + width - pad * 2 - button - textLeft);
-    std::string facts = item.dlc.label;
-    if (!item.dlc.version.empty()) facts += "  \xC2\xB7  v" + item.dlc.version;
-    facts += std::string("  \xC2\xB7  ") + (item.hasFiles ? FormatBytes(item.size) : std::string(T("only unlocks, no files")));
+    std::string line = dlc.label;
+    if (!dlc.version.empty()) line += "  \xC2\xB7  v" + dlc.version;
+    line += "  \xC2\xB7  " + facts;
     const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
     const float y = at.y + (rowHeight - lineHeight * 2.0f) * 0.5f;
-    draw->AddText(ImVec2(textLeft, y), ImGui::GetColorU32(ImGuiCol_Text), Elide(DlcName(item.dlc), textWidth).c_str());
-    draw->AddText(ImVec2(textLeft, y + lineHeight), ImGui::GetColorU32(Dim), Elide(facts, textWidth).c_str());
+    draw->AddText(ImVec2(textLeft, y), ImGui::GetColorU32(ImGuiCol_Text), Elide(DlcName(dlc), textWidth).c_str());
+    draw->AddText(ImVec2(textLeft, y + lineHeight), ImGui::GetColorU32(Dim), Elide(line, textWidth).c_str());
     ImGui::SetCursorScreenPos(ImVec2(textLeft, at.y));
     ImGui::InvisibleButton("text", ImVec2(textWidth, rowHeight));
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (DlcName(item.dlc) + "\n" + item.dlc.contentId + "\n" + Fmt(T("Folder {0}"), {item.dlc.folder})).c_str());
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (DlcName(dlc) + "\n" + dlc.contentId + "\n" + tooltip).c_str());
 
     ImGui::SetCursorScreenPos(ImVec2(at.x + width - pad - button, at.y + (rowHeight - ImGui::GetFrameHeight()) * 0.5f));
+}
+
+void LauncherApp::DrawDlcRow(const GameEntry& game, const DlcDetails& item, float width, bool blocked) {
+    ImGui::PushID(item.dlc.label.c_str());
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const char* removeLabel = T("Remove");
+    DrawDlcCard(item.dlc, item.icon, item.hasFiles ? FormatBytes(item.size) : std::string(T("only unlocks, no files")), Fmt(T("Folder {0}"), {item.dlc.folder}), removeLabel, width);
     ImGui::BeginDisabled(blocked);
     ImGui::PushStyleColor(ImGuiCol_Text, Red);
     if (ImGui::Button(removeLabel)) ImGui::OpenPopup("remove?");
@@ -129,7 +149,9 @@ void LauncherApp::DrawDlcRow(const GameEntry& game, const DlcDetails& item, floa
     if (ImGui::BeginPopup("remove?")) {
         ImGui::TextUnformatted(Fmt(T("Remove {0}?"), {DlcName(item.dlc)}).c_str());
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
-        ImGui::TextColored(Dim, "%s", T("Its files are deleted. To have it back, install its package again. The game and its saves stay as they are."));
+        ImGui::TextColored(Dim, "%s", dlcList_->copies.count(item.dlc.label) != 0
+                                          ? T("Its files are deleted. The launcher has kept its package, so you can install it again from this window. The game and its saves stay as they are.")
+                                          : T("Its files are deleted. To have it back, install its package again. The game and its saves stay as they are."));
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         ImGui::PushStyleColor(ImGuiCol_Button, Fade(Red, 0.75f));
@@ -144,7 +166,19 @@ void LauncherApp::DrawDlcRow(const GameEntry& game, const DlcDetails& item, floa
         if (ImGui::Button(T("Cancel"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
-    ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + rowHeight + 8.0f * s));
+    ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + DlcRowHeight(scale_) + 8.0f * scale_));
+    ImGui::Dummy(ImVec2(width, 0));
+    ImGui::PopID();
+}
+
+void LauncherApp::DrawKeptDlcRow(const KeptDlc& kept, float width, bool blocked) {
+    ImGui::PushID(("kept " + kept.dlc.label).c_str());
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    DrawDlcCard(kept.dlc, kept.package, Fmt(T("package kept, {0}"), {FormatBytes(kept.size)}), ToUtf8(kept.package), T("Install..."), width);
+    ImGui::BeginDisabled(blocked);
+    if (ImGui::Button(T("Install..."))) packagePick_ = ToUtf8(kept.package);  // read and shown like a picked one
+    ImGui::EndDisabled();
+    ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + DlcRowHeight(scale_) + 8.0f * scale_));
     ImGui::Dummy(ImVec2(width, 0));
     ImGui::PopID();
 }
@@ -186,12 +220,16 @@ void LauncherApp::DrawDlc() {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(Red, "%s", dlcList_->error.c_str());
         ImGui::PopTextWrapPos();
-    } else if (dlcList_ && dlcList_->dlc.empty()) {
+    } else if (dlcList_ && dlcList_->dlc.empty() && dlcList_->kept.empty()) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(Dim, "%s", T("No DLC installed for this game. Install one from its package (.pkg)."));
         ImGui::PopTextWrapPos();
     } else if (dlcList_) {
         for (const auto& item : dlcList_->dlc) DrawDlcRow(*game, item, width, blocked);
+        if (!dlcList_->kept.empty()) {
+            ImGui::TextColored(Dim, "%s", T("Not installed"));
+            for (const auto& kept : dlcList_->kept) DrawKeptDlcRow(kept, width, blocked || game->home.empty() || packageReader_.Running());
+        }
     }
     EndPadBody();
 

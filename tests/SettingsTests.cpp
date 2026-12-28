@@ -326,9 +326,12 @@ TEST(LogViewerSettingIsSaved) {
     const auto file = temp.Path() / "anyps5-launcher.json";
     launcher::Settings settings;
     CHECK(settings.logViewer);
+    CHECK(settings.keepDlcPackages);
     settings.logViewer = false;
+    settings.keepDlcPackages = false;
     SaveSettings(file, settings);
     CHECK(!LoadSettings(file).settings.logViewer);
+    CHECK(!LoadSettings(file).settings.keepDlcPackages);
 }
 
 TEST(TheGameOverlayIsOnUntilTurnedOff) {

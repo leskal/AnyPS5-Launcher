@@ -9,6 +9,9 @@
 #include <nlohmann/json.hpp>
 
 #include "core/FileOps.hpp"
+#include "core/I18n.hpp"
+#include "core/Metadata.hpp"
+#include "core/PkgCrypto.hpp"
 #include "core/PkgInstall.hpp"
 #include "core/Utf8.hpp"
 
@@ -213,6 +216,76 @@ void RemoveDlc(const std::filesystem::path& home, std::string_view label) {
     auto leftovers = ReadLeftovers(home);
     WriteDlc(home, installed, leftovers);
     ClearLeftovers(home, installed, std::move(leftovers));
+}
+
+std::filesystem::path KeptDlcFolder(const std::filesystem::path& userdata, std::string_view serial) { return userdata / "dlc-packages" / FromUtf8(std::string(serial)); }
+
+std::filesystem::path KeepDlcPackage(const std::filesystem::path& package, const std::filesystem::path& userdata, JobControl& control) {
+    const auto info = InspectPackage(package);
+    if (!info.problem.empty()) throw std::runtime_error(info.problem);
+    // Both go into the path.
+    const bool plain = std::all_of(info.contentId.begin(), info.contentId.end(), [](char c) { return c == '-' || IsLabel(std::string_view(&c, 1)); });
+    if (!info.IsDlc() || !IsTitleId(info.titleId) || DlcLabel(info.contentId).empty() || !plain) throw std::runtime_error("the package isn't an add-on");
+    const auto folder = KeptDlcFolder(userdata, info.titleId);
+    const auto target = folder / (info.contentId + ".pkg"), partial = folder / (info.contentId + ".pkg.partial");
+    std::error_code error;
+    if (std::filesystem::equivalent(package, target, error) && !error) return target;
+
+    std::filesystem::create_directories(folder);
+    const auto size = std::filesystem::file_size(package);
+    RequireFreeSpace(folder, size);
+    control.SetTotal(control.Done() + size * 2);
+    control.BeginStep(2, 2, N("Keeping a copy of the package"), size * 2);
+    std::vector<char> buffer(1 << 20);
+    const auto digestOf = [&](const std::filesystem::path& file, std::ofstream* copy) {
+        std::ifstream stream(file, std::ios::binary);
+        if (!stream) throw std::runtime_error("cannot open " + ToUtf8(file));
+        Sha256Stream hash;
+        while (stream) {
+            ThrowIfCancelled(control);
+            stream.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+            const auto count = static_cast<std::size_t>(stream.gcount());
+            hash.Update({reinterpret_cast<const std::uint8_t*>(buffer.data()), count});
+            if (copy != nullptr && !copy->write(buffer.data(), static_cast<std::streamsize>(count))) throw std::runtime_error("cannot write " + ToUtf8(partial));
+            control.Advance(count);
+        }
+        if (!stream.eof()) throw std::runtime_error("cannot read " + ToUtf8(file));
+        return hash.Finish();
+    };
+    try {
+        std::ofstream copy(partial, std::ios::binary | std::ios::trunc);
+        if (!copy) throw std::runtime_error("cannot write " + ToUtf8(partial));
+        const auto digest = digestOf(package, &copy);
+        copy.close();
+        if (!copy) throw std::runtime_error("cannot write " + ToUtf8(partial));
+        if (digestOf(partial, nullptr) != digest) throw std::runtime_error("the copy of the package isn't the same as the package");
+        if (Exists(target)) ReplaceExistingFile(partial, target);
+        else RenameNew(partial, target);
+    } catch (...) {
+        RemoveTreeIfPossible(partial);
+        throw;
+    }
+    return target;
+}
+
+std::vector<KeptDlc> ListKeptDlc(const std::filesystem::path& userdata, std::string_view serial) {
+    std::vector<KeptDlc> list;
+    if (!IsTitleId(serial)) return list;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(KeptDlcFolder(userdata, serial), error), end; !error && it != end; it.increment(error)) {
+        std::error_code unread;
+        if (it->path().extension() != ".pkg" || !it->is_regular_file(unread)) continue;
+        try {
+            auto info = InspectPackage(it->path());
+            if (!info.problem.empty() || !info.IsDlc() || info.titleId != serial) continue;
+            KeptDlc kept{it->path(), {{}, DlcLabel(info.contentId), info.contentId, info.title, info.version}, it->file_size(unread), std::move(info.icon)};
+            if (unread) kept.size = 0;
+            list.push_back(std::move(kept));
+        } catch (const std::exception&) {  // damaged: nothing to install
+        }
+    }
+    std::sort(list.begin(), list.end(), [](const KeptDlc& a, const KeptDlc& b) { return a.package < b.package; });
+    return list;
 }
 
 std::string EntitlementsFor(const std::vector<InstalledDlc>& installed, const std::filesystem::path& home, const std::filesystem::path& own) {

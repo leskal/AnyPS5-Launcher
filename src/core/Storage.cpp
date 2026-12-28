@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <system_error>
 
+#include "core/Dlc.hpp"
 #include "core/FileOps.hpp"
 #include "core/Launch.hpp"
 #include "core/Metadata.hpp"
@@ -143,6 +144,7 @@ std::vector<GameStorage> MeasureStorage(const Layout& layout, const std::vector<
     };
     std::error_code unread;
     for (const auto& zip : AllOriginalsZips(layout.library, unread, stop)) add(zip, SerialOfZip(zip), &GameStorage::originals);
+    addFolders(layout.userdata / "dlc-packages", &GameStorage::dlcPackages);
     addFolders(layout.library / "shader-cache", &GameStorage::shaderCache);
     addFolders(layout.library / "logs", &GameStorage::logs);
     addFolders(layout.userdata / "games", &GameStorage::saves);
@@ -168,6 +170,7 @@ void FreeStorage(const Layout& layout, std::string_view serial, const StorageCho
     if (choice.originals) {
         for (const auto& zip : OriginalsZips(layout.library, serial)) remove(zip);
     }
+    if (choice.dlcPackages) remove(KeptDlcFolder(layout.userdata, serial));
 }
 
 }

@@ -74,7 +74,6 @@ constexpr std::uint32_t ImageKeyId = 0x20;
 constexpr std::uint32_t ParamSfoId = 0x1000;
 constexpr std::uint32_t Icon0Id = 0x1200;
 constexpr std::uint64_t PfsNewCryptFlag = 0x2000000000000000ull;
-const char ZeroPasscode[] = "00000000000000000000000000000000";
 
 struct Entry {
     std::uint32_t id = 0, nameOffset = 0, flags1 = 0, flags2 = 0, offset = 0, size = 0;
@@ -171,31 +170,13 @@ std::vector<std::uint8_t> EntryBytes(Source& source, const Entry& entry) {
     return bytes;
 }
 
-// The key derived from the passcode: SHA-256 of SHA-256(index, big-endian),
-// SHA-256(content ID padded to 48 bytes) and the passcode.
-Digest PasscodeKey(const std::string& contentId, const char* passcode, std::uint32_t index) {
-    std::array<std::uint8_t, 96> data{};
-    const std::uint8_t indexBytes[4] = {static_cast<std::uint8_t>(index >> 24), static_cast<std::uint8_t>(index >> 16), static_cast<std::uint8_t>(index >> 8),
-                                        static_cast<std::uint8_t>(index)};
-    const auto first = Sha256(indexBytes);
-    std::array<std::uint8_t, 48> id{};
-    std::copy_n(contentId.begin(), std::min<std::size_t>(contentId.size(), id.size()), id.begin());
-    const auto second = Sha256(id);
-    std::copy(first.begin(), first.end(), data.begin());
-    std::copy(second.begin(), second.end(), data.begin() + 32);
-    std::memcpy(data.data() + 64, passcode, 32);
-    return Sha256(data);
-}
-
-// The package lists, for each of its keys, SHA-256(key) XOR key.
+// Whether key is the one the package lists at index.
 bool KeyMatches(Source& source, const Ps4Package& package, int index, const Digest& key) {
     const auto* keys = package.Find(EntryKeysId);
     if (keys == nullptr || keys->size < 2048) return false;
     std::array<std::uint8_t, 32> listed{};
     source.ReadAt(keys->offset + 32 + static_cast<std::uint64_t>(index) * 32, listed.data(), listed.size());
-    auto digest = Sha256(key);
-    for (std::size_t i = 0; i < 32; ++i) digest[i] ^= key[i];
-    return digest == listed;
+    return ListedKey(Sha256, key) == listed;
 }
 
 // What opens a fake package: the zero passcode's keys, or the keys sealed with the fake RSA keys.
@@ -207,9 +188,9 @@ struct PackageKeys {
 
 PackageKeys FindKeys(Source& source, const Ps4Package& package) {
     PackageKeys keys;
-    if (KeyMatches(source, package, 0, PasscodeKey(package.contentId, ZeroPasscode, 0))) {
+    if (KeyMatches(source, package, 0, ZeroPasscodeKey(Sha256, package.contentId, 0))) {
         keys.passcode = true;
-        keys.ekpfs.push_back(PasscodeKey(package.contentId, ZeroPasscode, 1));
+        keys.ekpfs.push_back(ZeroPasscodeKey(Sha256, package.contentId, 1));
     }
     const auto* entryKeys = package.Find(EntryKeysId);
     const auto* imageKey = package.Find(ImageKeyId);
@@ -245,7 +226,7 @@ std::optional<std::vector<std::uint8_t>> ReadEntry(Source& source, const Ps4Pack
     if (entry.Encrypted()) {
         std::optional<Digest> seedKey;
         if (entry.KeyIndex() == 3 && keys.derivedKey3) seedKey = keys.derivedKey3;
-        else if (keys.passcode) seedKey = PasscodeKey(package.contentId, ZeroPasscode, entry.KeyIndex());
+        else if (keys.passcode) seedKey = ZeroPasscodeKey(Sha256, package.contentId, entry.KeyIndex());
         if (!seedKey) return std::nullopt;
         std::vector<std::uint8_t> seed;
         const auto row = entry.Row();
@@ -618,12 +599,7 @@ std::unique_ptr<OpenedImage> OpenImage(Source& source, const Ps4Package& package
                 const auto header = ReadPfsHeader(*opened->raw);
                 Image* outer = opened->raw.get();
                 if (header.Encrypted()) {
-                    // The XTS keys: HMAC-SHA256 of (1, seed), keyed by the EKPFS (or, for newer
-                    // packages, by HMAC-SHA256(EKPFS, seed)); tweak key first, then data key.
-                    const Digest base = newCrypt ? HmacSha256(ekpfs, header.seed) : ekpfs;
-                    std::array<std::uint8_t, 20> data{1, 0, 0, 0};
-                    std::copy(header.seed.begin(), header.seed.end(), data.begin() + 4);
-                    const auto key = HmacSha256(base, data);
+                    const auto key = PfsXtsKeys(ekpfs, header.seed, newCrypt);
                     opened->xts = std::make_unique<XtsImage>(*opened->raw, key, header.blockSize / XtsImage::SectorSize);
                     outer = opened->xts.get();
                 }
@@ -832,17 +808,15 @@ void InspectPs5(const std::filesystem::path& path, PackageInfo& info) {
     auto param = Ps5Metadata(package, "param.json");
     info.icon = Ps5Metadata(package, "icon0.png");
     const auto describe = [&] {
+        // Only an application has this; add-ons go without it.
+        const auto json = nlohmann::json::parse(param.begin(), param.end(), nullptr, false);
+        if (json.is_object() && !json.contains("applicationCategoryType")) info.category = "ac";
         const auto metadata = ParseParamJson(param);
         info.titleId = metadata.titleId;
         info.title = metadata.name;
+        if (info.IsDlc() && info.title == info.titleId) info.title.clear();  // no name of its own: its label tells more
         info.version = metadata.contentVersion;
         if (info.contentId.empty()) info.contentId = metadata.contentId;
-        // Only an application has this; add-ons go without it.
-        const auto json = nlohmann::json::parse(param.begin(), param.end(), nullptr, false);
-        if (json.is_object() && !json.contains("applicationCategoryType")) {
-            info.category = "ac";
-            info.problem = N("an add-on (DLC) of a PS5 game: only those of PS4 games can be installed so far");
-        }
     };
     try {
         // The game image's own copies are the ones that get installed.
@@ -859,7 +833,10 @@ void InspectPs5(const std::filesystem::path& path, PackageInfo& info) {
         throw;
     }
     describe();
-    if (info.IsDlc()) return;
+    if (info.IsDlc() && DlcLabel(info.contentId).empty()) {
+        info.problem = N("its content ID can't be read");
+        return;
+    }
     bool program = false;
     for (const auto& file : package.Files()) {
         info.installSize += file.size;
@@ -870,7 +847,7 @@ void InspectPs5(const std::filesystem::path& path, PackageInfo& info) {
         info.installSize += item->second.size();
         ++info.fileCount;
     }
-    if (!program) info.problem = N("it has no eboot.bin, so it isn't a whole game");
+    if (!program && !info.IsDlc()) info.problem = N("it has no eboot.bin, so it isn't a whole game");
 }
 
 // ---- writing a package's files out ----

@@ -27,11 +27,12 @@ struct GameStorage {
     bool inLibrary = true;  // false: the launcher still keeps files of it, the game is gone
     std::uint64_t files = 0;        // the game and what setting it up added; of all its dumps when there are more
     std::uint64_t originals = 0;    // the zips Convert SELF to ELF made
+    std::uint64_t dlcPackages = 0;  // kept copies of its add-ons' packages
     std::uint64_t shaderCache = 0;
     std::uint64_t logs = 0;
     std::uint64_t saves = 0;        // every profile's saves, trophies and screenshots, their backups, and the game's own data
 
-    std::uint64_t Total() const { return files + originals + shaderCache + logs + saves; }
+    std::uint64_t Total() const { return files + originals + dlcPackages + shaderCache + logs + saves; }
 };
 
 // Every game with something on disk, the biggest first. A folder that can't be read
@@ -47,6 +48,7 @@ struct StorageChoice {
     bool shaderCache = false;
     bool logs = false;
     bool originals = false;
+    bool dlcPackages = false;
 };
 
 // Deletes, for good, what was chosen of one game. Never the game or its saves. Throws

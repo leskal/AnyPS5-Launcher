@@ -81,6 +81,7 @@ struct Settings {
     bool tvMode = false;           // full screen, larger, for a controller (the Home row with tabs); kept for the next start
     bool checkUpdates = true;      // look for a newer launcher at start
     bool logViewer = true;         // logs open in the launcher's own viewer; false: in the app that opens .log files
+    bool keepDlcPackages = true;   // installing an add-on keeps a copy of its package in userdata
     std::string console;           // the running game's log, live: "panel" (under the games), "window" (its own) or empty: closed
     int consoleHeight = 270;       // the panel's height in points
     int logTextSize = 100;         // the lines in the console and the log viewer, in percent of the default size

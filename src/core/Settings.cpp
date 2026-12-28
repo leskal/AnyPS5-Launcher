@@ -140,6 +140,7 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
                                       std::pair<const char*, bool*>{"hideWhilePlaying", &result.settings.hideWhilePlaying},
                                       std::pair<const char*, bool*>{"checkUpdates", &result.settings.checkUpdates},
                                       std::pair<const char*, bool*>{"logViewer", &result.settings.logViewer},
+                                      std::pair<const char*, bool*>{"keepDlcPackages", &result.settings.keepDlcPackages},
                                       std::pair<const char*, bool*>{"tvMode", &result.settings.tvMode}}) {
         const auto found = document->find(key);
         if (found == document->end()) continue;
@@ -220,6 +221,7 @@ void SaveSettings(const std::filesystem::path& file, const Settings& settings) {
     document["hideWhilePlaying"] = settings.hideWhilePlaying;
     document["checkUpdates"] = settings.checkUpdates;
     document["logViewer"] = settings.logViewer;
+    document["keepDlcPackages"] = settings.keepDlcPackages;
     document["syncFolder"] = settings.syncFolder;
     document["view"] = settings.view;
     if (settings.launch.arguments.empty()) document.erase("launchArguments");

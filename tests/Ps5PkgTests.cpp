@@ -7,6 +7,7 @@
 #include "Ps5PkgFixture.hpp"
 
 #include "core/Archive.hpp"
+#include "core/Dlc.hpp"
 #include "core/PkgInstall.hpp"
 #include "core/Ps5Pkg.hpp"
 #include "core/Scanner.hpp"
@@ -46,11 +47,13 @@ void OpenAll(const std::filesystem::path& folder, const fixture::Ps5Spec& spec) 
 
 TEST(APs5PackageGivesItsFiles) {
     fixture::TempDir temp;
-    for (const int shape : {0, 1, 2, 3, 4, 5, 8, 9}) {
+    for (const int shape : {0, 1, 2, 3, 4, 5, 8, 9, 100, 103}) {
         fixture::Ps5Spec spec;
         spec.alignedTable = shape % 2 == 0;
         spec.compressed = shape % 4 < 2;
-        spec.longZeros = shape / 4;
+        spec.longZeros = shape / 4 % 25;
+        spec.encrypted = shape >= 100;
+        if (spec.encrypted) spec.seed = "0123456789ABCDEF";
         const auto built = fixture::BuildPs5Package(spec);
         fixture::WriteBytes(temp.Path() / "game.pkg", built.bytes);
         launcher::Ps5Package package(temp.Path() / "game.pkg");
@@ -76,7 +79,15 @@ TEST(ASealedOrUnsafePs5PackageIsRefused) {
     CHECK(launcher::Ps5Package(temp.Path() / "retail.pkg").Retail());
     fixture::Ps5Spec encrypted;
     encrypted.seed = "SOMETHING-ELSE!!";
-    CHECK_THROWS(OpenAll(temp.Path(), encrypted));
+    CHECK_THROWS(OpenAll(temp.Path(), encrypted));  // not with the zero passcode's key
+    encrypted.encrypted = true;
+    OpenAll(temp.Path(), encrypted);
+    // Sector numbers that wrap around: the inodes' block gets the highest one.
+    auto wrapping = fixture::BuildPs5Package(encrypted).bytes;
+    fixture::Put(wrapping, 0x68, ~std::uint64_t{0} - 1, 8);
+    fixture::WriteBytes(temp.Path() / "wrapping.pkg", wrapping);
+    launcher::Ps5Package wrapped(temp.Path() / "wrapping.pkg");
+    CHECK_THROWS(wrapped.Files());
     for (const char* name : {"..", "a\\b", "x:y", "a/b"}) {
         fixture::Ps5Spec unsafe;
         unsafe.moduleName = name;
@@ -146,6 +157,51 @@ TEST(APs5PackagesOwnParamJsonIsTheOneShown) {
     CHECK_EQ(closed.titleId, std::string("PPSA99902"));
 }
 
+// An add-on's param.json has no applicationCategoryType.
+TEST(APs5AddOnIsInstalledBesideItsGame) {
+    fixture::TempDir temp;
+    const auto package = temp.Path() / "dlc.pkg";
+    const auto games = temp.Path() / "games", home = games / "PPSA99902";
+    launcher::JobControl game;
+    fixture::WriteBytes(package, fixture::BuildPs5Package().bytes);
+    launcher::InstallPackage(package, home / "app0", false, game);
+    fixture::Ps5Spec nameless;
+    nameless.param = R"({"titleId":"PPSA99902"})";
+    fixture::WriteBytes(package, fixture::BuildPs5Package(nameless).bytes);
+    CHECK_EQ(launcher::InspectPackage(package).title, std::string());
+    // With files of its own, and without any (no game image, or an empty one): it only unlocks something then.
+    for (const int kind : {0, 1, 2}) {
+        const bool files = kind == 0;
+        fixture::Ps5Spec spec;
+        spec.param = R"({"titleId":"PPSA99902","contentVersion":"01.000.000","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"More Levels"}}})";
+        spec.programName = "levels.bin";
+        spec.image = kind != 1;
+        spec.emptyImage = spec.encrypted = kind == 2;
+        if (spec.encrypted) spec.seed = "0123456789ABCDEF";
+        const auto built = fixture::BuildPs5Package(spec);
+        fixture::WriteBytes(package, built.bytes);
+        const auto info = launcher::InspectPackage(package);
+        CHECK_EQ(info.problem, std::string());
+        CHECK(info.IsDlc());
+        CHECK_EQ(info.titleId, std::string("PPSA99902"));
+        CHECK_EQ(info.fileCount, std::uint64_t{built.files.size()});
+        launcher::JobControl control;
+        const auto dlc = launcher::InstallDlc(package, home, control);
+        CHECK_EQ(dlc.label, std::string("TESTGAME00000001"));
+        CHECK_EQ(dlc.title, std::string("More Levels"));
+        CHECK_EQ(dlc.version, std::string("01.000.000"));
+        CHECK(FilesIn(home / dlc.folder) == built.files);
+        const auto list = launcher::ListDlc(home);
+        CHECK_EQ(list.size(), std::size_t{1});  // each replaces the one before
+        CHECK_EQ(list.front().hasFiles, files);
+        // Its param.json doesn't make it a game of its own.
+        const auto found = launcher::Scan({.roots = {games}});
+        CHECK_EQ(found.games.size(), std::size_t{1});
+        CHECK_EQ(found.games.front().dlc, 1);
+        CHECK(found.games.front().location == home / "app0");
+    }
+}
+
 TEST(APs5PackageThatIsNoWholeGameIsRefused) {
     fixture::TempDir temp;
     const auto package = temp.Path() / "game.pkg";
@@ -162,9 +218,11 @@ TEST(APs5PackageThatIsNoWholeGameIsRefused) {
     launcher::JobControl control;
     CHECK_THROWS(launcher::InstallPackage(package, temp.Path() / "out", false, control));
     CHECK(!std::filesystem::exists(temp.Path() / "out"));
-    fixture::Ps5Spec addOn;
-    addOn.param = R"({"titleId":"PPSA99902","contentVersion":"01.000.000"})";
-    CHECK(refused(addOn).IsDlc());
+    fixture::Ps5Spec empty;
+    empty.image = false;
+    CHECK(!refused(empty).IsDlc());
+    empty.image = empty.emptyImage = true;
+    CHECK(!refused(empty).IsDlc());
     fixture::Ps5Spec other;
     other.programName = "other.bin";
     CHECK(!refused(other).IsDlc());
@@ -174,6 +232,10 @@ TEST(APs5PackageThatIsNoWholeGameIsRefused) {
 TEST(ADamagedPs5PackageNeverCrashes) {
     fixture::TempDir temp;
     const auto good = fixture::BuildPs5Package().bytes;
+    fixture::Ps5Spec sealedSpec;
+    sealedSpec.encrypted = true;
+    sealedSpec.seed = "0123456789ABCDEF";
+    const auto sealed = fixture::BuildPs5Package(sealedSpec).bytes;
     std::uint32_t random = 12345;
     const auto next = [&](std::size_t limit) {
         random = random * 1664525u + 1013904223u;
@@ -181,7 +243,7 @@ TEST(ADamagedPs5PackageNeverCrashes) {
     };
     // Where the structures are: the header, the outer PFS's first blocks, the image's end, the metadata.
     for (int round = 0; round < 300; ++round) {
-        auto bytes = good;
+        auto bytes = round % 4 == 0 ? sealed : good;
         for (int edits = 0; edits < 4; ++edits) {
             const std::size_t places[] = {next(0x100), 0x10000 + next(0x400), 0x20000 + next(0x900), 0x30000 + next(0x100), bytes.size() - 1 - next(0x800), next(bytes.size())};
             bytes[places[next(6)]] = static_cast<std::uint8_t>(next(256));

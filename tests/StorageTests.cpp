@@ -35,6 +35,7 @@ TEST(StorageIsCountedPerGame) {
     WriteBytes(layout.library / "originals/PPSA00001-01.000.000.originals.zip", 40);
     WriteBytes(layout.library / "originals/PPSA00001-01.002.000.originals.zip", 2);
     WriteBytes(layout.library / "originals/notes.zip", 9999);
+    WriteBytes(layout.userdata / "dlc-packages/PPSA00001/EP0001-PPSA00001_00-LEVELS0000000000.pkg", 60);
     WriteBytes(layout.ShaderCache("PPSA00001") / "x/pipelines.journal", 300);
     WriteBytes(layout.Logs("CUSA00002") / "run.log", 20);
     WriteBytes(layout.library / "logs/relinker-version.txt", 9999);
@@ -53,6 +54,7 @@ TEST(StorageIsCountedPerGame) {
     CHECK(a != nullptr && b != nullptr && gone != nullptr);
     CHECK_EQ(a->files, std::uint64_t(1500));
     CHECK_EQ(a->originals, std::uint64_t(42));
+    CHECK_EQ(a->dlcPackages, std::uint64_t(60));
     CHECK_EQ(a->shaderCache, std::uint64_t(300));
     CHECK_EQ(a->logs, std::uint64_t(0));
     CHECK_EQ(a->saves, std::uint64_t(26));
@@ -93,12 +95,17 @@ TEST(FreeingStorageDeletesOnlyWhatWasChosen) {
     const auto cache = layout.ShaderCache("PPSA00001") / "a";
     const auto log = layout.Logs("PPSA00001") / "run.log";
     const auto save = layout.Saves("PPSA00001") / "_sd/save";
-    for (const auto& file : {zip, otherZip, fingerprint, cache, log, save}) WriteBytes(file, 10);
+    const auto package = layout.userdata / "dlc-packages/PPSA00001/a.pkg", otherPackage = layout.userdata / "dlc-packages/PPSA00002/a.pkg";
+    for (const auto& file : {package, otherPackage, zip, otherZip, fingerprint, cache, log, save}) WriteBytes(file, 10);
     launcher::FreeStorage(layout, "PPSA00001", {true, false, false});
     CHECK(!std::filesystem::exists(cache));
     CHECK(std::filesystem::exists(log));
     CHECK(std::filesystem::exists(zip));
     launcher::FreeStorage(layout, "PPSA00001", {true, true, true});  // the cache is gone already
+    CHECK(std::filesystem::exists(package));
+    launcher::FreeStorage(layout, "PPSA00001", {.dlcPackages = true});
+    CHECK(!std::filesystem::exists(package));
+    CHECK(std::filesystem::exists(otherPackage));
     CHECK(!std::filesystem::exists(log));
     CHECK(!std::filesystem::exists(zip));
     CHECK(std::filesystem::exists(otherZip));

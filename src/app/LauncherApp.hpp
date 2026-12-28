@@ -154,6 +154,8 @@ struct SavesLoad {
 struct DlcLoad {
     std::string location;  // the game's
     std::vector<DlcDetails> dlc;
+    std::vector<KeptDlc> kept;  // packages of others, which can be installed again
+    std::set<std::string> copies;  // the labels of the installed ones with a kept package
     std::map<std::filesystem::path, std::vector<std::uint8_t>> icons;
     std::string error;
 };
@@ -424,6 +426,9 @@ private:
     // Where a package's game goes: the PS4 games folder for PS4 games (the main one when
     // there is none), the main games folder for PS5 games.
     std::filesystem::path PackageFolder(const PackageInfo& info) const;
+
+    // Whether a package is one of the add-on packages the launcher keeps in userdata.
+    bool IsKeptPackage(const PackageCheck& check) const;
 
     // <serial>\app0 or <serial>\app0.zar: the layout AnyPS5 runs games from.
     std::filesystem::path PackageOutput(const PackageInfo& info, bool asZar) const;
@@ -844,6 +849,9 @@ private:
 
     // One add-on: its picture, name and facts, and Remove.
     void DrawDlcRow(const GameEntry& game, const DlcDetails& item, float width, bool blocked);
+    void DrawKeptDlcRow(const KeptDlc& kept, float width, bool blocked);
+    // The picture, name and facts of a row, with room for a button at the right; moves the cursor to it.
+    void DrawDlcCard(const InstalledDlc& dlc, const std::filesystem::path& picture, const std::string& facts, const std::string& tooltip, const char* buttonLabel, float width);
 
     void DrawDlc();
 
